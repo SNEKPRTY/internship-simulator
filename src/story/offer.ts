@@ -3,6 +3,7 @@ import { isInGas } from '../lockout/pocket.ts'
 import type { RoomId } from '../office/office.ts'
 import { giveItem } from '../items/inventory.ts'
 import { copierPosition, roomOf } from '../simulation/geometry.ts'
+import { isStillOrQuiet } from '../simulation/awareness.ts'
 import { canHear, canSee, hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import { setRegard } from '../simulation/regards.ts'
@@ -92,8 +93,8 @@ function memoryOf(world: World): Memory {
   return memory
 }
 
-const sees = (world: World, watcher: Intern, { position, gait }: Intern) =>
-  canSee(watcher.position, headingOf(watcher.facing), { position, isQuiet: gait === 'quiet' || gait === 'still' }, world.state)
+const sees = (world: World, watcher: Intern, other: Intern) =>
+  canSee(watcher.position, headingOf(watcher.facing), { position: other.position, isQuiet: isStillOrQuiet(other) }, world.state)
 const hears = (world: World, listener: Intern, speaker: Intern) =>
   canHear(listener, speaker, offerRules.earshot, world.state)
 const isClear = (world: World, from: Intern, to: Intern) =>
@@ -149,7 +150,7 @@ function look(world: World, memory: Memory, watcher: Intern) {
   }
   for (const { id, position, takenBy } of pickups) note(id, position, !takenBy)
   for (const id of ['nia', offererId] as const)
-    if (id !== watcher.id) note(id, interns[id].position, canAct(interns[id]), interns[id].gait === 'quiet')
+    if (id !== watcher.id) note(id, interns[id].position, canAct(interns[id]), isStillOrQuiet(interns[id]))
 }
 
 /** A heal that this intern took from the floor and still has. */

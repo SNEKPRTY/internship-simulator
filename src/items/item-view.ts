@@ -54,8 +54,12 @@ export function openItems(): ViewPart {
   const lying = new Map<string, THREE.Group>()
   const placed: { radio: THREE.Group; wave: THREE.Mesh }[] = []
   const landing = flat(0.2, 0.26, 0xcdbd98, 0.6)
+  const comeDown = flat(0.3, 0.4, 0xf3e2b8, 0.8)
+  // What Nia is about to vault would hide it.
+  ;(comeDown.material as THREE.MeshBasicMaterial).depthTest = false
+  comeDown.renderOrder = 5
   const spots = new Map<string, THREE.Mesh>()
-  group.add(landing)
+  group.add(landing, comeDown)
 
   function showLying({ pickups }: GameState) {
     for (const model of lying.values()) model.visible = false
@@ -103,6 +107,8 @@ export function openItems(): ViewPart {
       const { nia } = state.interns
       landing.visible = state.radioLanding !== undefined && nia.outcome === undefined
       if (state.radioLanding) landing.position.set(state.radioLanding.x, 0.02, state.radioLanding.z)
+      comeDown.visible = state.vaultLanding !== undefined
+      if (state.vaultLanding) comeDown.position.set(state.vaultLanding.x, 0.02, state.vaultLanding.z)
       for (const { id, position, checkedBy } of state.shelves ?? []) {
         const spot = spots.get(id) ?? flat(0.16, 0.2, 0xe6e8e0, 0.4)
         if (!spots.has(id)) {

@@ -4,7 +4,7 @@ import type { Rig } from './pack.ts'
 
 export type Motion =
   | 'idle' | 'walk' | 'quiet' | 'sprint' | 'aim' | 'use'
-  | 'light' | 'heavy' | 'evade' | 'hurt' | 'shoved' | 'knockedOut' | 'incapacitated' | 'dead' | 'surrender'
+  | 'light' | 'heavy' | 'evade' | 'vault' | 'hurt' | 'shoved' | 'knockedOut' | 'incapacitated' | 'dead' | 'surrender'
   | 'restrain' | 'finish'
 
 export type PoseInput = {
@@ -40,7 +40,7 @@ const GAITS = {
 /** Slower travel takes shorter steps as well as fewer. */
 const strideAt = (kind: GaitKind, speed: number) =>
   GAITS[kind].stride * max(0.45, min(1.1, 0.45 + 0.55 * speed / GAITS[kind].speed))
-const LENGTH: Partial<Record<Motion, number>> = { light: 0.6, heavy: 1.15, evade: 0.4, hurt: 0.45, shoved: 0.45, finish: 2 }
+const LENGTH: Partial<Record<Motion, number>> = { light: 0.6, heavy: 1.15, evade: 0.4, vault: 0.6, hurt: 0.45, shoved: 0.45, finish: 2 }
 /** The share of an attack that is wind-up, when the rules do not say. */
 const LANDS: Partial<Record<Motion, number>> = { light: 0.33, heavy: 0.48 }
 const { sin, cos, acos, atan2, sqrt, PI, min, max, exp } = Math
@@ -127,6 +127,9 @@ function action(motion: Motion, t: number, time: number, lands: number): Pose {
         thigh_l: [-0.4 - 0.9 * down, 0, 0], calf_l: [0.5 + 0.9 * down, 0, 0], foot_l: [-0.1, 0, 0], thigh_r: [0.15 - 0.1 * down, 0, 0], calf_r: [0.2 + 1.1 * down, 0, 0], foot_r: [-0.35 + 0.2 * down, 0, 0] } }
     case 'evade': { const h = beat(t, 0.35); return { spine_01: [0.45 * h, 0, 0.28 * h], thigh_l: [-0.95 * h, 0, 0], calf_l: [1.35 * h, 0, 0], foot_l: [-0.4 * h, 0, 0],
       thigh_r: [-0.35 * h, 0, 0.25 * h], calf_r: [0.8 * h, 0, 0], foot_r: [-0.35 * h, 0, 0], upperarm_l: [-0.9 * h, 0, -0.1], lowerarm_l: [-1.6 * h, 0, 0], upperarm_r: [-0.7 * h, 0, 0.1], lowerarm_r: [-1.6 * h, 0, 0] } }
+    // One hand down on the obstacle, both knees up and through.
+    case 'vault': { const h = beat(t, 0.45); return { spine_01: [0.55 * h, 0, 0.2 * h], head: [-0.3 * h, 0, 0], upperarm_l: [-0.95 * h, 0, -0.35 * h], lowerarm_l: [-0.15, 0, 0],
+      upperarm_r: [0.5 * h, 0, 0.6 * h], lowerarm_r: [-0.9 * h, 0, 0], thigh_l: [-1.5 * h, 0, 0], calf_l: [1.6 * h, 0, 0], thigh_r: [-1.25 * h, 0, 0.35 * h], calf_r: [1.7 * h, 0, 0] } }
     // Knocked back on the heels with the arms thrown open.
     case 'hurt': { const h = beat(t, 0.22)
       return { spine_01: [-0.25 * h, 0, 0], spine_03: [-0.35 * h, 0.35 * h, 0], head: [-0.35 * h, 0.35 * h, 0.15 * h], upperarm_l: [-0.7 * h, 0, 0.9 * h - 0.1], lowerarm_l: [-0.9 * h, 0, 0],

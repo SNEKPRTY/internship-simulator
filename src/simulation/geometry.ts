@@ -110,7 +110,9 @@ export type Barriers = {
   glazed: readonly Bounds[]
 }
 /** The open rooms alone, or with the doors that somebody has shut between them. A whole `GameState` fits. */
-export type Floor = readonly RoomId[] | { open: readonly RoomId[]; shutDoors?: readonly string[] }
+export type Floor = readonly RoomId[] | SeenFloor
+/** What sight and sound need. A bare list would forget the shut doors. */
+export type SeenFloor = { open: readonly RoomId[]; shutDoors?: readonly string[] }
 const isList = (floor: Floor): floor is readonly RoomId[] => Array.isArray(floor)
 export const openRoomsOf = (floor: Floor) => (isList(floor) ? floor : floor.open)
 export const shutDoorsOf = (floor: Floor): readonly string[] => (isList(floor) ? [] : floor.shutDoors ?? [])
