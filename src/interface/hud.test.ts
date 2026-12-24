@@ -1,0 +1,38 @@
+import { expect, test } from 'bun:test'
+import { createSimulation } from '../simulation/simulation.ts'
+import { idleInput } from '../simulation/types.ts'
+import { bearing, clock, readHud, sideOf } from './hud.ts'
+
+const roundAt = (seconds: number) => {
+  const round = createSimulation(7, 'before-warning')
+  for (let tick = 0; tick < seconds * 60; tick++) round.step(idleInput)
+  return round.state
+}
+
+test('a warning names the room, the time left and the next open room', () => {
+  const state = roundAt(3.5)
+  const hud = readHud(state)
+  expect(hud.closing?.seconds).toBe(44)
+  const closing = hud.rooms.filter(room => room.state === 'closing')
+  expect(closing).toHaveLength(1)
+  expect(hud.closing?.rooms).toBe(closing[0]!.name)
+  if (hud.closing!.inside) expect(hud.rooms.find(room => room.isNext)?.state).toBe('open')
+})
+
+test('the hud keeps its own values when the round moves on', () => {
+  const state = roundAt(3.5)
+  const hud = readHud(state)
+  const before = structuredClone(hud)
+  state.interns.nia.position.x += 5
+  expect(hud).toEqual(before)
+})
+
+test('directions turn with the camera', () => {
+  const here = { x: 0, z: 0 }
+  expect(sideOf(bearing(here, { x: 0, z: 5 }, 0))).toBe('ahead')
+  // Looking along +Z, the right hand points along -X.
+  expect(sideOf(bearing(here, { x: -5, z: 0 }, 0))).toBe('to your right')
+  expect(sideOf(bearing(here, { x: 0, z: 5 }, Math.PI))).toBe('behind you')
+})
+
+test('the clock always has two second digits', () => expect([clock(45), clock(5), clock(65)]).toEqual(['0:45', '0:05', '1:05']))
