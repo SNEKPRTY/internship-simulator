@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { distance } from '../simulation/points.ts'
 import type { GameState, Item, Point, Radio } from '../simulation/types.ts'
 import type { ViewPart } from '../view/view.ts'
+import { nearestSpot } from './shelves.ts'
 
 const slideSeconds = 0.7
 const shelfSeenWithin = 4
@@ -109,7 +110,9 @@ export function openItems(): ViewPart {
       if (state.radioLanding) landing.position.set(state.radioLanding.x, 0.02, state.radioLanding.z)
       comeDown.visible = state.vaultLanding !== undefined
       if (state.vaultLanding) comeDown.position.set(state.vaultLanding.x, 0.02, state.vaultLanding.z)
-      for (const { id, position, checkedBy } of state.shelves ?? []) {
+      for (const shelf of state.shelves ?? []) {
+        const { id, checkedBy } = shelf
+        const position = nearestSpot(shelf, nia.position)
         const spot = spots.get(id) ?? flat(0.16, 0.2, 0xe6e8e0, 0.4)
         if (!spots.has(id)) {
           spots.set(id, spot)
