@@ -133,7 +133,7 @@ export const stepExits: System = (world, input, seconds) => {
     if (exit.state === 'live' && !state.open.includes(exit.room)) exit.state = 'sealed'
   giveClues(world)
 
-  const isFree = !state.prompt && nia.healProgress === undefined
+  const isFree = !state.prompt && !nia.finishing && nia.healProgress === undefined
   const offered: Offered | undefined = !isFree ? undefined
     : exitInReach(world, nia) ? 'exit' : canRunCopier(world, nia) ? 'diversion' : undefined
   const before = buttons.get(state)
