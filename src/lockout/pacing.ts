@@ -20,11 +20,11 @@ export const oneFloor: Pacing = {
 /** Three floors play the full round from the design, 35 to 50 minutes when nobody ends it early. */
 export const threeFloors: Pacing = {
   contractions: [
-    { at: 7 * 60, keep: 10, lead: 75 },
-    { at: 14 * 60, keep: 8, lead: 75 },
-    { at: 21 * 60, keep: 6, lead: 75 },
+    { at: 7 * 60, keep: 10, lead: 40 },
+    { at: 14 * 60, keep: 8, lead: 60 },
+    { at: 21 * 60, keep: 6, lead: 60 },
     { at: 28 * 60, keep: 3, lead: 75 },
-    { at: 34 * 60, keep: 1, lead: 75 },
+    { at: 34 * 60, keep: 1, lead: 60 },
   ],
   pocket: { waitSeconds: 45, shrinkSeconds: 180 },
 }

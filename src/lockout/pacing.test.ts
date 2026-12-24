@@ -1,13 +1,14 @@
 import { expect, test } from 'bun:test'
 import mitt from 'mitt'
 import { isConnected, roomIds, type RoomId } from '../office/office.ts'
-import { seededRandom } from '../simulation/random.ts'
+import { pick, seededRandom } from '../simulation/random.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, type GameEvents } from '../simulation/types.ts'
 import { activeInterns, type World } from '../simulation/world.ts'
-import type { Warning } from './lockout.ts'
+import { issueWarning, type Warning } from './lockout.ts'
 import { pacingFor } from './pacing.ts'
-import { stepLockout } from './schedule.ts'
+import { stepLockout, warningRules } from './schedule.ts'
+import { reserveAfter, wayOut } from './walk-out.ts'
 
 const full = pacingFor(12)
 
@@ -58,3 +59,35 @@ test('five warnings come on time, stay fixed and leave connected rooms, wherever
     }
   }
 })
+
+/** Every closing room and route that many different crowds bring about, for each of the five lockouts. */
+const escapes = (() => {
+  const found = full.contractions.map(() => new Map<string, { from: RoomId; warning: Warning; metres: number }>())
+  for (let seed = 1; seed <= 3000; seed++) {
+    const random = seededRandom(seed)
+    let open: readonly RoomId[] = roomIds
+    for (const [index, { keep, lead }] of full.contractions.entries()) {
+      const crowd = Array.from({ length: 3 + Math.floor(random() * 6) }, () => pick(random, open))
+      const warning = issueWarning(new Set(open), crowd, keep, 0, lead)
+      for (const from of warning.closing) {
+        const route = warning.routes[from]!
+        if (!found[index]!.has(route.join()))
+          found[index]!.set(route.join(), { from, warning, metres: wayOut(route, roomIds).metres })
+      }
+      open = warning.retained
+    }
+  }
+  return found.map(each => [...each.values()].toSorted((left, right) => right.metres - left.metres))
+})()
+
+test('some rooms in the full office have to be left through two others', () => {
+  expect(escapes.map(each => Math.max(...each.map(({ from, warning }) => warning.routes[from]!.length - 1)))).toEqual([1, 2, 2, 3, 2])
+})
+
+test.each(full.contractions.map(({ keep, lead }, index) => ({ keep, lead, index })))(
+  'before the office shrinks to $keep rooms, a severely injured and tired player gets out along the longest routes', ({ lead, index }) => {
+    for (const { from, warning } of escapes[index]!.slice(0, 3)) {
+      expect(reserveAfter(warning, from, lead, 'walk')).toBeGreaterThan(warningRules.reserve.walk)
+      expect(reserveAfter(warning, from, lead, 'quiet')).toBeGreaterThan(warningRules.reserve.quiet)
+    }
+  })
