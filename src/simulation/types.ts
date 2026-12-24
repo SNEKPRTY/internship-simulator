@@ -48,7 +48,7 @@ export type Intern = {
   /** When a jump last took them out of the way of a blow. */
   lastEvade?: { at: number }
   /** Who ended their round, when somebody did. */
-  endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' }
+  endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' | 'shot' }
   /** Present while they stand with their hands up. They are still in the round. */
   surrender?: Surrender
   /** When an accepted surrender last ended a fight between this rival and Nia. Only a later blow starts it again. */

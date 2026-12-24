@@ -110,7 +110,7 @@ test('a shot that takes the last health kills, with no knockout', () => {
   celeste.health = 40
   tap({ aim: north, attack: true })
   expect(celeste.outcome).toBe('dead')
-  expect(celeste.endedBy).toEqual({ by: 'nia', kind: 'kill' })
+  expect(celeste.endedBy).toEqual({ by: 'nia', kind: 'shot' })
   expect(count('knockout')).toBe(0)
   expect(said(/Celeste is dead/)).toBe(true)
 })

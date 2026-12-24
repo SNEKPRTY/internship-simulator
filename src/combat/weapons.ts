@@ -84,7 +84,7 @@ function wound(world: World, shooter: Intern, target: Intern) {
   world.events.emit('hit', { intern: target.id, by: shooter.id, damage: pistol.damage })
   if (target.health > 0) return stagger(world, target, pistol.staggers, true)
   interrupt(world, target)
-  if (endFor(world, target.id, 'dead')) target.endedBy = { by: shooter.id, kind: 'kill' }
+  if (endFor(world, target.id, 'dead')) target.endedBy = { by: shooter.id, kind: 'shot' }
 }
 
 /** Start to load what fits. The rounds only move at the end. */

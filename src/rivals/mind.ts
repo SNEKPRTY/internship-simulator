@@ -46,6 +46,10 @@ export type Mind = {
   /** Whom they knocked out again, and until when those get to stand up and move. It does not protect them while down. */
   pauses: Map<InternId, number>
   chase?: { id: InternId; since: number }
+  /** Whom they keep in view now, and since when. */
+  shadowing?: { id: InternId; since: number; until: number }
+  /** Whom they watched for long enough, and until when they take no more interest. */
+  boredBy: Map<InternId, number>
   lead?: Lead
   walk?: Walk
   /** A shut door they are about to open. */
@@ -130,7 +134,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), spared: new Map(), pauses: new Map(), peace: new Map(), beaten: new Set(), caught: new Set(), unforgiven: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), arms: new Map(), exits: new Map(), ways: new Map(), isTempted: false,
+    contacts: new Map(), grudges: new Map(), spared: new Map(), pauses: new Map(), boredBy: new Map(), peace: new Map(), beaten: new Set(), caught: new Set(), unforgiven: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), arms: new Map(), exits: new Map(), ways: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: now + startsCalmFor, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
