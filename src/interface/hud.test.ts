@@ -114,3 +114,15 @@ test('the screen shows how long Nia has held her hands up', () => {
   state.now += combatRules.surrender.waits / 2
   expect(readHud(state).handsUp).toBeCloseTo(0.5)
 })
+
+test('a swing that hits nobody says why for a moment, unless a later one landed', () => {
+  const state = roundAt(1)
+  const { nia, celeste } = state.interns
+  nia.lastMiss = { at: state.now, why: 'out of reach' }
+  expect(readHud(state).missed).toBe('out of reach')
+  celeste.lastHit = { by: 'nia', at: state.now + 0.1, heavy: false }
+  expect(readHud(state).missed).toBeUndefined()
+  celeste.lastHit = undefined
+  state.now += 2
+  expect(readHud(state).missed).toBeUndefined()
+})
