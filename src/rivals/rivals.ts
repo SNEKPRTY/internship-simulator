@@ -14,7 +14,7 @@ import { pick } from '../simulation/random.ts'
 import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
 import { stepDealings } from './dealings.ts'
-import { press, settleDemand } from './demands.ts'
+import { press, settleDemand, showDemand } from './demands.ts'
 import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
 import { chooseFocus, finisherFor, isAtPeace, isFinalStand, keepsClearOf, type Focus } from './stance.ts'
@@ -574,5 +574,6 @@ export const stepRivals: System = (world, _input, seconds) => {
     // Anything more urgent leaves the shelf as it was.
     if (mind.shelf && searched !== undefined && rival.searchProgress === searched) stopSearch(world, rival, mind.shelf)
   }
+  showDemand(world, internsOf(world).filter(each => each.id !== 'nia' && !each.outcome).map(each => [each, mindOf(each, world.state.now)]))
   stepDealings(world, blows, yieldings)
 }

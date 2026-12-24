@@ -140,3 +140,43 @@ test('an evade that worked replaces an older hit on the screen for a moment', ()
   state.now += 2
   expect(readHud(state).hasEvaded).toBe(false)
 })
+
+test('nobody counts as fighting Nia while they yield, or after peace is made', () => {
+  const state = roundAt(1)
+  const { nia, marisol } = state.interns
+  marisol.position = { x: nia.position.x, z: nia.position.z - 1.8 }
+  Object.assign(marisol, { mood: 'confirmed', facing: 0 })
+  nia.gait = 'walk'
+  marisol.lastHit = { by: 'nia', at: state.now, heavy: false }
+  expect(readHud(state).watcher?.manner).toBe('attacks')
+  marisol.surrender = { to: 'nia', offers: 'leave', since: state.now }
+  expect(readHud(state).watcher?.manner).toBe('watches')
+  marisol.surrender = undefined
+  marisol.madeUp = { with: 'nia', at: state.now }
+  expect(readHud(state).watcher?.manner).toBe('watches')
+  // A new blow ends the peace.
+  nia.lastHit = { by: 'marisol', at: state.now + 0.5, heavy: false }
+  state.now += 1
+  expect(readHud(state).watcher?.manner).toBe('attacks')
+})
+
+test('a demand shows what to put down and how long is left', () => {
+  const state = roundAt(1)
+  const { nia } = state.interns
+  nia.carrying.push('heal', 'radio')
+  nia.inHand = 'radio'
+  state.demand = { by: 'celeste', item: 'heal', askedAt: state.now, until: state.now + 6 }
+  state.now += 1.5
+  expect(readHud(state).demand).toEqual({ by: 'celeste', item: 'heal', isInHand: false, seconds: 5, passed: expect.closeTo(0.25) })
+})
+
+test('a shelf that Nia searched herself shows no lack of signs', () => {
+  const state = roundAt(1)
+  const shelf = state.shelves![0]!
+  state.reading = { thing: shelf.id, kind: 'shelf', position: shelf.position, text: 'No sign.' }
+  expect(readHud(state).reading?.isFresh).toBe(false)
+  shelf.checkedBy.push('nia')
+  expect(readHud(state).reading).toBeUndefined()
+  state.reading.secondsAgo = 3
+  expect(readHud(state).reading?.isFresh).toBe(true)
+})

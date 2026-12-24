@@ -81,6 +81,15 @@ const hasHitBack = ({ lastHit }: Intern, insists: Demand) => lastHit?.by === 'ni
 const isMadeUp = ({ state: { offer, now } }: World, { regards }: Intern, mind: Mind) =>
   offer.state === 'open' || regards?.nia === 'trusts' || (mind.peace.get('nia') ?? -1) > now
 
+/** Tell the screen who waits for an answer, and until when. */
+export function showDemand({ state }: World, minds: readonly (readonly [Intern, Mind])[]): void {
+  const [rival, mind] = minds.find(each => each[1].demand) ?? []
+  const demand = mind?.demand
+  state.demand = rival && demand && {
+    by: rival.id, askedAt: demand.until - demandRules.waits, until: demand.until, ...(demand.item && { item: demand.item }),
+  }
+}
+
 /** They stop as soon as they have what they wanted, late or not. */
 export function settleDemand(world: World, rival: Intern, mind: Mind): void {
   const { insists } = mind

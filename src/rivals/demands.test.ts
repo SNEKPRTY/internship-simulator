@@ -42,7 +42,10 @@ test('Celeste demands the heal that Nia holds, and only fights when she is ignor
   run(world, latest, () => said(world, /put that heal down/i))
   expect(said(world, /put that heal down/i)).toBe(true)
   const askedAt = world.state.now
+  expect(world.state.demand).toMatchObject({ by: 'celeste', item: 'heal' })
+  expect(world.state.demand!.until - askedAt).toBeCloseTo(demandRules.waits, 1)
   run(world, 20, () => swings.length > 0)
+  expect(world.state.demand).toBeUndefined()
   expect(swings[0]! - askedAt).toBeGreaterThan(demandRules.waits)
 })
 

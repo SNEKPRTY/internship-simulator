@@ -33,7 +33,7 @@ export function reportHit(world: World, attacker: Intern, target: Intern): void 
 export function reportKnockout(world: World, attacker: Intern, target: Intern): void {
   const { seconds } = combatRules.knockout
   if (target.id === 'nia')
-    notify(world, { kind: 'status', text: `${nameOf(attacker.id)} knocked you out. You will wake in ${seconds} seconds.` })
+    notify(world, { kind: 'status', text: `${nameOf(attacker.id)} knocked you out.` })
   else if (isKnownToNia(world, attacker, target))
     notify(world, { kind: 'status', text: `${nameOf(target.id)} is knocked out and will wake in ${seconds} seconds.` })
   else reportHit(world, attacker, target)

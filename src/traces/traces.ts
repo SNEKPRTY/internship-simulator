@@ -29,7 +29,7 @@ export function leaveTrace({ state, events }: World, { id, kind }: Pick<Thing, '
 
 /** What the signs say. The rules decide this, so the screen never knows more than Nia does. */
 export function wordsFor(name: string, secondsAgo?: number): string {
-  if (secondsAgo === undefined) return 'No recent use.'
+  if (secondsAgo === undefined) return `No sign that anyone else used this ${name} lately.`
   const age = secondsAgo >= 60 ? 'over a minute'
     : secondsAgo < 7.5 ? 'a few seconds' : `about ${Math.round(secondsAgo / 10) * 10} seconds`
   return `Someone used this ${name} ${age} ago.`

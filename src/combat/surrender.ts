@@ -65,6 +65,9 @@ export function acceptSurrender(world: World, by: Intern, intern: Intern): boole
   if (!hasRoom && by.id === 'nia')
     notify(world, { kind: 'status', text: `Your pockets are full, so the ${itemNames[offers]} lies on the floor.` })
   settledAt.set(by.id === 'nia' ? intern : by, world.state.now)
+  const { now: at } = world.state
+  by.madeUp = { with: intern.id, at }
+  intern.madeUp = { with: by.id, at }
   end(world, intern, 'accepted')
   return true
 }
