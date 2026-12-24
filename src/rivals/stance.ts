@@ -43,6 +43,8 @@ export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId):
   // They never start it with somebody they trust, but a fresh blow still counts.
   if (regard === 'trusts' && !hasGrudge) return 'ignore'
   if (rival.health < temperament.retreatsBelow) return 'avoid'
+  // Whoever gets out takes a place from everyone else.
+  if (other.exitProgress !== undefined) return 'fight'
   if (temperament.attitude === 'avoider')
     return hasGrudge && distance(rival.position, other.position) < stanceRules.defendsWithin ? 'fight' : 'avoid'
   if (hasGrudge) return 'fight'

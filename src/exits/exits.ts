@@ -2,14 +2,18 @@ import type { RoomId } from '../office/office.ts'
 import { endFor } from '../round/contest.ts'
 import { exitSockets, rooms } from '../simulation/geometry.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
-import { distance } from '../simulation/points.ts'
+import { distance, length } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
 import type { HiddenExit, Intern, Prompt } from '../simulation/types.ts'
 import { canAct, notify, type System, type World } from '../simulation/world.ts'
-import { canRunCopier, runCopier } from './copier.ts'
+import { canRunCopier, copierRules, runCopier } from './copier.ts'
 
 export const exitRules = {
   count: 2,
+  /** Seconds of work to get one open. Letting go or being hurt starts it again. Long enough for rivals to come. */
+  holdSeconds: 10,
+  /** The work makes a loud noise at the start and this often after that. */
+  noiseEvery: 2.5,
   reach: 1.4,
   lightSeenWithin: 8,
   draughtFeltWithin: 5,
@@ -59,10 +63,40 @@ const exitInReach = ({ state }: World, intern: Intern) =>
     exit.state === 'live' && state.open.includes(exit.room) && exit.room === intern.room &&
     distance(exit.position, intern.position) <= exitRules.reach) : undefined
 
-/** Cross a hidden exit. It takes one place, and the exit is spent for everyone else. */
-export function claimExit(world: World, intern: Intern): boolean {
+type Work = { exit: HiddenExit; health: number; at: number; done: number; nextNoise: number }
+const works = new WeakMap<Intern, Work>()
+const isFighting = ({ attackingUntil = 0, evadingUntil = 0 }: Intern, now: number) => attackingUntil > now || evadingUntil > now
+
+function makeNoise(world: World, intern: Intern, exit: HiddenExit) {
+  const { nia } = world.state.interns
+  const position = { ...exit.position }
+  world.events.emit('diversion', { position, by: intern.id })
+  if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state.open))
+    notify(world, { kind: 'sound', text: 'Somebody forces a panel loudly.', position })
+}
+
+/**
+ * Force a hidden exit open for one tick, and leave once the work is done. Call it on every tick of the work: a gap,
+ * a wound, a fight or a step out of reach starts it again. Leaving takes one place, and the exit is spent for everyone.
+ */
+export function workExit(world: World, intern: Intern, seconds: number): 'left' | 'working' | 'impossible' {
+  const { now } = world.state
   const exit = exitInReach(world, intern)
-  if (!exit || !endFor(world, intern.id, 'escaped')) return false
+  if (!exit || isFighting(intern, now)) return 'impossible'
+  const before = works.get(intern)
+  const isSame = before?.exit === exit && now - before.at < seconds * 1.5 && intern.health >= before.health
+  const work = isSame ? before : { exit, health: intern.health, at: now, done: 0, nextNoise: 0 }
+  works.set(intern, work)
+  if (work.done >= work.nextNoise) {
+    makeNoise(world, intern, exit)
+    work.nextNoise += exitRules.noiseEvery
+  }
+  work.done += seconds
+  work.at = now
+  intern.exitProgress = Math.min(1, work.done / exitRules.holdSeconds)
+  if (work.done < exitRules.holdSeconds) return 'working'
+  intern.exitProgress = undefined
+  if (!endFor(world, intern.id, 'escaped')) return 'impossible'
   exit.state = 'spent'
   // Everybody hears that a place is gone. Who took it, and where, takes evidence.
   if (intern.id !== 'nia')
@@ -70,12 +104,19 @@ export function claimExit(world: World, intern: Intern): boolean {
       kind: 'pa',
       text: `Congratulations! A return offer has been accepted. ${world.state.slots === 1 ? 'One place is left.' : 'No places are left.'}`,
     })
-  return true
+  return 'left'
+}
+
+/** Work that nobody carried on with in the last tick is over. */
+function stopIdleWork({ state }: World, seconds: number) {
+  for (const intern of Object.values(state.interns))
+    if (intern.exitProgress !== undefined && state.now - (works.get(intern)?.at ?? -Infinity) > seconds * 1.5)
+      intern.exitProgress = undefined
 }
 
 type Offered = Extract<Prompt['action'], 'exit' | 'diversion'>
 /** What the button did and offered one tick ago, so that a hold meant for something else never uses an exit. */
-const buttons = new WeakMap<World['state'], { isHeld: boolean; offered?: Offered }>()
+const buttons = new WeakMap<World['state'], { isHeld: boolean; offered?: Offered; isWorking: boolean }>()
 const lastClues = new WeakMap<HiddenExit, number>()
 
 function giveClues(world: World) {
@@ -90,9 +131,10 @@ function giveClues(world: World) {
 }
 
 /** Hidden exits and the copier. It runs after the player, who clears the prompt, and before rivals react. */
-export const stepExits: System = (world, input) => {
+export const stepExits: System = (world, input, seconds) => {
   const { state } = world
   const { nia } = state.interns
+  stopIdleWork(world, seconds)
   if (!state.exits && state.open.length < rooms.length) openExits(world)
   for (const exit of state.exits ?? [])
     if (exit.state === 'live' && !state.open.includes(exit.room)) exit.state = 'sealed'
@@ -102,14 +144,13 @@ export const stepExits: System = (world, input) => {
   const offered: Offered | undefined = !isFree ? undefined
     : exitInReach(world, nia) ? 'exit' : canRunCopier(world, nia) ? 'diversion' : undefined
   const before = buttons.get(state)
-  buttons.set(state, { isHeld: input.action, offered })
-  if (!offered) return
-  if (input.action && before && !before.isHeld && before.offered === offered) {
-    if (offered === 'exit') claimExit(world, nia)
-    else runCopier(world, nia)
-    return
-  }
-  state.prompt = offered === 'exit'
-    ? { action: 'exit', text: 'Leave by the hidden exit and take a place' }
-    : { action: 'diversion', text: 'Run the copier to make a loud noise' }
+  const isFresh = input.action && before?.isHeld === false && before.offered === offered
+  const isWorking = offered === 'exit' && input.action && length(input.move) < 0.05 && (isFresh || before?.isWorking === true)
+  buttons.set(state, { isHeld: input.action, offered, isWorking: isWorking && workExit(world, nia, seconds) === 'working' })
+  if (!offered || nia.outcome) return
+  if (offered === 'exit') {
+    const left = Math.ceil(exitRules.holdSeconds * (1 - (nia.exitProgress ?? 0)))
+    state.prompt = { action: 'exit', text: isWorking ? `Keep holding, ${left} seconds` : 'Hold to force the hidden exit. It is slow and loud' }
+  } else if (!isFresh || !runCopier(world, nia))
+    state.prompt = { action: 'diversion', text: 'Run the copier to make a loud noise' }
 }

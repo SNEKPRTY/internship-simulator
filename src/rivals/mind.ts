@@ -23,6 +23,8 @@ export type Lead = {
   until: number
   spot?: Point
   restsUntil?: number
+  /** Somebody is getting out there, so they run. */
+  isUrgent?: boolean
 }
 
 export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; open: string }

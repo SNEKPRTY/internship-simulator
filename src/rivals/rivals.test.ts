@@ -436,7 +436,7 @@ const aaronBesideAnExit = (seed: number) => {
 test('Aaron is tempted by a hidden exit in some rounds and stays in others', () => {
   const outcomes = Array.from({ length: 12 }, (_, seed) => {
     const world = aaronBesideAnExit(seed + 1)
-    run(world, 8)
+    run(world, 20)
     return world.state.interns.aaron.outcome
   })
   expect(outcomes).toContain('escaped')
@@ -446,7 +446,7 @@ test('Aaron is tempted by a hidden exit in some rounds and stays in others', () 
 test('an escape takes one place and spends the exit', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const world = aaronBesideAnExit(seed)
-    run(world, 8)
+    run(world, 20)
     const hasLeft = world.state.interns.aaron.outcome === 'escaped'
     expect([world.state.slots, world.state.exits![0]!.state]).toEqual(hasLeft ? [1, 'spent'] : [2, 'live'])
   }
@@ -456,7 +456,7 @@ const countCelesteEscapes = (health: number) => Array.from({ length: 16 }, (_, s
   const world = stage({ celeste: { x: 23, z: 4 }, aaron: { x: 1, z: 20 }, marisol: { x: 1, z: 22 } }, seed + 1)
   Object.assign(world.state, { open: ['G1', 'G2', 'G3'], exits: [exitIn('G2')] })
   world.state.interns.celeste.health = health
-  run(world, 10)
+  run(world, 22)
   return world.state.interns.celeste.outcome
 }).filter(outcome => outcome === 'escaped').length
 
