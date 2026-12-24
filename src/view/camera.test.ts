@@ -23,7 +23,7 @@ function film(path: Iterable<Pose>) {
   const report = { frames: 0, largestJump: 0, jumps: 0, inside: 0, tooHigh: 0, lost: 0 }
   for (const { x, z, yaw, pitch } of path) {
     nia.position = { x, z }
-    follow(state, { yaw, pitch, lessMotion: false }, 1 / 60)
+    follow.update(state, { yaw, pitch, lessMotion: false }, 1 / 60)
     camera.updateMatrixWorld()
     const { x: cameraX, y, z: cameraZ } = camera.position
     const jump = report.frames ? camera.position.distanceTo(last) : 0

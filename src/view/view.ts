@@ -6,13 +6,24 @@ import { openOffice } from './office/office-view.ts'
 import { openDoorLeaves } from '../doors/door-view.ts'
 import { openItems } from '../items/item-view.ts'
 import { openTraces } from '../traces/trace-view.ts'
+import { placeCamera } from './story/film.ts'
 
 export type View = {
   draw(state: GameState, seconds: number, look: Look): void
+  /** Draw a set of its own instead of the office. */
+  drawStage(stage: Stage, seconds: number): void
   resize(): void
   dispose(): void
   /** Which graphics system the browser gave us. */
   backend: 'webgpu' | 'webgl2'
+}
+/** A film set with its own camera, for scenes that do not happen in the round. */
+export type Stage = {
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  update(seconds: number): void
+  resize(aspect: number): void
+  dispose(): void
 }
 /** One part of the picture. The view adds its group to the scene and updates it once a frame. */
 export type ViewPart = {
@@ -21,22 +32,42 @@ export type ViewPart = {
   dispose(): void
 }
 
+const playFov = 62
+
 export async function openView(canvas: HTMLCanvasElement): Promise<View> {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
   await renderer.init()
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 80)
+  const camera = new THREE.PerspectiveCamera(playFov, 1, 0.05, 80)
   const follow = openFollowCamera(camera)
   const parts: ViewPart[] = await Promise.all([openOffice(), openFigures(), openItems(), openTraces(), openDoorLeaves()])
   for (const part of parts) scene.add(part.group)
   scene.background = new THREE.Color(0x070a09)
+  let stageBefore: Stage | undefined
 
   return {
     backend: 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2',
     draw(state, seconds, look) {
       for (const part of parts) part.update(state, seconds, look)
-      follow(state, look, seconds)
+      if (look.shot) {
+        placeCamera(camera, look.shot)
+        follow.reset()
+      } else {
+        if (camera.fov !== playFov || camera.view) {
+          camera.fov = playFov
+          camera.clearViewOffset()
+        }
+        follow.update(state, look, seconds)
+      }
       renderer.render(scene, camera)
+    },
+    drawStage(stage, seconds) {
+      if (stage !== stageBefore) {
+        stage.resize(camera.aspect)
+        stageBefore = stage
+      }
+      stage.update(seconds)
+      renderer.render(stage.scene, stage.camera)
     },
     resize() {
       const { clientWidth: width, clientHeight: height } = canvas
@@ -45,6 +76,7 @@ export async function openView(canvas: HTMLCanvasElement): Promise<View> {
       renderer.setSize(width, height, false)
       camera.aspect = width / height
       camera.updateProjectionMatrix()
+      stageBefore?.resize(camera.aspect)
     },
     dispose() {
       for (const part of parts) part.dispose()

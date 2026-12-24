@@ -1,11 +1,13 @@
 import * as THREE from 'three/webgpu'
 import { uv } from 'three/tsl'
 import type { GameState, InternId } from '../../simulation/types.ts'
+import { openHeldHeal } from '../story/held-heal.ts'
 import type { ViewPart } from '../view.ts'
 import { createMannequin, type Outfit } from './mannequin.ts'
 import { isBehindWall } from './hidden.ts'
 import { createMotionReader } from './motion.ts'
 import { openPack, type CharacterPack } from './pack.ts'
+import type { PoseInput } from './pose.ts'
 import { createSplatFigure, type Figure } from './splat-figure.ts'
 
 const outfits: Record<InternId, Outfit> = {
@@ -22,57 +24,85 @@ function createShadeMaterial() {
   return material
 }
 
+type Pack = Promise<CharacterPack | null>
+let shared: Pack | undefined
+const sharedPack = () => shared ??= openPack('characters/')
+
+export type Actor = {
+  /** Stands on the floor at its own origin and faces +Z. */
+  readonly object: THREE.Group
+  update(seconds: number, input: PoseInput): void
+  /** Where a joint is, in the space the object stands in. */
+  jointAt(name: string, into: THREE.Vector3): THREE.Vector3
+  dispose(): void
+}
+
 /**
- * The finished interns are a private pack at `characters/`, which only protected previews serve.
- * Everyone starts as a mannequin, and each finished figure replaces its mannequin once it has loaded.
+ * One intern, for the round or for a scene. The finished interns are a private pack at `characters/`, which only
+ * protected previews serve. Everyone starts as a mannequin, and the finished figure takes over once it has loaded.
  */
-export async function openFigures(load: () => Promise<CharacterPack | null> = () => openPack('characters/')): Promise<ViewPart> {
+export function openActor(id: InternId, pack: Pack = sharedPack()): Actor {
+  const object = new THREE.Group()
+  let figure: Figure = createMannequin(outfits[id])
+  object.add(figure.object)
+  let isOpen = true
+
+  async function finish(from: CharacterPack | null) {
+    const actor = from?.actors.get(id)
+    if (!from || !actor) return
+    const cloud = await from.load(id)
+    if (!isOpen) return
+    figure.dispose()
+    figure = createSplatFigure(actor.rig, cloud, isBehindWall)
+    object.add(figure.object)
+  }
+  // Waiting here would hold up the round, and a missing or damaged pack must not stop it.
+  pack.then(finish).catch((error: unknown) => console.warn('Keeping the stand-in interns.', error))
+
+  return {
+    object,
+    update: (seconds, input) => figure.update(seconds, input),
+    jointAt(name, into) {
+      object.updateMatrix()
+      return into.fromArray(figure.pose.positions, figure.pose.joint(name) * 3).applyMatrix4(object.matrix)
+    },
+    dispose() {
+      isOpen = false
+      figure.dispose()
+    },
+  }
+}
+
+export async function openFigures(pack?: Pack): Promise<ViewPart> {
   const group = new THREE.Group()
   const shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24).rotateX(-Math.PI / 2), createShadeMaterial())
   shade.position.y = 0.012
   const figures = (Object.keys(outfits) as InternId[]).map(id => {
-    const holder = new THREE.Group()
-    const figure: Figure = createMannequin(outfits[id])
-    holder.add(figure.object, shade.clone())
-    group.add(holder)
-    return { id, holder, figure, read: createMotionReader() }
+    const actor = openActor(id, pack)
+    actor.object.add(shade.clone())
+    group.add(actor.object)
+    return { id, actor, read: createMotionReader() }
   })
-  let isOpen = true
-
-  async function finish(pack: CharacterPack) {
-    await Promise.all(figures.map(async slot => {
-      const actor = pack.actors.get(slot.id)
-      if (!actor) return
-      try {
-        const cloud = await pack.load(slot.id)
-        if (!isOpen) return
-        const finished = createSplatFigure(actor.rig, cloud, isBehindWall)
-        slot.figure.dispose()
-        slot.figure = finished
-        slot.holder.add(finished.object)
-      } catch (error) {
-        console.warn(`Keeping the stand-in for ${slot.id}.`, error)
-      }
-    }))
-  }
-  // Waiting here would hold up the round, and a missing or damaged pack must not stop it.
-  load().then(pack => pack && finish(pack))
-    .catch((error: unknown) => console.warn('Keeping the stand-in interns.', error))
+  const heal = openHeldHeal()
+  group.add(heal.object)
 
   return {
     group,
-    update({ interns, now }: GameState, seconds) {
-      for (const { id, holder, figure, read } of figures) {
+    update({ interns, now }: GameState, seconds, { poses, healHeldBy }) {
+      heal.object.visible = false
+      for (const { id, actor, read } of figures) {
         const intern = interns[id]
-        holder.visible = intern.outcome !== 'escaped'
-        holder.position.set(intern.position.x, 0, intern.position.z)
-        holder.rotation.y = intern.facing
-        figure.update(seconds, read(intern, now, seconds, intern.lastHit && interns[intern.lastHit.by].position))
+        actor.object.visible = intern.outcome !== 'escaped'
+        actor.object.position.set(intern.position.x, 0, intern.position.z)
+        actor.object.rotation.y = intern.facing
+        const motion = read(intern, now, seconds, intern.lastHit && interns[intern.lastHit.by].position)
+        actor.update(seconds, poses?.[id] ? { ...motion, pose: poses[id] } : motion)
+        if (id === healHeldBy) heal.holdBy(actor)
       }
     },
     dispose() {
-      isOpen = false
-      for (const { figure } of figures) figure.dispose()
+      for (const { actor } of figures) actor.dispose()
+      heal.dispose()
       shade.geometry.dispose()
       shade.material.dispose()
     },

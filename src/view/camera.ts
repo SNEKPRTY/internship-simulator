@@ -1,10 +1,22 @@
 import type { PerspectiveCamera } from 'three/webgpu'
 import { barriersFor, sightBlockingHeight } from '../simulation/geometry.ts'
 import { segmentTouches, type Bounds } from '../simulation/points.ts'
-import type { GameState, Point } from '../simulation/types.ts'
+import type { GameState, InternId, Point } from '../simulation/types.ts'
+import type { Pose } from './figures/pose.ts'
+import type { Shot } from './story/film.ts'
 
 /** Yaw 0 looks along +Z and a quarter turn looks along +X. A positive pitch looks up. */
-export type Look = { yaw: number; pitch: number; lessMotion: boolean }
+export type Look = {
+  yaw: number
+  pitch: number
+  lessMotion: boolean
+  /** A cutscene films the live rooms with this instead of following Nia. */
+  shot?: Shot
+  /** How a cutscene holds each intern, on top of what they are doing. */
+  poses?: Partial<Record<InternId, Pose>>
+  /** Who holds out the heal in a cutscene. */
+  healHeldBy?: InternId
+}
 
 const headHeight = 1.9
 const followMetres = 2.9
@@ -40,8 +52,14 @@ type Reach = { aside: number; metres: number }
 /** A camera that follows Nia from behind and comes closer when a wall is in the way. */
 export function openFollowCamera(camera: PerspectiveCamera) {
   let before: Reach | undefined
-  return (state: GameState, look: Look, seconds: number) => {
-    before = followCamera(camera, state, look, seconds, before)
+  return {
+    update(state: GameState, look: Look, seconds: number) {
+      before = followCamera(camera, state, look, seconds, before)
+    },
+    /** Start from the right place at once after a cutscene, without drifting out. */
+    reset() {
+      before = undefined
+    },
   }
 }
 

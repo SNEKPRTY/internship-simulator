@@ -21,14 +21,14 @@
       <span>{pocket.isShrinking ? 'The safe area is shrinking' : 'The safe area is about to shrink'}</span>
     </div>
     <div class="time" role="timer" aria-label={pocket.isShrinking ? 'Time until it is gone' : 'Time until it shrinks'}>{clock(pocket.seconds)}</div>
-    {@render way('Go to', 'the clean air', '')}
+    {#if !hud.isTrapped}{@render way('Go to', 'the clean air', '')}{/if}
   </section>
 {:else if closing}
   <section class="sign" class:inside={closing.inside} class:urgent={closing.inside && closing.seconds <= 15} aria-label="Lockout warning">
     <div class="lamp" aria-hidden="true"></div>
     <div role="alert" class="words">
       <strong>{closing.rooms}</strong>
-      <span>{closing.inside ? 'This room is closing' : 'Closing. You are safe here'}</span>
+      <span>{closing.inside ? 'This room is closing' : 'Closing. The room you are in stays open'}</span>
     </div>
     <div class="time" role="timer" aria-label="Time until it closes">{clock(closing.seconds)}</div>
     {#if closing.inside && closing.next}{@render way('Go to', closing.next, closing.final ? `, then ${closing.final}` : '')}{/if}
