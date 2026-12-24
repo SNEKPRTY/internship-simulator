@@ -9,9 +9,10 @@ import { createSimulation } from '../simulation/simulation.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type Input, type InternId, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
+import { vaultables } from '../vault/vault.ts'
 import { beginFinisher, combatRules, evade, finishingOf, isBusy, stepCombat, strike } from './combat.ts'
 
-const { light, heavy, evade: dodge, knockout, finishers, tiredPace } = combatRules
+const { light, heavy, evade: dodge, knockout, finishers, chain } = combatRules
 const east: Point = { x: 1, z: 0 }
 
 /**
@@ -44,40 +45,60 @@ function faceOff(gap = 1.2) {
   return { state, world, log, run, tap, knockOut, count, said, put, nia, celeste, aaron, marisol }
 }
 
-test('a light attack hurts a rival in reach once and costs a little stamina', () => {
+test('a light attack hurts a rival in reach once and costs no stamina', () => {
   const { tap, run, nia, celeste, count } = faceOff()
   tap({ attack: true })
   expect(celeste.health).toBe(100)
   run(1)
   expect(celeste.health).toBe(100 - light.damage)
-  expect(nia.stamina).toBe(100 - light.stamina)
-  expect(light.stamina).toBeLessThan(heavy.stamina)
+  expect(nia.stamina).toBe(100)
   expect([count('swing'), count('hit')]).toEqual([1, 1])
 })
 
-test('somebody out of stamina can still make a light attack, but slowly', () => {
+test('the third light attack in a quick row recovers slowly, and a short pause ends the row', () => {
+  const { world, state, run, nia } = faceOff(6)
+  const recovers = () => {
+    const from = state.now
+    strike(world, nia, false)
+    expect(nia.attack!.landsAt - from).toBeCloseTo(light.landsAfter)
+    while (isBusy(world, nia)) run(tickSeconds)
+    return state.now - from
+  }
+  expect([recovers(), recovers(), recovers(), recovers()].map(seconds => seconds > light.seconds * 1.4)).toEqual([false, false, true, true])
+  run(chain.endsAfter + 0.1)
+  expect(recovers()).toBeLessThan(light.seconds * 1.1)
+})
+
+test('an empty stamina bar does not stop or slow a light attack', () => {
   const { tap, run, nia, celeste, said } = faceOff()
-  nia.stamina = light.stamina - 1
+  nia.stamina = 0
   tap({ attack: true })
-  expect(nia.stamina).toBe(0)
   run(light.landsAfter + 0.05)
-  expect(celeste.health).toBe(100)
-  run(light.landsAfter * tiredPace)
   expect(celeste.health).toBe(100 - light.damage)
   expect(said(/too tired/i)).toBe(false)
 })
 
-test('tapping light attack without a rest ends in slow attacks', () => {
-  const { run, count, state } = faceOff(6)
-  const swingsIn = (seconds: number) => {
-    const before = count('swing')
-    const end = state.now + seconds
-    while (state.now < end) run(0.1, { attack: true })
-    return count('swing') - before
+test('the player learns why a swing hit nobody, and only when somebody was near', () => {
+  const missAt = (gap: number, facing = 0) => {
+    const { nia, run, world } = faceOff(gap)
+    nia.facing = facing
+    strike(world, nia, false)
+    run(light.seconds)
+    return nia.lastMiss?.why
   }
-  const fresh = swingsIn(4)
-  swingsIn(8)
-  expect(swingsIn(4)).toBeLessThan(fresh * 0.75)
+  expect(missAt(light.reach + 0.6)).toBe('out of reach')
+  expect(missAt(1.2, Math.PI)).toBe('missed')
+  expect(missAt(1.2)).toBeUndefined()
+  expect(missAt(7)).toBeUndefined()
+})
+
+test('a heavy attack pressed a little early in a stagger still starts', () => {
+  const { world, run, tap, celeste, count } = faceOff()
+  strike(world, celeste, false)
+  run(light.landsAfter + 0.03)
+  tap({ heavy: true })
+  run(light.staggers + 0.1)
+  expect(count('swing')).toBe(2)
 })
 
 test('a second light hit soon after the first hurts but does not stop the answer', () => {
@@ -618,4 +639,58 @@ test('an attack reports either a hit or a miss', () => {
   far.tap({ attack: true })
   far.run(1)
   expect([far.count('hit'), far.count('miss')]).toEqual([0, 1])
+})
+
+test('a swing meant for one person passes somebody the attacker spares, even when they stand nearer', () => {
+  for (const heavySwing of [false, true]) {
+    const { world, run, put, nia, celeste, aaron } = faceOff()
+    put(celeste, { x: 4, z: 10.4 }, Math.PI)
+    put(nia, { x: 4.1, z: 9.7 }, 0)
+    put(aaron, { x: 4, z: 9 }, 0)
+    expect(strike(world, celeste, heavySwing, { at: aaron, spares: ({ id }) => id === 'nia' })).toBe(true)
+    run(1.2)
+    expect(nia.health).toBe(100)
+    expect(aaron.health).toBeLessThan(100)
+  }
+})
+
+test('a swing whose target got away hits nobody who is spared, and still hits others', () => {
+  for (const [spares, health] of [[['nia'], 100], [[], 100 - light.damage]] as const) {
+    const { world, run, put, nia, celeste, aaron } = faceOff()
+    put(aaron, { x: 4, z: 9.2 }, 0)
+    put(nia, { x: 4.3, z: 9.2 }, 0)
+    strike(world, celeste, false, { at: aaron, spares: ({ id }) => spares.some(each => each === id) })
+    put(aaron, { x: 4, z: 4 }, 0)
+    run(1)
+    expect(nia.health).toBe(health)
+  }
+})
+
+test('a promise made during the wind-up stops the blow', () => {
+  const { world, run, nia, celeste } = faceOff()
+  let isAtPeace = false
+  strike(world, celeste, true, { at: nia, spares: () => isAtPeace })
+  run(0.1)
+  isAtPeace = true
+  run(1)
+  expect(nia.health).toBe(100)
+})
+
+/** Why Nia's swing at Celeste missed, with the reception counter between them and nobody else about. */
+function missOverCounter(gait: 'quiet' | 'walk') {
+  const { world, run, put, nia, celeste, aaron } = faceOff()
+  const { minX, maxX, minZ, maxZ } = vaultables.find(({ id }) => id === 'counter')!.bounds
+  const x = (minX + maxX) / 2
+  put(aaron, { x: 4, z: 4 }, 0)
+  put(nia, { x, z: minZ - 0.5 }, 0)
+  put(celeste, { x, z: maxZ + 0.9 }, Math.PI)
+  celeste.gait = gait
+  strike(world, nia, false)
+  run(light.seconds)
+  return nia.lastMiss?.why
+}
+
+test('a miss never tells the player about somebody they cannot see', () => {
+  expect(missOverCounter('walk')).toBe('out of reach')
+  expect(missOverCounter('quiet')).toBeUndefined()
 })

@@ -144,3 +144,31 @@ test('a rival who accepts a surrender leaves Nia alone, whatever came before it'
     }
   expect(accepted).toBeGreaterThan(20)
 })
+
+test.each(['let go', 'was let go by'] as const)('Celeste fights Aaron without hitting Nia, whom she %s, when Nia stands between them', how => {
+  let blows = 0
+  for (const seed of seeds) {
+    const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16.2, z: 13.7 }, aaron: { x: 16, z: 14.2 } }, seed)
+    const { nia, celeste, aaron } = world.state.interns
+    const mind = mindOf(celeste, world.state.now)
+    const hold = () => {
+      Object.assign(celeste, { position: { x: 16, z: 13 }, facing: facing.south })
+      Object.assign(nia, { position: { x: 16.2, z: 13.7 }, facing: facing.south })
+      // He steps back out of every other swing, which leaves Nia alone in reach.
+      const isBack = swings % 2 === 1 && celeste.attack !== undefined
+      Object.assign(aaron, { position: { x: 16, z: isBack ? 17 : 14.2 }, health: 60, knockedOutUntil: undefined })
+    }
+    let swings = 0
+    world.events.on('swing', ({ intern }) => { if (intern === 'celeste') swings++ })
+    const hurt: string[] = []
+    world.events.on('hit', ({ intern, by }) => { if (by === 'celeste') hurt.push(intern) })
+    run(world, tickSeconds, hold)
+    ;(how === 'let go' ? mind.peace : mind.beatenBy).set('nia', 999)
+    world.events.emit('hit', { intern: 'celeste', by: 'aaron', damage: 14 })
+    run(world, 8, hold)
+    expect(hurt).not.toContain('nia')
+    expect(nia.health).toBeGreaterThan(0)
+    blows += hurt.length
+  }
+  expect(blows).toBeGreaterThan(5)
+})

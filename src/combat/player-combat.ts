@@ -1,10 +1,11 @@
 import { length } from '../simulation/points.ts'
 import type { Input, Intern } from '../simulation/types.ts'
-import { canAct, isKnockedOut, notify, type World } from '../simulation/world.ts'
+import { canAct, internsOf, isKnockedOut, notify, type World } from '../simulation/world.ts'
 import { downedInReach, isBusy, nameOf, opponentInReach } from './fighters.ts'
 import { beginFinisher, finishingOf, stopFinisher } from './finishers.ts'
 import { combatRules } from './rules.ts'
 import { evade, strike } from './strikes.ts'
+import { hasJustYielded } from './surrender.ts'
 
 type Move = 'light' | 'heavy' | 'evade'
 type Memory = {
@@ -17,7 +18,7 @@ type Memory = {
 }
 const memories = new WeakMap<Intern, Memory>()
 /** A press just before the last move ends still counts. */
-const pressLasts = 0.25
+const pressLasts = 0.4
 
 function memoryOf(nia: Intern): Memory {
   const memory = memories.get(nia) ?? { wasOut: false, wasHeld: false, wasOffered: false }
@@ -110,7 +111,12 @@ export function stepPlayerCombat(world: World, input: Input): void {
     memory.pressed = undefined
     return
   }
-  const move = pressedIn(input)
+  // A press meant for somebody who yields in that moment is dropped, unless somebody else is there to be hit.
+  const isYielding = (other: Intern) => hasJustYielded(nia, other, state.now)
+  const isSurprised = internsOf(world).some(isYielding)
+    && !opponentInReach(world, nia, combatRules.heavy.reach, -1, { spares: isYielding })
+  if (isSurprised && memory.pressed?.move !== 'evade') memory.pressed = undefined
+  const move = pressedIn(isSurprised ? { ...input, attack: false, heavy: false } : input)
   if (move) memory.pressed = { move, until: state.now + pressLasts }
   if (isBusy(world, nia)) return
   const { pressed } = memory

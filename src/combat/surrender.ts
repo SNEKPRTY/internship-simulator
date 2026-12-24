@@ -8,6 +8,10 @@ import { canAct, internsOf, notify, type System, type World } from '../simulatio
 import { canReach, interrupt, isBusy, nameOf } from './fighters.ts'
 import { combatRules } from './rules.ts'
 
+/** Whether a strike that began at `struckAt` was already on its way, or as good as, when the other one yielded. */
+export const hasJustYielded = (to: Intern, { surrender: offered }: Intern, struckAt: number) =>
+  offered?.to === to.id && struckAt - offered.since < rules.stopsBlowsFor
+
 type Stage = GameEvents['surrender']['stage']
 /** When somebody's last surrender ended, on the round clock. */
 const endedAt = new WeakMap<Intern, number>()

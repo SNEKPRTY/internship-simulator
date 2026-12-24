@@ -4,7 +4,7 @@ import { distance } from '../simulation/points.ts'
 import type { GameEvents, Intern, InternId } from '../simulation/types.ts'
 import { canAct, internsOf, isKnockedOut, type World } from '../simulation/world.ts'
 import { dealRules } from './dealings.ts'
-import { mindOf, type Mind } from './mind.ts'
+import { mindOf, settleScore, type Mind } from './mind.ts'
 import { isFinalStand, type Focus } from './stance.ts'
 import type { Temperament } from './temperaments.ts'
 
@@ -68,11 +68,8 @@ export function answerSurrender(world: World, rival: Intern, mind: Mind, tempera
   if (now < mind.answer.at) return yielding
   if (!mind.answer.isYes) return undefined
   if (acceptSurrender(world, rival, yielding)) {
-    // Whatever was between them before is settled.
     mind.peace.set(yielding.id, now + dealRules.mercySeconds)
-    mind.grudges.delete(yielding.id)
-    mind.dangers.delete(yielding.id)
-    mind.chase = undefined
+    settleScore(mind, yielding.id)
   }
   return yielding
 }

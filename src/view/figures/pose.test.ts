@@ -126,3 +126,16 @@ test('the wind-up of a light attack shows past somebody in the way, before the b
   expect(warned).toBeGreaterThanOrEqual(4)
   expect(height(pose, 'hand_r')).toBeLessThan(head)
 })
+
+const afterResting = (injured: boolean, motion: Motion, seconds: number) => {
+  const pose = new PoseSolver(mannequinRig)
+  for (let i = 0; i < 120; i++) pose.update(1 / 60, { motion: 'idle', speed: 0, injured })
+  for (let i = 0; i < seconds * 60; i++) pose.update(1 / 60, { motion, speed: 0, injured, length: 0.6, landsAfter: 0.4, action: 1 })
+  return pose
+}
+
+test('somebody badly hurt is doubled over, but their attacks still warn', () => {
+  expect(height(afterResting(true, 'idle', 1), 'head')).toBeLessThan(height(afterResting(false, 'idle', 1), 'head') - 0.04)
+  const hurt = afterResting(true, 'light', 0.2), well = afterResting(false, 'light', 0.2)
+  for (const hand of ['hand_l', 'hand_r']) expect(height(hurt, hand)).toBeGreaterThan(height(well, hand) - 0.15)
+})

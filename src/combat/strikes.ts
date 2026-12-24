@@ -1,31 +1,57 @@
 import { barriersFor, keepClear, roomOf } from '../simulation/geometry.ts'
+import { canSee } from '../simulation/perception.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
-import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
+import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger, type Aim } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
-import { refuseSurrender } from './surrender.ts'
+import { hasJustYielded, refuseSurrender } from './surrender.ts'
 
 /** Cosines. Starting an attack turns to a target almost beside you. Landing it needs them in front. */
 const cones = { aim: -0.2, land: 0.5 } as const
 /** Turn to somebody slightly out of reach too, since they may be stepping in. */
 const aimBeyondReach = 0.6
+/** How far out of reach somebody still counts as whoever the swing was meant for. */
+const tellsMissWithin = 1.5
 
-/** Start an attack. Returns false when the attacker is busy or down, or too tired for a heavy one. */
-export function strike(world: World, attacker: Intern, heavy: boolean): boolean {
+/** Tapping gets slower: each light attack that follows on at once counts towards the row. */
+function paceOf(attacker: Intern, now: number, seconds: number): number {
+  const { quick, endsAfter, pace } = combatRules.chain
+  const fighter = fighterOf(attacker)
+  const { chain } = fighter
+  const inRow = chain && now - chain.endsAt < endsAfter ? chain.length + 1 : 1
+  const slowed = inRow > quick ? pace : 1
+  fighter.chain = { length: inRow, endsAt: now + seconds * slowed }
+  return slowed
+}
+
+/** The same aim, which also spares whoever put their hands up too late for the attacker to have seen it. */
+const sparingYielders = (attacker: Intern, struckAt: number, { at, spares }: Aim = {}): Aim => ({
+  at, spares: other => hasJustYielded(attacker, other, struckAt) || (spares?.(other) ?? false),
+})
+
+/** Nothing to say when nobody was near enough to be the target, or when Nia could not see them. */
+function whyMissed(world: World, attacker: Intern, reach: number, { spares }: Aim): 'out of reach' | 'missed' | undefined {
+  const isUnseen = ({ position, gait }: Intern) => attacker.id === 'nia'
+    && !canSee(attacker.position, headingOf(attacker.facing), { position, isQuiet: gait === 'quiet' }, world.state)
+  const seen: Aim = { spares: other => isUnseen(other) || (spares?.(other) ?? false) }
+  if (opponentInReach(world, attacker, reach, -1, seen)) return 'missed'
+  return opponentInReach(world, attacker, reach + tellsMissWithin, cones.land, seen) && 'out of reach'
+}
+
+/** Start an attack. Without an `aim` it goes to the nearest opponent. Returns false when the attacker is busy, down or too tired. */
+export function strike(world: World, attacker: Intern, heavy: boolean, aim?: Aim): boolean {
   const rules = heavy ? combatRules.heavy : combatRules.light
-  const isTired = attacker.stamina < rules.stamina
-  if (!canAct(attacker) || isBusy(world, attacker) || (heavy && isTired)) return false
+  if (!canAct(attacker) || isBusy(world, attacker) || attacker.stamina < rules.stamina) return false
   interrupt(world, attacker)
   const { now } = world.state
-  const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim)
+  const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim, sparingYielders(attacker, now, aim))
   if (target) attacker.facing = facingOf(direction(attacker.position, target.position))
-  const pace = isTired ? combatRules.tiredPace : 1
-  attacker.stamina = Math.max(0, attacker.stamina - rules.stamina)
-  attacker.attackingUntil = now + rules.seconds * pace
-  attacker.attack = { heavy, landsAt: now + rules.landsAfter * pace }
-  fighterOf(attacker).isBlowDue = true
+  attacker.stamina -= rules.stamina
+  attacker.attackingUntil = now + rules.seconds * (heavy ? 1 : paceOf(attacker, now, rules.seconds))
+  attacker.attack = { heavy, landsAt: now + rules.landsAfter }
+  Object.assign(fighterOf(attacker), { isBlowDue: true, aim, struckAt: now })
   world.events.emit('swing', { intern: attacker.id, heavy })
   return true
 }
@@ -97,8 +123,11 @@ export function continueStrikes(world: World, seconds: number): void {
     if (!attack || !fighter.isBlowDue || attack.landsAt > world.state.now) return []
     fighter.isBlowDue = false
     const { reach } = attack.heavy ? combatRules.heavy : combatRules.light
-    const target = opponentInReach(world, attacker, reach, cones.land)
+    const aim = sparingYielders(attacker, fighter.struckAt ?? 0, fighter.aim)
+    const target = opponentInReach(world, attacker, reach, cones.land, aim)
     if (target) return [{ attacker, target, heavy: attack.heavy }]
+    const why = whyMissed(world, attacker, reach, aim)
+    if (why) attacker.lastMiss = { at: world.state.now, why }
     world.events.emit('miss', { intern: attacker.id, heavy: attack.heavy })
     return []
   })

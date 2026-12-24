@@ -17,7 +17,7 @@
     <li>You win when only two interns are left. That means two others have to fall, to the gas, to each other or to you. A hidden way out also counts, if you find one first.</li>
     <li>The last open room only has clean air inside a circle, which shrinks. The floor plan shows it.</li>
     <li>Strike to knock somebody out, then stand over them to finish it. They can do the same to you. A heavy strike hurts more, but it is slow and tiring.</li>
-    <li>Sprinting, striking and evading use stamina. It comes back when you stop. Without it you cannot evade or strike hard.</li>
+    <li>Sprinting, heavy attacks and evading use stamina. It comes back when you stop. Without it you cannot evade or strike hard.</li>
     <li>When you are badly hurt, you can surrender to whoever just hit you. It may cost you the item in your hand, and they may refuse. Others can surrender to you.</li>
     <li>Others can hear you. Quiet steps carry two metres. Sprinting carries fourteen.</li>
     <li>You carry two items. Search shelves for more. A radio slid ahead draws others to its sound.</li>
