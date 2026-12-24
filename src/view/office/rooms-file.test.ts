@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { sourceHash } from '../../../plans/bake.ts'
 import { beyond } from '../../../plans/beyond.ts'
-import plan from '../../../plans/ground-floor.json'
+import plan from '../../../plans/building.json'
 import { exitSockets } from '../../simulation/geometry.ts'
 import { nearestWall } from './clues.ts'
 import { readRooms } from './rooms-file.ts'

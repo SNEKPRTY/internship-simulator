@@ -1,4 +1,4 @@
-import plan from '../../plans/ground-floor.json'
+import plan from '../../plans/building.json'
 import { isLinkOpen, type RoomId } from '../office/office.ts'
 import { distance, midpoint, type Bounds } from './points.ts'
 import type { Point } from './types.ts'
@@ -32,24 +32,22 @@ export const doors: readonly Door[] = plan.portals.map(({ from, to, a, b }) => (
 /** Clear glass between two rooms. It stops bodies, and only the wall under its sill hides anybody. */
 const windows = plan.windows.map(({ a, b }) => ({ a: toPoint(a), b: toPoint(b) }))
 
-export const copierPosition: Point = { x: 19.25, z: 23.4 }
-/** One possible way out in each of three rooms, so any three rooms that stay open have two. */
-export const exitSockets: Partial<Record<RoomId, Point>> = {
-  G2: { x: 25.3, z: 1.2 }, G3: { x: 0.8, z: 22.8 }, G4: { x: 14.8, z: 23.2 },
-}
+/** Every copier, and how many quarter turns it stands from facing -Z. */
+export const copiers = plan.copiers.map(({ room, at, turn = 0 }) => ({ room: room as RoomId, position: toPoint(at), turn }))
+/** The ground floor's copier. */
+export const copierPosition: Point = copiers[0]!.position
+/** One possible way out in some rooms. */
+export const exitSockets: Partial<Record<RoomId, Point>> =
+  Object.fromEntries(plan.exits.map(({ room, at }) => [room, toPoint(at)]))
 
 /** Everything on the floor that nobody can walk through, the copier included. */
 export const solids: readonly Solid[] = [
   ...plan.pieces.map(({ id, bounds }) => ({
     id, height: bounds[4]!, bounds: { minX: bounds[0]!, minZ: bounds[2]!, maxX: bounds[3]!, maxZ: bounds[5]! },
   })),
-  {
-    id: 'copier', height: 1.1,
-    bounds: {
-      minX: copierPosition.x - 0.5, minZ: copierPosition.z - 0.4,
-      maxX: copierPosition.x + 0.5, maxZ: copierPosition.z + 0.4,
-    },
-  },
+  ...copiers.map(({ room, position: { x, z } }) => ({
+    id: `copier-${room}`, height: 1.1, bounds: { minX: x - 0.5, minZ: z - 0.4, maxX: x + 0.5, maxZ: z + 0.4 },
+  })),
 ]
 
 const thicken = (a: Point, b: Point): Bounds => ({
@@ -95,16 +93,120 @@ export const doorCentre = (door: Door) => midpoint(door.a, door.b)
 export const doorBetween = (from: RoomId, to: RoomId) =>
   doors.find(({ between }) => between.includes(from) && between.includes(to))
 
+export const levels = plan.levels.toSorted((lower, higher) => lower.floor - higher.floor)
+const mapWidth = Math.max(...plan.levels.map(({ x }) => x)) / 2
+/** The rules lay the floors side by side in x, so people above each other are never near each other. */
+export const levelAt = ({ x }: Point) => levels.findIndex(level => x >= level.x - 1 && x < level.x + mapWidth - 1)
+
+type Stair = (typeof plan.stairs)[number]
+const levelOf = (room: string) => levels.findIndex(({ id }) => plan.sectors.find(sector => sector.id === room)!.region === id)
+const middleOf = ({ x0, x1 }: Stair) => (x0 + x1) / 2
+const strip = ({ z0, z1 }: Stair, level: number, from: number, to: number): Bounds =>
+  ({ minX: levels[level]!.x + from, maxX: levels[level]!.x + to, minZ: z0, maxZ: z1 })
+
+/** One stair from a room to the one above it. The foot is on the lower map and the head on the higher one. */
+export type Flight = {
+  between: readonly [RoomId, RoomId]
+  kind: 'main stair' | 'service stair'
+  foot: Bounds
+  head: Bounds
+}
+const edge = 0.15
+export const flights: readonly Flight[] = plan.stairs.flatMap(stair => stair.rooms.slice(1).map((upper, index) => {
+  const lower = stair.rooms[index]!
+  return {
+    between: [lower as RoomId, upper as RoomId] as const,
+    kind: stair.id === 'main' ? 'main stair' as const : 'service stair' as const,
+    foot: strip(stair, levelOf(lower), stair.x0 - edge, stair.x0 + edge),
+    head: strip(stair, levelOf(upper), stair.x1 - edge, stair.x1 + edge),
+  }
+}))
+
+/** What each stair blocks beside its steps: its open side, and the half with no steps on the first and last floor. */
+const stairSides = (() => {
+  const [tall, low]: [Bounds[], Bounds[]] = [[], []]
+  // Room for a body on the other side of the seam, so nobody is pushed as they cross it.
+  const landing = 0.4
+  for (const stair of plan.stairs) {
+    for (const [index, room] of stair.rooms.entries()) {
+      const level = levelOf(room)
+      const side = { ...strip(stair, level, stair.x0, stair.x1), minZ: stair.z0 - 0.1, maxZ: stair.z0 }
+      const isWall = stair.walled || index === 0
+      if (isWall) tall.push(side)
+      else low.push(side)
+      if (index === 0) tall.push(strip(stair, level, middleOf(stair) + landing, stair.x1))
+      if (index === stair.rooms.length - 1) (stair.walled ? tall : low).push(strip(stair, level, stair.x0, middleOf(stair) - landing))
+    }
+  }
+  return { tall, low }
+})()
+const seams = plan.stairs.flatMap(stair =>
+  stair.rooms.map(room => strip(stair, levelOf(room), middleOf(stair) - 0.01, middleOf(stair) + 0.01)))
+
+const stairAt = (point: Point, level: number) => {
+  const x = point.x - levels[level]!.x
+  return plan.stairs.find(stair => x > stair.x0 && x < stair.x1 && point.z > stair.z0 && point.z < stair.z1)
+}
+
+/** Going up a stair past its middle continues on the next floor's map, and going down on the one below. */
+export function crossSeam(from: Point, to: Point): Point {
+  const level = levelAt(from)
+  const stair = level < 0 ? undefined : stairAt(to, level)
+  if (!stair) return to
+  const seam = levels[level]!.x + middleOf(stair)
+  const next = from.x < seam && to.x >= seam ? level + 1 : from.x >= seam && to.x < seam ? level - 1 : level
+  return next === level || !levels[next] ? to : { x: to.x + levels[next].x - levels[level]!.x, z: to.z }
+}
+
+/** The same place in the building, named on the map that `from` is on. Use it to head for a point past a stair's seam. */
+export function onMapOf(from: Point, point: Point): Point {
+  const [here, there] = [levelAt(from), levelAt(point)]
+  return here === there || here < 0 || there < 0 ? point : { x: point.x + levels[here]!.x - levels[there]!.x, z: point.z }
+}
+
+/** Where a point of the rules is in the building, with its height on a floor or a step. */
+export function placeInBuilding(point: Point): { x: number; y: number; z: number; level: number } {
+  const level = Math.max(0, levelAt(point))
+  const { x: offset, floor } = levels[level]!
+  const x = point.x - offset
+  const stair = stairAt(point, level)
+  if (!stair) return { x, y: floor, z: point.z, level }
+  const share = (x - stair.x0) / (stair.x1 - stair.x0)
+  const isUp = share < 0.5
+  const other = levels[isUp ? level + 1 : level - 1]
+  const y = other ? floor + (other.floor - floor) * (isUp ? share : 1 - share) : floor
+  return { x, y, z: point.z, level }
+}
+
+const centreOfBounds = ({ minX, maxX, minZ, maxZ }: Bounds): Point => ({ x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 })
+
+/** Where two joined rooms meet, on each room's own map. A door is one place. A stair has a foot and a head. */
+export function crossingBetween(from: RoomId, to: RoomId): { near: Point; far: Point; metres: number } | undefined {
+  const door = doorBetween(from, to)
+  if (door) return { near: doorCentre(door), far: doorCentre(door), metres: 0 }
+  const flight = flights.find(({ between }) => between.includes(from) && between.includes(to))
+  if (!flight) return undefined
+  const [foot, head] = [centreOfBounds(flight.foot), centreOfBounds(flight.head)]
+  const metres = distance(onMapOf(foot, head), foot)
+  return flight.between[0] === from ? { near: foot, far: head, metres } : { near: head, far: foot, metres }
+}
+
 const isTall = (solid: Solid) => solid.height >= sightBlockingHeight
 
 const glazed = windows.map(({ a, b }) => thicken(a, b))
 
-export type Barriers = {
-  key: string
+type Boxes = {
   standing: readonly Bounds[]
   tall: readonly Bounds[]
   low: readonly Bounds[]
   glazed: readonly Bounds[]
+  /** Lines halfway up each stair, where one floor's map ends. Straight lines cannot cross them. */
+  seams: readonly Bounds[]
+}
+export type Barriers = Boxes & {
+  key: string
+  /** The same boxes floor by floor, so nobody is checked against the walls of another floor. */
+  byLevel: readonly Boxes[]
 }
 const barriersByOpenRooms = new Map<string, Barriers>()
 
@@ -117,19 +219,39 @@ export function barriersFor(open: readonly RoomId[]): Barriers {
   const shut = doors
     .filter(door => !isLinkOpen({ ends: door.between, kind: 'door' }, openRooms))
     .map(door => thicken(door.a, door.b))
-  const tall = [...walls, ...shut, ...solids.filter(isTall).map(solid => solid.bounds)]
-  const low = solids.filter(solid => !isTall(solid)).map(solid => solid.bounds)
-  const barriers = { key, tall, low, glazed, standing: [...tall, ...low, ...glazed] }
+  const shutStairs = flights.filter(({ between }) => !between.every(room => openRooms.has(room)))
+    .flatMap(({ foot, head }) => [foot, head])
+  const tall = [
+    ...walls, ...shut, ...shutStairs, ...stairSides.tall, ...solids.filter(isTall).map(solid => solid.bounds),
+  ]
+  const low = [...stairSides.low, ...solids.filter(solid => !isTall(solid)).map(solid => solid.bounds)]
+  const all: Boxes = { tall, low, glazed, seams, standing: [...tall, ...low, ...glazed] }
+  const byLevel = levels.map((_, level): Boxes => {
+    const isHere = ({ minX, maxX }: Bounds) => levelAt({ x: (minX + maxX) / 2, z: 0 }) === level
+    return {
+      tall: all.tall.filter(isHere), low: all.low.filter(isHere), glazed: all.glazed.filter(isHere),
+      seams: all.seams.filter(isHere), standing: all.standing.filter(isHere),
+    }
+  })
+  const barriers: Barriers = { ...all, key, byLevel }
   barriersByOpenRooms.set(key, barriers)
   return barriers
+}
+
+/** The boxes that a straight line could meet. Undefined when its ends are on different floors, where no line is straight. */
+export function barriersAlong(from: Point, to: Point, barriers: Barriers): Boxes | undefined {
+  const level = levelAt(from)
+  if (level !== levelAt(to)) return undefined
+  return barriers.byLevel[level] ?? barriers
 }
 
 /** Push a body out of anything solid. */
 export function keepClear(position: Point, barriers: Barriers): Point {
   let { x, z } = position
+  const { standing } = barriers.byLevel[levelAt(position)] ?? barriers
   for (let pass = 0; pass < 3; pass++) {
     let moved = false
-    for (const box of barriers.standing) {
+    for (const box of standing) {
       const nearestX = Math.min(box.maxX, Math.max(box.minX, x))
       const nearestZ = Math.min(box.maxZ, Math.max(box.minZ, z))
       const gap = { x: x - nearestX, z: z - nearestZ }

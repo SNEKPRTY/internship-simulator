@@ -120,7 +120,7 @@ async function share(mesh: Mesh, pass: number, light: Float32Array): Promise<Flo
 }
 
 /** Everything that changes the picture. A test compares it, so a changed plan cannot ship with an old bake. */
-export const sourceHash = () => createHash('sha256').update(readFileSync(new URL('./ground-floor.json', import.meta.url)))
+export const sourceHash = () => createHash('sha256').update(readFileSync(new URL('./building.json', import.meta.url)))
   .update(JSON.stringify(catalogue)).update(JSON.stringify(lamps)).update(JSON.stringify(beyondSector)).digest('hex')
 
 async function main() {
@@ -133,7 +133,7 @@ async function main() {
   // The dressing draws every piece in detail. With the plain blocks left in, the builder would remove any detailed face
   // that lies flush with one, such as a table top.
   const plan = join(work, 'plan.json')
-  const { windows, ...full } = JSON.parse(readFileSync(new URL('./ground-floor.json', import.meta.url), 'utf8')) as
+  const { windows, ...full } = JSON.parse(readFileSync(new URL('./building.json', import.meta.url), 'utf8')) as
     { windows: object[], sectors: object[], portals: object[] }
   const view = {
     id: 'beyond-glass', kind: 'window', from: beyond.room, to: 'beyond', a: [beyond.window.x0, 0], b: [beyond.window.x1, 0],

@@ -1,13 +1,13 @@
 import * as THREE from 'three/webgpu'
 import { beyond } from '../../../plans/beyond.ts'
-import { rooms } from '../../simulation/geometry.ts'
 import type { ViewPart } from '../view.ts'
 
 const riseSeconds = 7
 const slats = 13
 
 /** The office looks ordinary until the first rooms have been sealed. After that, this window is no longer shut. */
-export const isWrong = ({ open }: { open: readonly unknown[] }) => open.length < rooms.length
+export const isWrong = ({ open, roundRooms }: { open: readonly unknown[]; roundRooms: readonly unknown[] }) =>
+  open.length < roundRooms.length
 
 /** The steel shutter over the window that shows the impossible corridor. */
 export function openBeyond(): ViewPart {

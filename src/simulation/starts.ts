@@ -22,7 +22,7 @@ function newIntern(id: InternId): Intern {
 /** The state a round begins with. Developer starts only change what came before, never what happens next. */
 export function startState(seed: number, start: StartKind, random: Random): GameState {
   const state: GameState = {
-    seed, now: 0, open: [...groundRooms], slots: survivalSlots,
+    seed, now: 0, roundRooms: groundRooms, open: [...groundRooms], slots: survivalSlots,
     interns: { nia: newIntern('nia'), celeste: newIntern('celeste'), aaron: newIntern('aaron'), marisol: newIntern('marisol') },
     pickups: [{ id: 'heal-1', item: 'heal', position: { ...pick(random, healPlaces) } }],
     offer: { state: 'none', choices: [], missionActive: false },

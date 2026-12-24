@@ -1,4 +1,4 @@
-import plan from './ground-floor.json' with { type: 'json' }
+import plan from './building.json' with { type: 'json' }
 import { beyond } from './beyond.ts'
 import { Kit, type Turn } from './kit.ts'
 import * as prop from './props.ts'

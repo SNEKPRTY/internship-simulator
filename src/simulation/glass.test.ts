@@ -18,6 +18,6 @@ test('glass shows who is coming, unless they keep quiet below the sill', () => {
 test('nobody can reach or walk through glass', () => {
   expect(hasOpenWay(inLobby, inSuite, open)).toBe(false)
   expect(hasOpenWay(inLobby, { x: 12.4, z: 7.6 }, open)).toBe(true)
-  expect(barriersFor(open).glazed).toHaveLength(1)
+  expect(barriersFor(open).glazed.some(({ minX, maxX }) => minX < 14 && maxX > 14)).toBe(true)
   expect(pathLength(inLobby, findPath(inLobby, inSuite, open)!)).toBeGreaterThan(6)
 })
