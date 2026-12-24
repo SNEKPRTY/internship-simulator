@@ -22,6 +22,9 @@
     if (!session.learned.quiet && session.playedFor < 30) return `${verb} ${nameOf('quiet', device)} to move quietly.`
     return undefined
   })
+  /** What the player has to know shows even when captions of sounds and voices are off. */
+  const captions = $derived(session.captions
+    .filter(({ kind }) => session.settings.captions || kind === 'status' || kind === 'story').slice(-2))
   const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Press once') : hud?.prompt?.text)
   const hitTurn = $derived(hud?.hitBy && bearing(hud.player.position, hud.hitBy.from, yaw))
   const cueTurn = $derived(session.cue && hud && bearing(hud.player.position, session.cue.from, yaw))
@@ -31,7 +34,7 @@
   {#if hud.inGas}<div class="gas" aria-hidden="true"></div>{/if}
   {#if hud.hitBy}{#key hud.hitBy.at}<div class="flash" aria-hidden="true"></div>{/key}{/if}
   {#if hud.severe}<div class="hurt" aria-hidden="true"></div>{/if}
-  {#if device === 'touch' && !hud.knockedOutFor}<TouchControls {session} />{/if}
+  {#if device === 'touch'}<TouchControls {session} />{/if}
 
   <div class="play on-dark" class:touch={device === 'touch'} class:offered={hud.offer}>
     <section class="status" aria-label="Status">
@@ -115,9 +118,9 @@
         <p class="reading" class:fresh={hud.reading.isFresh} role="status">{hud.reading.text}</p>
       {/if}
       {#if hud.offer}<OfferPanel words={hud.offer} {device} onchoose={choice => session.choose(choice)} />{/if}
-      {#if session.settings.captions && session.captions.length}
+      {#if captions.length}
         <section class="captions" aria-live="polite" aria-label="Captions">
-          {#each session.captions.slice(-2) as caption (caption.id)}
+          {#each captions as caption (caption.id)}
             <p class={caption.kind}>{#if caption.speaker}<b>{caption.speaker}</b>{/if}{caption.text}</p>
           {/each}
         </section>
@@ -185,6 +188,9 @@
   .cue { position: absolute; inset: 22% 0 0; margin: auto; width: min(56vmin, 30rem); fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; animation: cue 2.6s ease-out forwards; }
   .cue.blow { inset: 6% 0 0; width: min(46vmin, 26rem); fill: #ff5b42; stroke: #2a0803; stroke-width: 1.5; animation-duration: 1.5s; }
   .cue.landed { stroke-width: 3.5; animation: cue 0.45s ease-out forwards; }
+  /* Without movement the cues hold still until they go. */
+  :global(.less-motion) .cue { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { .cue { animation: none !important; } }
   .blow-by, .struck { padding: 0.35rem 0.8rem; font-size: 1.15rem; font-weight: 700; background: var(--stop); }
   .struck { background: var(--glass); }
   @keyframes cue { 70% { opacity: 1; } 100% { opacity: 0; } }
