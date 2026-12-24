@@ -44,6 +44,7 @@ export function describeOffer(state: GameState): OfferWords | undefined {
   const offerer = nameOfIntern[terms.offeredBy]
   const accused = nameOfIntern[terms.accused]
   const witness = terms.witness && nameOfIntern[terms.witness]
+  const hasAsked = !offer.choices.includes('ask-witness')
   const words: Record<OfferChoice, { label: string; effect: string }> = {
     'back-accusation': { label: `Say you saw ${accused} take it`, effect: `You get the heal. ${accused} may blame you.` },
     'limited-account': {
@@ -58,6 +59,7 @@ export function describeOffer(state: GameState): OfferWords | undefined {
     title: `${offerer} wants your word`,
     detail: terms.witnessHasSpoken && witness
       ? `${witness} says ${offerer} took the heal. ${offerer} still wants you to blame ${accused}.`
+      : hasAsked ? `You asked who else saw it. Stay close to see if somebody comes. ${offerer} is still waiting for your word.`
       : `${offerer} will give you a heal if you say you saw ${accused} take one. You did not see that.`,
     choices: offer.choices.map(id => ({ id, label: words[id].label, effect: words[id].effect })),
   }
