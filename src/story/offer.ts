@@ -8,8 +8,8 @@ import { finishScene, missingFile, playNext, queueScene, triggersMissingFile } f
 import { honestAccount, nameOfIntern, type OfferTerms } from './words.ts'
 
 export const offerRules = {
-  /** Celeste goes for a heal once everybody has had a moment to look around. */
-  searchAfter: 5,
+  /** Celeste goes for a heal once somebody else has had time to get near it. */
+  searchAfter: 12,
   callsWithin: 8,
   talkWithin: 4,
   /** This close, Celeste makes the offer without being asked. */
@@ -21,6 +21,8 @@ export const offerRules = {
   waitsForWitness: 30,
   answerAfterWitness: 25,
   witnessSpeaksWithin: 4,
+  /** Time for Nia to leave after exposing Celeste. */
+  headStart: 15,
   leavesBeyond: 6,
   remembersSeeing: 60,
   /** The memory waits until the offer has been said. */
@@ -30,11 +32,15 @@ export const offerRules = {
 
 /** The one intern here who would make this offer. */
 const offererId: InternId = 'celeste'
+/** Looking for the same heal, so there is often somebody who really saw it go. */
+const searcherId: InternId = 'marisol'
 
 /** What the story remembers between ticks. Nobody else needs it, so it stays out of the shared state. */
 type Memory = {
   calledAt?: number
   offeredAt?: number
+  /** When the exposed offerer starts to blame Nia. */
+  blamesAt?: number
   hasAsked: boolean
   hasGivenUp: boolean
   niaSaw: Partial<Record<InternId, number>>
@@ -138,12 +144,15 @@ function leadUp(world: World, memory: Memory, wantsToTalk: boolean): void {
   const { state } = world
   const offerer = state.interns[offererId]
   const { nia } = state.interns
+  const searcher = state.interns[searcherId]
   offerer.errand = undefined
-  if (!canAct(offerer) || memory.hasGivenUp || state.now < offerRules.searchAfter && !offerer.carrying.length) return
+  searcher.errand = undefined
+  if (!canAct(offerer) || memory.hasGivenUp) return
   const taken = takenHeal(world, offerer)
   if (!taken) {
     const heal = state.pickups.find(({ takenBy, position }) => !takenBy && isStaying(world, { room: roomOf(position) }))
-    if (heal) offerer.errand = { ...heal.position }
+    if (heal) searcher.errand = { ...heal.position }
+    if (heal && state.now >= offerRules.searchAfter) offerer.errand = { ...heal.position }
     return
   }
   // With nobody left to blame, there is nothing to offer.
@@ -215,7 +224,7 @@ function answer(world: World, terms: OfferTerms, choice: OfferChoice, memory: Me
     if (terms.witnessHasSpoken) {
       say(world, offerer, 'Fine. Take it. We are done here.')
       giveHeal(world, offerer, nia)
-      regard(offerer, 'nia', 'blames')
+      memory.blamesAt = now + offerRules.headStart
       if (terms.witness) regard(interns[terms.witness], 'nia', 'trusts')
     } else say(world, offerer, 'Then I have nothing for you.')
   } else say(world, offerer, 'Suit yourself. I am keeping it.')
@@ -284,7 +293,13 @@ export const stepStory: System = (world, input) => {
   watch(world, memory)
   if (offer.state === 'none') leadUp(world, memory, input.action)
   else if (offer.state === 'open' && offer.terms) holdOffer(world, offer.terms, memory, input.choice)
-  else if (offer.terms) spreadNews(world, offer.terms, offer.choice)
+  else if (offer.terms) {
+    spreadNews(world, offer.terms, offer.choice)
+    if (memory.blamesAt !== undefined && state.now >= memory.blamesAt) {
+      regard(state.interns[offer.terms.offeredBy], 'nia', 'blames')
+      memory.blamesAt = undefined
+    }
+  }
   if (state.scenes.waiting.length) state.scenes = playNext(state.scenes, isSafeForScene(world, memory))
 }
 
