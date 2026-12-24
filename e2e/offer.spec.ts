@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { handoffLog, motherWritesAfter, pages } from '../src/story/memory.ts'
 import { answerScene, missingFile, offerScene } from '../src/story/missing-file.ts'
-import { offerRules } from '../src/story/offer.ts'
+import { hasOffer, offerRules } from '../src/story/offer.ts'
 import { tickSeconds } from '../src/simulation/types.ts'
 import { expect, test, words, type Game } from './support/game.ts'
 
@@ -90,3 +90,20 @@ for (const [name, key, choice] of [
     expect(later.screen).toBe('playing')
     expect(later.now).toBeGreaterThan(answered.now + 4)
   })
+
+test('J14 the first round somebody plays has the offer, and later ones may not', async ({ game, page }) => {
+  // From here on, every seed the page draws is one without the offer until the last in the list.
+  const seeds = Array.from({ length: 60 }, (_, seed) => seed)
+  const without = seeds.find(seed => !hasOffer(seed))!
+  const withOffer = seeds.find(hasOffer)!
+  await page.goto('/?test=1')
+  await expect(page.getByRole('button', { name: words.start })).toBeEnabled()
+  const draw = (list: readonly number[]) => page.evaluate(next => {
+    const rest = [...next]
+    Math.random = () => (rest.length > 1 ? rest.shift()! : rest[0]!) / 2 ** 31
+  }, list)
+  await draw([without, without, withOffer])
+  expect((await game.load('normal')).seed).toBe(withOffer)
+  await draw([without])
+  expect((await game.load('normal')).seed).toBe(without)
+})

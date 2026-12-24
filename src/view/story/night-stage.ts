@@ -38,7 +38,7 @@ const waiting: Pose = {
   spine_03: [0.06, 0, 0], head: [0.14, 0, 0], upperarm_l: [-0.45, 0, -0.12], lowerarm_l: [-1.35, -1.05, 0], upperarm_r: [-0.5, 0, 0.12], lowerarm_r: [-1.45, 1.05, 0],
 }
 const raisesHand: Pose = { ...niaPoses['looks up'], upperarm_r: [-0.4, 0, -0.9], lowerarm_r: [-0.3, 0, -1.7] }
-const suit: Outfit = { skin: 0x1b1a1a, hair: 0x0b0b0c, jacket: 0x15181b, trousers: 0x101214, shoes: 0x08090a, accent: 0x1c1f22, style: 'short' }
+const suit: Outfit = { skin: 0xb98a6c, hair: 0x77736c, jacket: 0x343c46, trousers: 0x272c33, shoes: 0x14110f, accent: 0xdfe1da, style: 'cropped' }
 const teammate: Outfit = { skin: 0xc48a63, hair: 0x5a3a22, jacket: 0x4d5f86, trousers: 0x33373b, shoes: 0x1b1917, accent: 0xe8e2d6, style: 'short' }
 const priyaLook: Outfit = { skin: 0x9a6241, hair: 0x15110f, jacket: 0xb98a3e, trousers: 0x2c2f33, shoes: 0x171514, accent: 0xf0e6d4, style: 'ponytail' }
 const still: PoseInput = { motion: 'idle', speed: 0, injured: false }
@@ -155,7 +155,10 @@ export function openNightStage(story: NightStory = 'file'): Stage & {
   // What the lit desk throws back at Nia's face.
   const bounce = new THREE.PointLight(0xffc593, 0.55, 1.6, 1.4)
   bounce.position.set(-0.12, 0.92, 0.3)
-  scene.add(screenGlow, phoneGlow, bounce)
+  // Enough light from the desk to read the face of whoever stands in front of it.
+  const visitorLight = new THREE.PointLight(0xffdcb8, 1.1, 1.9, 1.3)
+  visitorLight.position.set(-0.25, 1.45, 0.95)
+  scene.add(screenGlow, phoneGlow, bounce, visitorLight)
 
   let memory = newMemory
   let niaPose: NiaPose = 'reads'
@@ -164,6 +167,7 @@ export function openNightStage(story: NightStory = 'file'): Stage & {
   let hasLeft = story === 'saturday'
   let isStraight = false
   let hasTurned = false
+  let isReading = false
   let shots = shotsFor(false)
   let isTall = false
   const point = new THREE.Vector3()
@@ -228,6 +232,7 @@ export function openNightStage(story: NightStory = 'file'): Stage & {
       camera.updateMatrixWorld()
       // The desk is seen through Nia's eyes, so Nia is not in the picture.
       nia.object.visible = !shot.fits
+      isReading = shot.fits === true
       handset.visible = story !== 'saturday' || !shot.fits
     },
     cue(name) {
@@ -271,12 +276,14 @@ export function openNightStage(story: NightStory = 'file'): Stage & {
         hasLeft = boss.position.z > 9
       }
       boss.visible = !hasLeft && !isRebuilding()
+      visitorLight.visible = boss.visible
       visitor.update(seconds, isWalking ? { ...still, motion: 'walk', speed: 1.35 } : { ...still, pose: waiting })
       const off = (after: number) => (isRebuilding() || gone > after ? 0 : 1)
       if (story === 'handoff') set.setLights(0.7, 0.8, 1)
       else if (story === 'saturday') set.setLights(0, 0.25, 0.12)
       else set.setLights(0.1 * off(1.6), 0.8 * off(2.9), 0.12 + 0.88 * off(5.2))
-      set.lamp.setOn(1)
+      // Up close the lamp would wash out the writing.
+      set.lamp.setOn(isReading ? 0.5 : 1)
       // It flickers once before it holds.
       const lit = answeredFor ?? 0
       set.setFarLamp(lit > 0.9 && !(lit > 1 && lit < 1.12) ? 1 : 0)

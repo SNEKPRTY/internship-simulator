@@ -36,6 +36,8 @@ const actRules = {
   hesitates: [1.5, 3],
   /** A beat to see the attack coming when they close in. */
   sizesUpFor: 0.5,
+  /** The least and most seconds between a blow from whoever they fight and their answer. */
+  answersWithin: [0.4, 0.8],
   /** Nobody asks who is there this soon after seeing somebody. */
   remembersFor: 15,
   seesHealsWithin: 9,
@@ -271,6 +273,12 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
   if (mind.chase) {
     mind.chase = undefined
     mind.nextStrikeAt = Math.max(mind.nextStrikeAt, now + actRules.sizesUpFor)
+  }
+  const { lastHit } = rival
+  if (lastHit?.by === id && lastHit.at > (mind.answeredAt ?? -1)) {
+    const [least, most] = actRules.answersWithin
+    mind.answeredAt = lastHit.at
+    mind.nextStrikeAt = Math.min(mind.nextStrikeAt, lastHit.at + least + world.random() * (most - least))
   }
   if (now < mind.nextStrikeAt) return true
   const isHeavy = rival.stamina >= combatRules.heavy.stamina && world.random() < temperament.heavyShare

@@ -46,7 +46,12 @@ export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId):
   const mayHunt = sealedRooms(world) > 0 || isAggressor
   const isSpared = (mind.spared.get(id) ?? -1) > world.state.now
   if (isKnockedOut(other) && regard === 'trusts' && !isLast) return 'ignore'
-  if (isKnockedOut(other)) return isLast || (temperament.finishesEarly && world.state.open.length <= 2 && !isSpared) ? 'fight' : 'ignore'
+  if (isKnockedOut(other)) {
+    // They let a first knockout go. Somebody who attacked them for no reason and comes back gets no second chance.
+    const isOwed = temperament.attitude !== 'avoider' && mind.attackedBy.has(id)
+    const isEarly = temperament.finishesEarly && world.state.open.length <= 2
+    return isLast || (!isSpared && (isOwed || isEarly)) ? 'fight' : 'ignore'
+  }
   if (isLast) return 'fight'
   // They never start it with somebody they trust, but a fresh blow still counts.
   if (regard === 'trusts' && !hasGrudge) return 'ignore'

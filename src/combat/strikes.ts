@@ -12,17 +12,19 @@ const cones = { aim: -0.2, land: 0.5 } as const
 /** Turn to somebody slightly out of reach too, since they may be stepping in. */
 const aimBeyondReach = 0.6
 
-/** Start an attack. Returns false when the attacker is busy, down or too tired. */
+/** Start an attack. Returns false when the attacker is busy or down, or too tired for a heavy one. */
 export function strike(world: World, attacker: Intern, heavy: boolean): boolean {
   const rules = heavy ? combatRules.heavy : combatRules.light
-  if (!canAct(attacker) || isBusy(world, attacker) || attacker.stamina < rules.stamina) return false
+  const isTired = attacker.stamina < rules.stamina
+  if (!canAct(attacker) || isBusy(world, attacker) || (heavy && isTired)) return false
   interrupt(world, attacker)
   const { now } = world.state
   const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim)
   if (target) attacker.facing = facingOf(direction(attacker.position, target.position))
-  attacker.stamina -= rules.stamina
-  attacker.attackingUntil = now + rules.seconds
-  attacker.attack = { heavy, landsAt: now + rules.landsAfter }
+  const pace = isTired ? combatRules.tiredPace : 1
+  attacker.stamina = Math.max(0, attacker.stamina - rules.stamina)
+  attacker.attackingUntil = now + rules.seconds * pace
+  attacker.attack = { heavy, landsAt: now + rules.landsAfter * pace }
   fighterOf(attacker).isBlowDue = true
   world.events.emit('swing', { intern: attacker.id, heavy })
   return true
@@ -44,7 +46,7 @@ export function evade(world: World, intern: Intern, towards: Point): boolean {
 }
 
 function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
-  const { damage, staggers } = heavy ? combatRules.heavy : combatRules.light
+  const { damage } = heavy ? combatRules.heavy : combatRules.light
   const { knockout } = combatRules
   const { now } = world.state
   target.health = Math.max(0, target.health - damage)
@@ -52,7 +54,7 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
   world.events.emit('hit', { intern: target.id, by: attacker.id, damage })
   refuseSurrender(world, target)
   if (target.health > 0) {
-    stagger(world, target, staggers)
+    stagger(world, target, heavy)
     reportHit(world, attacker, target)
     return
   }

@@ -2,7 +2,7 @@ import { isSeverelyInjured, type Gait } from '../interns/movement.ts'
 import { isInGas } from '../lockout/pocket.ts'
 import type { RoomId } from '../office/office.ts'
 import { isNiaWatched, noticesSearch, stepsHeardWithin } from '../simulation/awareness.ts'
-import { doorCentre, doors, roomOf, rooms } from '../simulation/geometry.ts'
+import { doorCentre, doors, roomOf } from '../simulation/geometry.ts'
 import { hasOpenWay, soundDistance } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { GameEvents, GameState, InternId, Point, Simulation } from '../simulation/types.ts'
@@ -216,7 +216,7 @@ export class Sound {
       room: nia.room,
       isHunted: isWatched,
       isUneasy: state.warning !== undefined || noticesSearch(state),
-      gas: isInGas(state, nia) ? 1 : state.open.length < rooms.length ? 0.12 : 0,
+      gas: isInGas(state, nia) ? 1 : state.open.length < state.roundRooms.length ? 0.12 : 0,
     })
     for (const name of Object.keys(levels) as LoopName[]) {
       const before = this.#levels[name] ?? 0
