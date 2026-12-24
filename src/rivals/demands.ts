@@ -41,14 +41,14 @@ const countOf = (nia: Intern, item: Item | undefined) => nia.carrying.filter(eac
 export function press(world: World, rival: Intern, mind: Mind, temperament: Temperament, focus: Focus | undefined, seconds: number): boolean {
   const { state } = world
   const { now, open, interns: { nia } } = state
-  if (temperament.attitude !== 'opportunist') return false
+  if (!temperament.makesDemands) return false
   if (mind.demand) return awaitAnswer(world, rival, mind, mind.demand, focus, seconds)
   if (mind.pressing?.open !== open.length) {
     const [least, most] = demandRules.comesAfterSeal
     mind.pressing = { open: open.length, at: now + least + world.random() * (most - least) }
   }
   // Everybody has the first stretch to find their feet, and a closing room or the last one is threat enough.
-  const isQuietTime = !state.warning && !state.pocket && open.length < 4 && state.offer.state !== 'open'
+  const isQuietTime = !state.warning && !state.pocket && open.length < state.roundRooms.length && state.offer.state !== 'open'
   if (!isQuietTime || mind.hasMadeThePoint || mind.pressing.isDone || now < mind.pressing.at) return false
   if (focus?.id !== 'nia' || focus.stance !== 'follow' || !focus.contact.isVisible || !canAct(nia)) return false
   if (distance(rival.position, focus.contact.position) > demandRules.speaksWithin)

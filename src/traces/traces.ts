@@ -1,5 +1,5 @@
 import type { RoomId } from '../office/office.ts'
-import { copierPosition, doorBetween, doorCentre, doors } from '../simulation/geometry.ts'
+import { copiers, doorBetween, doorCentre, doors } from '../simulation/geometry.ts'
 import { hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { GameState, Intern, InternId, Point, Reading, ThingKind } from '../simulation/types.ts'
@@ -14,11 +14,15 @@ export const traceRules = {
   fadesAfter: 120,
 } as const
 
-type Thing = { id: string; kind: ThingKind; name?: string; position: Point }
+/** People stand at the front of a machine, not inside it. */
+type Thing = { id: string; kind: ThingKind; name?: string; position: Point; front?: Point }
 export const doorThing = (door: (typeof doors)[number]): Thing =>
   ({ id: `door ${door.id}`, kind: 'door', position: doorCentre(door) })
 export const things: readonly Thing[] = [
-  ...doors.map(doorThing), { id: 'copier', kind: 'copier', position: copierPosition },
+  ...doors.map(doorThing), ...copiers.map(({ room, position, turn }): Thing => ({
+    id: `copier ${room}`, kind: 'copier', position,
+    front: { x: position.x, z: position.z + (turn === 2 ? 0.85 : -0.85) },
+  })),
 ]
 
 /** Record that somebody finished using a thing. Nia knows what she did herself, so only others leave signs for her. */
@@ -37,7 +41,7 @@ export function wordsFor(name: string, secondsAgo?: number): string {
 
 type Memory = {
   rooms: Map<Intern, RoomId>
-  copierRanAt?: number
+  copierRuns?: GameState['copierRuns']
   checking?: { thing: string; seconds: number }
 }
 const memories = new WeakMap<GameState, Memory>()
@@ -50,10 +54,12 @@ function noticeUse(world: World, memory: Memory) {
     const door = before && before !== intern.room ? doorBetween(before, intern.room) : undefined
     if (door) leaveTrace(world, doorThing(door), intern.id)
   }
-  if (state.copierRanAt === memory.copierRanAt) return
-  memory.copierRanAt = state.copierRanAt
-  if (state.copierRanAt !== undefined && state.copierRanBy)
-    leaveTrace(world, { id: 'copier', kind: 'copier' }, state.copierRanBy)
+  if (state.copierRuns === memory.copierRuns) return
+  for (const { room } of copiers) {
+    const run = state.copierRuns?.[room]
+    if (run && run.at !== memory.copierRuns?.[room]?.at) leaveTrace(world, { id: `copier ${room}`, kind: 'copier' }, run.by)
+  }
+  memory.copierRuns = state.copierRuns
 }
 
 function nearestThing(state: GameState): Thing | undefined {

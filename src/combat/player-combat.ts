@@ -1,11 +1,13 @@
+import { handOf } from '../items/inventory.ts'
 import { length } from '../simulation/points.ts'
 import type { Input, Intern } from '../simulation/types.ts'
 import { canAct, internsOf, isKnockedOut, notify, type World } from '../simulation/world.ts'
-import { downedInReach, isBusy, nameOf, opponentInReach } from './fighters.ts'
+import { blowOf, downedInReach, isBusy, nameOf, opponentInReach } from './fighters.ts'
 import { beginFinisher, finishingOf, stopFinisher } from './finishers.ts'
 import { combatRules } from './rules.ts'
 import { evade, strike } from './strikes.ts'
 import { hasJustYielded } from './surrender.ts'
+import { aim, lower, reload, shoot } from './weapons.ts'
 
 type Move = 'light' | 'heavy' | 'evade'
 type Memory = {
@@ -20,6 +22,8 @@ const memories = new WeakMap<Intern, Memory>()
 /** A press just before the last move ends still counts. */
 const pressLasts = 0.4
 
+const isYieldingToNia = ({ state: { interns: { nia }, now } }: World) => (other: Intern) => hasJustYielded(nia, other, now)
+
 function memoryOf(nia: Intern): Memory {
   const memory = memories.get(nia) ?? { wasOut: false, wasHeld: false, wasOffered: false }
   memories.set(nia, memory)
@@ -31,11 +35,11 @@ const pressedIn = (input: Input): Move | undefined =>
 
 /** Heavy attack hits whoever still stands in reach. Only without them does it kill somebody who is down. */
 const killable = (world: World, nia: Intern) =>
-  opponentInReach(world, nia, combatRules.heavy.reach, -1)
+  opponentInReach(world, nia, blowOf(nia, true).reach, -1)
     ? undefined : downedInReach(world, nia, combatRules.finishers.reach)
 
 function begin(world: World, nia: Intern, move: Move, input: Input) {
-  const { stamina } = combatRules[move]
+  const { stamina } = move === 'evade' ? combatRules.evade : blowOf(nia, move === 'heavy')
   if (move === 'heavy') {
     const downed = killable(world, nia)
     if (downed) {
@@ -45,13 +49,22 @@ function begin(world: World, nia: Intern, move: Move, input: Input) {
       beginFinisher(world, nia, downed, 'kill')
       return
     }
+    // The same button raises a pistol.
+    if (handOf(nia) === 'pistol') return
   }
+  if (move === 'light' && nia.isAiming) return fire(world, nia)
   if (move !== 'light' && nia.stamina < stamina) {
     notify(world, { kind: 'status', text: `You are too tired to ${move === 'evade' ? 'evade' : 'make a heavy attack'}. Catch your breath.` })
     return
   }
   if (move === 'evade') evade(world, nia, input.move)
   else strike(world, nia, move === 'heavy')
+}
+
+/** Fire at the middle of the picture. An empty pistol reloads instead, if there is anything to load. */
+function fire(world: World, nia: Intern) {
+  if (shoot(world, nia, combatRules.pistol.shoulder, { spares: isYieldingToNia(world) }) || nia.loaded || nia.reloadingUntil !== undefined || reload(world, nia)) return
+  if (!nia.loaded) notify(world, { kind: 'status', text: 'The pistol is empty, and you have no ammo.' })
 }
 
 /**
@@ -111,9 +124,11 @@ export function stepPlayerCombat(world: World, input: Input): void {
     memory.pressed = undefined
     return
   }
-  // A press meant for somebody who yields in that moment is dropped, unless somebody else is there to be hit.
-  const isYielding = (other: Intern) => hasJustYielded(nia, other, state.now)
-  const isSurprised = internsOf(world).some(isYielding)
+  if (!input.aim || !aim(world, nia, input.aim)) lower(nia)
+  // A press meant for somebody who yields in that moment is dropped, unless somebody else is there to be hit. An aimed
+  // shot looks along its own line instead.
+  const isYielding = isYieldingToNia(world)
+  const isSurprised = !nia.isAiming && internsOf(world).some(isYielding)
     && !opponentInReach(world, nia, combatRules.heavy.reach, -1, { spares: isYielding })
   if (isSurprised && memory.pressed?.move !== 'evade') memory.pressed = undefined
   const move = pressedIn(isSurprised ? { ...input, attack: false, heavy: false } : input)
@@ -121,6 +136,7 @@ export function stepPlayerCombat(world: World, input: Input): void {
   if (isBusy(world, nia)) return
   const { pressed } = memory
   memory.pressed = undefined
+  if (input.reload) reload(world, nia)
   if (pressed && pressed.until >= state.now) begin(world, nia, pressed.move, input)
   if (!isBusy(world, nia)) followUp(world, nia, input, input.action && !memory.wasHeld && memory.wasOffered)
 }

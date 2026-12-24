@@ -16,7 +16,7 @@ Run it with `pnpm test:browser`. `ci.yml` runs the same command once for each pu
 
 | ID | Scenario | Passes when | Status |
 | --- | --- | --- | --- |
-| J1 | Start a shift | The buttons start the round, four interns and two offers show, and a held key moves Nia in real time. | Automated |
+| J1 | Start a shift | The buttons start the round, eight interns and two offers show, and a held key moves Nia in real time. | Automated |
 | J2 | Read a warning | The screen names the closing room, the countdown and the next room, and they match the rules. | Automated |
 | J3 | Escape while severely injured | After first walking to the farthest place from safety, walking to the room on screen leaves more than five seconds. | Automated |
 | J4 | Stay behind | The room seals at the cutoff, the doorway stops Nia and the gas hurts her. | Automated |

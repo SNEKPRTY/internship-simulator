@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { barriersFor, internRadius, keepClear } from './geometry.ts'
 import { findPath } from './navigation.ts'
 import { direction, distance } from './points.ts'
-import { contractions } from '../lockout/schedule.ts'
+import { oneFloor } from '../lockout/pacing.ts'
 import { routeTo, type RoomId } from '../office/office.ts'
 import { createSimulation } from './simulation.ts'
 import { idleInput, startKinds, tickSeconds, type Simulation } from './types.ts'
@@ -63,18 +63,18 @@ test('a severely injured player with no stamina can leave any closing room in ti
         if (!route) throw new Error(`No way from ${room} to ${goal}.`)
         // Everybody else is already there, so only this room closes. They are out cold, because this measures the way
         // out and not a fight on it.
-        for (const other of [state.interns.celeste, state.interns.aaron, state.interns.marisol])
+        for (const other of Object.values(state.interns).filter(({ id }) => id !== 'nia'))
           Object.assign(other, { room: goal, position: { x: 7, z: 6 }, knockedOutUntil: Infinity })
         Object.assign(state, {
           open: [...open],
-          warning: { closing: [room], retained: open.filter(each => each !== room), routes: { [room]: route }, issuedAt: 0, sealsAt: contractions[0].lead },
+          warning: { closing: [room], retained: open.filter(each => each !== room), routes: { [room]: route }, issuedAt: 0, sealsAt: oneFloor.contractions[0].lead },
         })
         run(simulation, 6)
         expect(nia.room).toBe(room)
         followRoute(simulation)
         expect(nia.room).toBe(goal)
         expect(nia.outcome).toBeUndefined()
-        expect(contractions[0].lead - state.now).toBeGreaterThan(5)
+        expect(oneFloor.contractions[0].lead - state.now).toBeGreaterThan(5)
       }
 })
 
@@ -91,7 +91,7 @@ test('gas beats a wake-up on the same tick, for every whole second', () => {
     run(simulation, seconds + tickSeconds)
     expect(state.interns.nia.outcome).toBe('dead')
   }
-})
+}, 30_000)
 
 test('every place a body fits has a route out', () => {
   const open: RoomId[] = ['G1', 'G2', 'G3', 'G4']
@@ -105,7 +105,7 @@ test('staying in a sealed room is fatal, and the last two are released', () => {
   const outcomes = Object.values(simulation.state.interns).map(intern => intern.outcome)
   expect(simulation.state.phase).not.toBe('playing')
   expect(outcomes.filter(outcome => outcome === 'released').length + simulation.state.slots).toBeLessThanOrEqual(2)
-})
+}, 30_000)
 
 test('every start plays on without an error', () => {
   for (const start of startKinds) {

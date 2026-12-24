@@ -1,13 +1,15 @@
 import * as THREE from 'three/webgpu'
 import { uv } from 'three/tsl'
-import type { GameState, InternId } from '../../simulation/types.ts'
+import type { GameState, Intern, InternId } from '../../simulation/types.ts'
 import { liftAt } from '../../vault/vault.ts'
 import { openHeldHeal } from '../story/held-heal.ts'
+import { standAt } from '../place.ts'
 import type { ViewPart } from '../view.ts'
-import { createMannequin, type Outfit } from './mannequin.ts'
+import { createHeldWeapon } from './held.ts'
+import { createMannequin, mannequinRig, type Outfit } from './mannequin.ts'
 import { isBehindWall } from './hidden.ts'
 import { createMotionReader } from './motion.ts'
-import { openPack, type CharacterPack } from './pack.ts'
+import { openPack, type CharacterPack, type Rig } from './pack.ts'
 import type { PoseInput } from './pose.ts'
 import { createSplatFigure, type Figure } from './splat-figure.ts'
 
@@ -16,6 +18,10 @@ const outfits: Record<InternId, Outfit> = {
   celeste: { skin: 0xad6c43, hair: 0x231d20, jacket: 0x6d2a55, trousers: 0x322d33, shoes: 0x1f1b1e, accent: 0xf3e8d6, style: 'bob' },
   aaron: { skin: 0xd99a6c, hair: 0x28211f, jacket: 0xaab0ca, trousers: 0x403d3f, shoes: 0x1f1c1d, accent: 0x2c4a86, style: 'short' },
   marisol: { skin: 0xcf8558, hair: 0x35241f, jacket: 0xa24b49, trousers: 0x4a403e, shoes: 0x33251f, accent: 0xf1e3d3, style: 'ponytail' },
+  june: { skin: 0xefbb98, hair: 0x8c3d20, jacket: 0x474550, trousers: 0x38343a, shoes: 0x2a2325, accent: 0xa7a4a4, style: 'bob' },
+  nolan: { skin: 0xb87446, hair: 0x2a2324, jacket: 0x36494b, trousers: 0x4b423f, shoes: 0x42291e, accent: 0x85807f, style: 'bun' },
+  yara: { skin: 0xdba27a, hair: 0x35261f, jacket: 0x9c4a26, trousers: 0x37343a, shoes: 0x221e20, accent: 0x343236, style: 'bun' },
+  ellis: { skin: 0xa2663f, hair: 0x241d1c, jacket: 0x2b282c, trousers: 0x4d4b56, shoes: 0x1e1b1c, accent: 0xead9bd, style: 'short' },
 }
 
 /** A soft spot under each intern, so they stand on the floor without a shadow map. */
@@ -25,7 +31,6 @@ function createShadeMaterial() {
   return material
 }
 
-const shadeHeight = 0.012
 type LoadPack = () => Promise<CharacterPack | null>
 let sharedPack: ReturnType<LoadPack> | undefined
 /** The round and every scene read the pack once between them. */
@@ -35,6 +40,8 @@ export type Actor = {
   /** Stands on the floor at its own origin and faces +Z. */
   readonly object: THREE.Group
   update(seconds: number, input: PoseInput): void
+  /** Show the weapon in this intern's hand, or nothing. Call it after `update`. */
+  hold(intern: Intern | undefined, seconds: number): void
   /** Where a joint is, in the space the object stands in. */
   jointAt(name: string, into: THREE.Vector3): THREE.Vector3
   dispose(): void
@@ -51,6 +58,8 @@ export const openActor = (id: InternId, isInRound = false, load = loadOnce): Act
 export function openPerson(id: string, outfit: Outfit, isInRound = false, load = loadOnce): Actor {
   const object = new THREE.Group()
   let figure: Figure = createMannequin(outfit)
+  let rig: Rig = mannequinRig
+  const held = createHeldWeapon()
   object.add(figure.object)
   let isOpen = true
 
@@ -62,6 +71,7 @@ export function openPerson(id: string, outfit: Outfit, isInRound = false, load =
     const finished = createSplatFigure(actor.rig, cloud, isInRound ? isBehindWall : undefined)
     figure.dispose()
     figure = finished
+    rig = actor.rig
     object.add(figure.object)
   }
   // Waiting here would hold up the round, and a missing or damaged pack must not stop it.
@@ -70,6 +80,10 @@ export function openPerson(id: string, outfit: Outfit, isInRound = false, load =
   return {
     object,
     update: (seconds, input) => figure.update(seconds, input),
+    hold(intern, seconds) {
+      held.update(intern, rig, figure.pose, seconds)
+      if (held.object.visible) object.add(held.object)
+    },
     jointAt(name, into) {
       object.updateMatrix()
       return into.fromArray(figure.pose.positions, figure.pose.joint(name) * 3).applyMatrix4(object.matrix)
@@ -77,9 +91,12 @@ export function openPerson(id: string, outfit: Outfit, isInRound = false, load =
     dispose() {
       isOpen = false
       figure.dispose()
+      held.dispose()
     },
   }
 }
+
+const shadeHeight = 0.012
 
 export async function openFigures(load?: LoadPack): Promise<ViewPart> {
   const group = new THREE.Group()
@@ -103,11 +120,13 @@ export async function openFigures(load?: LoadPack): Promise<ViewPart> {
         const intern = interns[id]
         actor.object.visible = intern.outcome !== 'escaped'
         const lift = liftAt(intern.vault, now)
-        actor.object.position.set(intern.position.x, lift, intern.position.z)
+        standAt(actor.object, intern.position, lift)
         shade.position.y = shadeHeight - lift
         actor.object.rotation.y = intern.facing
         const motion = read(intern, now, seconds, intern.lastHit && interns[intern.lastHit.by].position)
         actor.update(seconds, poses?.[id] ? { ...motion, pose: poses[id] } : motion)
+        // A scene decides what the hands do.
+        actor.hold(poses?.[id] ? undefined : intern, seconds)
         if (id === healHeldBy) heal.holdBy(actor)
       }
     },

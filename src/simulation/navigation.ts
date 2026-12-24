@@ -1,7 +1,7 @@
-import { barriersFor, internRadius, rooms, type Barriers } from './geometry.ts'
+import { barriersAlong, barriersFor, crossSeam, internRadius, levelAt, onMapOf, rooms, type Barriers } from './geometry.ts'
 import { distance, segmentTouches } from './points.ts'
 import type { Point } from './types.ts'
-import type { RoomId } from '../office/office.ts'
+import { roomIds, type RoomId } from '../office/office.ts'
 
 /** Fine enough to find every gap that a body fits through. */
 const cellSize = 0.25
@@ -20,8 +20,22 @@ const centreOf = (cell: number): Point => ({
   x: ((cell % columns) + 0.5) * cellSize, z: (Math.floor(cell / columns) + 0.5) * cellSize,
 })
 
-const canWalkStraight = (from: Point, to: Point, barriers: Barriers) =>
-  !barriers.standing.some(box => segmentTouches(from, to, box, clearance))
+const everyCell = Array.from({ length: columns * rows }, (_, cell) => cell)
+const levelOfCell = Int8Array.from(everyCell, cell => levelAt(centreOf(cell)))
+/** Cells from which one step can lead to another floor's map. */
+const isBySeam = Uint8Array.from(everyCell, cell => {
+  const centre = centreOf(cell)
+  return steps.some(([across, along]) => {
+    const beside = { x: centre.x + across * cellSize, z: centre.z + along * cellSize }
+    return crossSeam(centre, beside, roomIds) !== beside
+  }) ? 1 : 0
+})
+
+function canWalkStraight(from: Point, to: Point, barriers: Barriers): boolean {
+  const along = barriersAlong(from, to, barriers)
+  return !!along && !along.standing.some(box => segmentTouches(from, to, box, clearance)) &&
+    !along.seams.some(box => segmentTouches(from, to, box))
+}
 
 const gridsByBarriers = new Map<string, Uint8Array>()
 function gridFor(barriers: Barriers): Uint8Array {
@@ -30,7 +44,9 @@ function gridFor(barriers: Barriers): Uint8Array {
   const grid = new Uint8Array(columns * rows)
   for (let cell = 0; cell < grid.length; cell++) {
     const centre = centreOf(cell)
-    const isBlocked = barriers.standing.some(box =>
+    const here = barriers.byLevel[levelOfCell[cell]!]
+    // The gaps between the floors' maps belong to no floor, and nobody walks there.
+    const isBlocked = !here || here.standing.some(box =>
       centre.x > box.minX - clearance && centre.x < box.maxX + clearance &&
       centre.z > box.minZ - clearance && centre.z < box.maxZ + clearance)
     grid[cell] = isBlocked ? 0 : 1
@@ -47,11 +63,16 @@ function nearestFreeCell(point: Point, grid: Uint8Array): number | undefined {
     for (let x = Math.max(0, column - 4); x <= Math.min(columns - 1, column + 4); x++) {
       const cell = z * columns + x
       if (!grid[cell]) continue
-      const metres = distance(point, centreOf(cell))
+      const centre = centreOf(cell)
+      // Past the middle of a stair, the same place on this map belongs to another flight, and would send them back.
+      if (isBySeam[cell] && crossSeam(point, centre, roomIds) !== centre) continue
+      const metres = distance(point, centre)
       if (!best || metres < best.metres) best = { cell, metres }
     }
   return best?.cell
 }
+
+const cellOf = ({ x, z }: Point) => Math.floor(z / cellSize) * columns + Math.floor(x / cellSize)
 
 type Entry = { cell: number; total: number; order: number }
 const isBefore = (left: Entry, right: Entry) =>
@@ -85,20 +106,32 @@ function popFirst(heap: Entry[]): Entry | undefined {
   return first
 }
 
-function cellRoute(start: number, goal: number, grid: Uint8Array): number[] | undefined {
+// One search runs at a time, so every search can use the same notes.
+const costs = new Int32Array(columns * rows)
+const cameFrom = new Int32Array(columns * rows)
+const done = new Uint8Array(columns * rows)
+/** The search that last wrote each cell's notes. Older notes are out of date, which saves clearing every floor. */
+const writtenBy = new Uint32Array(columns * rows)
+let search = 0
+
+function cellRoute(start: number, goal: number, grid: Uint8Array, open: readonly RoomId[]): number[] | undefined {
   const goalColumn = goal % columns
   const goalRow = Math.floor(goal / columns)
+  const goalLevel = levelOfCell[goal]
   const remaining = (cell: number) => {
+    // The maps lie apart, so a distance across them would be a wrong guess.
+    if (levelOfCell[cell] !== goalLevel) return 0
     const across = Math.abs((cell % columns) - goalColumn)
     const along = Math.abs(Math.floor(cell / columns) - goalRow)
     return straightCost * Math.max(across, along) + (diagonalCost - straightCost) * Math.min(across, along)
   }
-  const costs = new Int32Array(grid.length).fill(-1)
-  const cameFrom = new Int32Array(grid.length).fill(-1)
-  const done = new Uint8Array(grid.length)
+  search += 1
   const heap: Entry[] = []
   let order = 0
+  writtenBy[start] = search
   costs[start] = 0
+  cameFrom[start] = -1
+  done[start] = 0
   push(heap, { cell: start, total: remaining(start), order })
   for (let entry = popFirst(heap); entry; entry = popFirst(heap)) {
     const { cell } = entry
@@ -115,11 +148,15 @@ function cellRoute(start: number, goal: number, grid: Uint8Array): number[] | un
       const nextColumn = column + across
       const nextRow = row + along
       if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue
-      const next = nextRow * columns + nextColumn
-      if (!grid[next] || done[next]) continue
+      const beside = nextRow * columns + nextColumn
+      const next = isBySeam[cell] ? cellOf(crossSeam(centreOf(cell), centreOf(beside), open)) : beside
+      const isNew = writtenBy[next] !== search
+      if (!grid[next] || (!isNew && done[next])) continue
       if (across && along && (!grid[row * columns + nextColumn] || !grid[nextRow * columns + column])) continue
       const total = costs[cell]! + cost
-      if (costs[next] !== -1 && costs[next]! <= total) continue
+      if (!isNew && costs[next]! <= total) continue
+      writtenBy[next] = search
+      done[next] = 0
       costs[next] = total
       cameFrom[next] = cell
       push(heap, { cell: next, total: total + remaining(next), order: ++order })
@@ -136,7 +173,7 @@ export function findPath(from: Point, to: Point, open: readonly RoomId[]): Point
   const start = nearestFreeCell(from, grid)
   const goal = nearestFreeCell(to, grid)
   if (start === undefined || goal === undefined) return undefined
-  const route = cellRoute(start, goal, grid)?.map(centreOf)
+  const route = cellRoute(start, goal, grid, open)?.map(centreOf)
   if (!route) return undefined
   if (canWalkStraight(route.at(-1)!, to, barriers)) route.push(to)
   const path: Point[] = []
@@ -153,5 +190,8 @@ export function findPath(from: Point, to: Point, open: readonly RoomId[]): Point
 }
 
 export function pathLength(from: Point, path: readonly Point[]): number {
-  return path.reduce((sum, point, index) => sum + distance(index ? path[index - 1]! : from, point), 0)
+  return path.reduce((sum, point, index) => {
+    const before = index ? path[index - 1]! : from
+    return sum + distance(before, onMapOf(before, point))
+  }, 0)
 }

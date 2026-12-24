@@ -1,8 +1,9 @@
 import { combatRules, headingOf } from '../combat/combat.ts'
 import { copierRules } from '../exits/copier.ts'
+import { handOf, isWeapon } from '../items/inventory.ts'
 import { move, type Gait } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
-import { roomOf } from '../simulation/geometry.ts'
+import { onMapOf, roomOf } from '../simulation/geometry.ts'
 import { canHear, canSee, sightRules } from '../simulation/perception.ts'
 import { add, distance, scale } from '../simulation/points.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
@@ -11,6 +12,8 @@ import type { Mind } from './mind.ts'
 import { temperaments, type RivalId } from './temperaments.ts'
 
 export const senseRules = {
+  /** June's quiet steps carry this share of anybody else's, at the same health. */
+  junesQuietShare: 0.5,
   swingHeardWithin: 5, knockoutHeardWithin: 7,
   quietShare: 0.6, sprintShare: 1.6,
   glimpse: 0.35, forgetsIn: 2,
@@ -65,16 +68,18 @@ export function listen(world: World): Heard {
     makeAt(intern, senseRules.knockoutHeardWithin)
     heard.knockouts.push({ victim: intern, by })
   })
+  events.on('shot', ({ intern }) => makeAt(intern, combatRules.pistol.heardWithin))
   events.on('finisher', ({ intern, kind }) => makeAt(intern, combatRules.finishers[kind].heardWithin))
   return now
 }
 
-const footstepRadius = (intern: Intern, gait: Gait) => move({ ...intern, restedFor: 0 }, gait, 0).heardWithin
+const footstepRadius = (intern: Intern, gait: Gait) =>
+  move({ ...intern, restedFor: 0 }, gait, 0).heardWithin * (intern.id === 'june' && gait === 'quiet' ? senseRules.junesQuietShare : 1)
 
 /** What one look tells about somebody. */
 const glance = (other: Intern) => ({
   position: { ...other.position }, room: other.room, health: other.health, stamina: other.stamina,
-  isDown: isKnockedOut(other), isLeaving: other.exitProgress !== undefined,
+  isDown: isKnockedOut(other), isLeaving: other.exitProgress !== undefined, isArmed: isWeapon(handOf(other)),
 })
 
 /** Update who the rival sees. Sight that is lost stops updating the place. */
@@ -90,7 +95,7 @@ export function look(world: World, rival: Intern, mind: Mind, seconds: number) {
     // Somebody who stands still behind a desk is as hidden as somebody who creeps.
     const isQuiet = other.gait === 'quiet' || other.gait === 'still'
     if (canSee(rival.position, heading, { position: other.position, isQuiet }, state)) {
-      const metres = distance(rival.position, other.position)
+      const metres = distance(rival.position, onMapOf(rival.position, other.position))
       const nearness = 1.5 - metres / sightRules.metres
       const show = other.gait === 'quiet' ? senseRules.quietShare : other.gait === 'sprint' ? senseRules.sprintShare : 1
       const awareness = Math.min(1, (known?.awareness ?? 0) + (seconds * nearness * show) / noticesIn)

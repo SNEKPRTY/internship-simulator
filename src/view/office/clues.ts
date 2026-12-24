@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu'
-import { copierPosition, exitSockets, rooms } from '../../simulation/geometry.ts'
+import { copiers, exitSockets, rooms } from '../../simulation/geometry.ts'
 import type { RoomId } from '../../office/office.ts'
 import type { HiddenExit, Point } from '../../simulation/types.ts'
+import { standAt } from '../place.ts'
 import type { ViewPart } from '../view.ts'
 import { makePouch } from './pouch.ts'
 
@@ -57,8 +58,8 @@ const exitsIn = ({ exit, exits }: { exit?: HiddenExit; exits?: HiddenExit[] }) =
 const copierSeconds = 6
 const passSeconds = 1.5
 /** How far the copier's light is along the glass, from 0 to 1, or nothing while it rests. */
-export function copierPass({ now, copierRanAt }: { now: number; copierRanAt?: number }): number | undefined {
-  const ran = copierRanAt === undefined ? -1 : now - copierRanAt
+export function copierPass(now: number, ranAt: number | undefined): number | undefined {
+  const ran = ranAt === undefined ? -1 : now - ranAt
   return ran >= 0 && ran < copierSeconds ? ran % passSeconds / passSeconds : undefined
 }
 
@@ -67,8 +68,15 @@ export function openClues(): ViewPart {
   const group = new THREE.Group()
   const heals = new Map<string, THREE.Group>()
   const tells = new Map<string, ReturnType<typeof makeTell>>()
-  const scan = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.02), new THREE.MeshBasicMaterial({ color: 0xd8ffe6 }))
-  group.add(scan)
+  const scans = copiers.map(({ room, position: place, turn }) => {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.02), new THREE.MeshBasicMaterial({ color: 0xd8ffe6 }))
+    const copier = new THREE.Group()
+    standAt(copier, place)
+    copier.rotation.y = -turn * Math.PI / 2
+    copier.add(bar)
+    group.add(copier)
+    return { room, bar }
+  })
 
   const tellFor = ({ room, position }: Pick<HiddenExit, 'room' | 'position'>) => {
     const key = `${position.x},${position.z}`
@@ -76,7 +84,7 @@ export function openClues(): ViewPart {
     if (!tell) {
       tell = makeTell(room)
       const wall = nearestWall(position)
-      tell.panel.position.set(wall.position.x, 0, wall.position.z)
+      standAt(tell.panel, wall.position)
       tell.panel.rotation.y = wall.turn
       tells.set(key, tell)
       group.add(tell.panel)
@@ -105,13 +113,15 @@ export function openClues(): ViewPart {
           heals.set(id, heal)
           group.add(heal)
         }
-        heal.position.set(position.x, 0, position.z)
+        standAt(heal, position)
         heal.visible = true
       }
-      const pass = copierPass(state)
-      scan.visible = pass !== undefined
-      // Under the front edge of the lid.
-      scan.position.set(copierPosition.x - 0.36 + (pass ?? 0) * 0.46, 0.96, copierPosition.z - 0.21)
+      for (const { room, bar } of scans) {
+        const pass = copierPass(state.now, state.copierRuns?.[room]?.at)
+        bar.visible = pass !== undefined
+        // Under the front edge of the lid.
+        bar.position.set(-0.36 + (pass ?? 0) * 0.46, 0.96, -0.21)
+      }
       for (const { panel } of tells.values()) panel.visible = false
       for (const exit of exitsIn(state)) showExit(exit)
     },

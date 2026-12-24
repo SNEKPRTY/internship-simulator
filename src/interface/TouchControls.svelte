@@ -71,6 +71,20 @@
     const { controls } = session
     gait = controls.isOn('sprint') ? 'sprint' : controls.isOn('quiet') ? 'quiet' : undefined
   }, 60)
+  /** One tap raises the pistol and the next lowers it, so the thumb is free to look around and to fire. */
+  const toggleAim = (button: HTMLElement) => {
+    const { controls } = session
+    const flip = (event: PointerEvent) => {
+      event.preventDefault()
+      if (controls.isOn('heavy')) controls.release('heavy', 'touch-aim')
+      else controls.press('heavy', 'touch-aim')
+    }
+    button.addEventListener('pointerdown', flip)
+    return () => {
+      controls.release('heavy', 'touch-aim')
+      button.removeEventListener('pointerdown', flip)
+    }
+  }
   const hold = (action: PlayAction) => (button: HTMLElement) => {
     const { controls } = session
     const source = `touch-${action}`
@@ -107,8 +121,13 @@
     <button class="quiet" tabindex="-1" aria-pressed={gait === 'quiet'} {@attach hold('quiet')}>Quiet</button>
     <button class="sprint" tabindex="-1" aria-pressed={gait === 'sprint'} {@attach hold('sprint')}>Sprint</button>
     <button class="evade" tabindex="-1" {@attach hold('evade')}>Evade</button>
-    <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
-    <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
+    {#if session.hud?.pistol}
+      <button class="heavy" tabindex="-1" aria-pressed={session.hud.pistol.isAiming} {@attach toggleAim}>Aim</button>
+    {:else}
+      <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
+    {/if}
+    <button class="strike" tabindex="-1" {@attach hold('light')}>{session.hud?.pistol?.isAiming ? 'Fire' : 'Strike'}</button>
+    {#if session.hud?.pistol?.canReload}<button class="reload" tabindex="-1" {@attach hold('reload')}>Reload</button>{/if}
     {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" aria-label="Slide the radio ahead" {@attach hold('place')}>Slide</button>{/if}
     {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal<small>hold</small></button>{/if}
   {/if}
@@ -138,6 +157,7 @@
   .quiet { --x: 8.85rem; --y: 4.25rem; }
   .heal { --x: 9.75rem; --y: 0rem; background: var(--pen); }
   .radio { --x: 0.4rem; --y: 9.75rem; }
+  .reload { --x: 9.1rem; --y: 8.45rem; }
   .action { --x: 4.9rem; --y: 8.45rem; background: var(--pen); border-color: #fff; }
   .pause { z-index: 1; bottom: auto; --x: 11.25rem; top: var(--edge-top); width: 3.75rem; height: 2.75rem; border-radius: 2px; }
   @media (max-height: 30rem) { .pause { --x: 7.1rem; top: max(0.6rem, env(safe-area-inset-top)); } }
@@ -145,6 +165,7 @@
     .stick { top: calc(100% - var(--edge-bottom) - 4rem); }
     /* The map is above the thumb here. */
     .radio { --x: 9.1rem; --y: 8.45rem; }
+    .reload { --x: 13.3rem; --y: 8.45rem; }
   }
   /* The smallest phones on their side. */
   @media (orientation: landscape) and (max-height: 21rem) { .pad button:not(.pause), .stick { zoom: 0.85; } }

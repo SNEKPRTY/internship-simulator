@@ -495,11 +495,11 @@ test('a heal and a finisher never run together', () => {
 function beside(position: Point) {
   const simulation = createSimulation(7, 'normal')
   const { state } = simulation
-  const { nia, celeste, aaron, marisol } = state.interns
+  const { nia, celeste } = state.interns
   const room = roomOf(position)
   Object.assign(nia, { position, room })
   Object.assign(celeste, { position: { x: position.x + 0.9, z: position.z - 0.5 }, room })
-  for (const rival of [celeste, aaron, marisol]) rival.knockedOutUntil = 50
+  for (const rival of Object.values(state.interns)) if (rival !== nia) rival.knockedOutUntil = 50
   const hold = (seconds: number, action: boolean) => {
     for (let tick = 0; tick < seconds / tickSeconds; tick++) simulation.step({ ...idleInput, action })
   }
@@ -526,7 +526,7 @@ test('one hold beside the copier runs it and takes nobody out', () => {
   hold(0.1, false)
   expect(state.prompt?.action).toBe('diversion')
   hold(wholeHold, true)
-  expect(state.copierRanAt).toBeDefined()
+  expect(state.copierRuns?.G4).toBeDefined()
   expect(celeste.outcome).toBeUndefined()
 })
 
@@ -639,6 +639,21 @@ test('an attack reports either a hit or a miss', () => {
   far.tap({ attack: true })
   far.run(1)
   expect([far.count('hit'), far.count('miss')]).toEqual([0, 1])
+})
+
+const secondsAfterYarasBlow = (gap: number, isHeavy: boolean) => {
+  const scene = faceOff(gap)
+  const { yara } = scene.state.interns
+  scene.put(scene.celeste, { x: 24, z: 2 }, 0)
+  scene.put(yara, { x: 4, z: 9 + gap }, Math.PI)
+  strike(scene.world, yara, isHeavy)
+  return secondsBusy(scene, yara)
+}
+
+test('Yara is free again sooner after a light attack that lands, but not after a miss or a heavy one', () => {
+  expect(secondsAfterYarasBlow(1.2, false)).toBeCloseTo(light.landsAfter + light.yarasRecovery, 1)
+  expect(secondsAfterYarasBlow(5, false)).toBeCloseTo(light.seconds, 1)
+  expect(secondsAfterYarasBlow(1.2, true)).toBeCloseTo(combatRules.heavy.seconds, 1)
 })
 
 test('a swing meant for one person passes somebody the attacker spares, even when they stand nearer', () => {

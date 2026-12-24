@@ -322,9 +322,8 @@ test('no heal changes hands through a wall', () => {
 
 test('Celeste does not call when nobody is left to blame', () => {
   const simulation = nearOffer()
-  const { aaron, marisol } = simulation.state.interns
-  aaron.outcome = 'dead'
-  marisol.outcome = 'escaped'
+  for (const { id } of Object.values(simulation.state.interns))
+    if (id !== 'nia' && id !== 'celeste') simulation.state.interns[id].outcome = id === 'marisol' ? 'escaped' : 'dead'
   wait(simulation, 3)
   expect(texts(simulation).some(text => text.startsWith('Celeste:'))).toBe(false)
   expect(simulation.state.prompt).toBeUndefined()
@@ -361,7 +360,7 @@ test('the copier brings the messy handoff once, and only when Nia is there to se
   for (const [place, played] of [[{ x: 19, z: 21 }, [handoffScene]], [{ x: 4, z: 9 }, []]] as const) {
     const simulation = openStory('normal')
     put(simulation, 'nia', place)
-    simulation.state.copierRanAt = 0
+    simulation.state.copierRuns = { G4: { at: 0, by: 'nia' } }
     expect(throughScenes(simulation, offerRules.learnsAfter + 3)).toEqual([...played])
   }
 })

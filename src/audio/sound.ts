@@ -1,13 +1,14 @@
 import { isSeverelyInjured, type Gait } from '../interns/movement.ts'
+import { handOf } from '../items/inventory.ts'
 import { isInGas } from '../lockout/pocket.ts'
 import type { RoomId } from '../office/office.ts'
 import { isNiaWatched, noticesSearch, stepsHeardWithin } from '../simulation/awareness.ts'
-import { doorCentre, doors, roomOf, rooms } from '../simulation/geometry.ts'
+import { doorCentre, doors, roomOf } from '../simulation/geometry.ts'
 import { hasOpenWay, soundDistance } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { GameEvents, GameState, InternId, Point, Simulation } from '../simulation/types.ts'
 import { canAct } from '../simulation/world.ts'
-import { announcements, opening, recordings } from './announcements.ts'
+import { opening, recordings, recordingsFor } from './announcements.ts'
 import { createAudioEngine, type AudioEngine } from './engine.ts'
 import { CUES, type CueName, type LoopName } from './manifest.ts'
 import { fadeSeconds, loopLevels, type Scene } from './mix.ts'
@@ -121,7 +122,18 @@ export class Sound {
         this.#playAt(cue, position, stepGain[gait], intern, stepsHeardWithin({ ...walker, gait }))
       },
       swing: ({ intern, heavy }) => from(heavy ? 'swingHeavy' : 'swingLight', intern),
-      hit: ({ intern, damage }) => from(damage >= 20 ? 'hitHeavy' : 'hitLight', intern),
+      hit: ({ intern, by, damage }) => {
+        const weapon = handOf(state.interns[by])
+        if (weapon === 'stapler') from('hitStapler', intern)
+        else if (weapon === 'umbrella') from('hitUmbrella', intern)
+        else from(damage >= 20 ? 'hitHeavy' : 'hitLight', intern)
+      },
+      shot: ({ intern }) => from('gunshot', intern),
+      empty: ({ intern }) => from('gunEmpty', intern),
+      reload: ({ intern, stage }) => {
+        if (stage === 'started') from('gunReload', intern)
+        if (stage === 'stopped') this.#engine.stop('gunReload', intern)
+      },
       evade: ({ intern }) => from('evade', intern),
       finisher: ({ intern, kind, done }) => {
         // The quiet way sounds while it happens. The loud way sounds when it lands.
@@ -199,7 +211,7 @@ export class Sound {
     this.#scene = scene
     if (scene === 'opening') {
       this.#engine.play('paChime')
-      this.#engine.say(fileOf(opening), afterChime)
+      this.#engine.say([fileOf(opening)], afterChime)
     }
     if (scene === 'memory') this.#engine.play('memoryIn')
     if (before === 'memory') this.#engine.play('memoryOut')
@@ -216,7 +228,7 @@ export class Sound {
       room: nia.room,
       isHunted: isWatched,
       isUneasy: state.warning !== undefined || noticesSearch(state),
-      gas: isInGas(state, nia) ? 1 : state.open.length < rooms.length ? 0.12 : 0,
+      gas: isInGas(state, nia) ? 1 : state.open.length < state.roundRooms.length ? 0.12 : 0,
     })
     for (const name of Object.keys(levels) as LoopName[]) {
       const before = this.#levels[name] ?? 0
@@ -231,8 +243,8 @@ export class Sound {
       this.#seenNotice = id
       if (kind === 'pa') {
         if (!this.#hasAnnounced) this.#engine.play('paChime')
-        const recording = announcements[text]
-        if (recording) this.#engine.say(fileOf(recording), afterChime)
+        const spoken = recordingsFor(text)
+        if (spoken) this.#engine.say(spoken.map(fileOf), afterChime)
       }
       if (kind !== 'sound' || !position) continue
       // Other sounds the player can notice have events of their own.

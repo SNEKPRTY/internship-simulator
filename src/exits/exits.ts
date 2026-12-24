@@ -1,13 +1,13 @@
-import type { RoomId } from '../office/office.ts'
+import { isWholeOffice, type RoomId } from '../office/office.ts'
 import { yieldsBeforeExits } from '../combat/combat.ts'
 import { endFor } from '../round/contest.ts'
-import { exitSockets, rooms } from '../simulation/geometry.ts'
+import { exitSockets } from '../simulation/geometry.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
 import { distance, length } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
-import type { HiddenExit, Intern, Notice, Prompt } from '../simulation/types.ts'
+import type { HiddenExit, Intern, Prompt } from '../simulation/types.ts'
 import { canAct, notify, type System, type World } from '../simulation/world.ts'
-import { canRunCopier, copierRules, runCopier } from './copier.ts'
+import { canRunCopier, runCopier } from './copier.ts'
 
 export const exitRules = {
   count: 2,
@@ -15,6 +15,9 @@ export const exitRules = {
   opensAfter: 45,
   /** Seconds of work to get one open. Letting go or being hurt starts it again. Long enough for rivals to come. */
   holdSeconds: 10,
+  heardWithin: 18,
+  /** Three floors spread the rivals out, so there it takes longer and carries across a whole floor. */
+  wholeOffice: { holdSeconds: 15, heardWithin: 40 },
   /** The work makes a loud noise at the start and this often after that. */
   noiseEvery: 2.5,
   reach: 1.4,
@@ -25,15 +28,24 @@ export const exitRules = {
   clueEvery: 20,
 } as const
 
-export const exitClues: Partial<Record<RoomId, Pick<Notice, 'kind' | 'text'>>> = {
-  G2: { kind: 'status', text: 'A thin line of light shows round the edge of a service door.' },
-  G3: { kind: 'sound', text: 'Cool air whistles through a wall grille.' },
-  G4: { kind: 'sound', text: 'A latch rattles close by.' },
+/** A light needs a clear view, a draught needs the same room, and a latch carries as far as its sound does. */
+type Clue = { sense: 'light' | 'draught' | 'latch'; text: string }
+export const exitClues: Partial<Record<RoomId, Clue>> = {
+  G2: { sense: 'light', text: 'A thin line of light shows round the edge of a service door.' },
+  G3: { sense: 'draught', text: 'Cool air whistles through a wall grille.' },
+  G4: { sense: 'latch', text: 'A latch rattles close by.' },
+  U2: { sense: 'light', text: 'A short pulse of light shows beside the side door.' },
+  U4: { sense: 'light', text: 'A light moves behind the screened side path.' },
+  B2: { sense: 'draught', text: 'Cool air moves through a gap near the doorway.' },
+  B4: { sense: 'light', text: 'A faint light shows beyond the shelf.' },
 }
+
+/** The design has no exit here. A ground-floor round needs it, so that any three rooms that stay open have two. */
+const spareRoom: RoomId = 'G3'
 
 /** Pick two exits in different rooms that stayed open. The open rooms are always connected, so all can be reached. */
 function openExits({ state, random }: World) {
-  const candidates = state.open.filter(room => exitSockets[room])
+  const candidates = state.open.filter(room => exitSockets[room] && !(isWholeOffice(state.roundRooms) && room === spareRoom))
   const exits: HiddenExit[] = []
   while (exits.length < exitRules.count && candidates.length) {
     const room = pick(random, candidates)
@@ -46,18 +58,23 @@ function openExits({ state, random }: World) {
 /** Whether an intern perceives an exit's light, draught or latch from where they are now. */
 export function canNoticeExit({ state }: World, intern: Intern, exit: HiddenExit): boolean {
   if (exit.state !== 'live' || !canAct(intern)) return false
-  if (exit.room === 'G4') return canHear(intern, exit, exitRules.latchHeardWithin, state)
+  const sense = exitClues[exit.room]?.sense
+  if (sense === 'latch') return canHear(intern, exit, exitRules.latchHeardWithin, state)
   if (exit.room !== intern.room) return false
   const metres = distance(intern.position, exit.position)
-  if (exit.room === 'G3') return metres <= exitRules.draughtFeltWithin
+  if (sense === 'draught') return metres <= exitRules.draughtFeltWithin
   return metres <= exitRules.lightSeenWithin &&
     hasClearView(intern.position, { position: exit.position, isQuiet: false }, state)
 }
 
-const exitInReach = ({ state }: World, intern: Intern) =>
+/** The unlocked way out beside somebody. For Nia it comes before items and shelves, which would hide its prompt. */
+export const exitInReach = ({ state }: World, intern: Intern) =>
   canAct(intern) ? state.exits?.find(exit =>
     exit.state === 'live' && state.open.includes(exit.room) && exit.room === intern.room &&
     distance(exit.position, intern.position) <= exitRules.reach) : undefined
+
+/** What it takes to force a way out in this round. */
+export const forcingRules = ({ state }: World) => (isWholeOffice(state.roundRooms) ? exitRules.wholeOffice : exitRules)
 
 type Work = { exit: HiddenExit; health: number; at: number; done: number; nextNoise: number }
 const works = new WeakMap<Intern, Work>()
@@ -66,8 +83,9 @@ const isFighting = ({ attackingUntil = 0, evadingUntil = 0 }: Intern, now: numbe
 function makeNoise(world: World, intern: Intern, exit: HiddenExit) {
   const { nia } = world.state.interns
   const position = { ...exit.position }
-  world.events.emit('diversion', { position, by: intern.id, from: 'exit' })
-  if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state))
+  const { heardWithin } = forcingRules(world)
+  world.events.emit('diversion', { position, by: intern.id, from: 'exit', within: heardWithin })
+  if (intern !== nia && canAct(nia) && canHear(nia, exit, heardWithin, world.state))
     notify(world, { kind: 'sound', text: 'Somebody is forcing a way out open, loudly.', position })
 }
 
@@ -77,6 +95,7 @@ function makeNoise(world: World, intern: Intern, exit: HiddenExit) {
  */
 export function workExit(world: World, intern: Intern, seconds: number): 'left' | 'working' | 'impossible' {
   const { now } = world.state
+  const { holdSeconds } = forcingRules(world)
   const exit = exitInReach(world, intern)
   if (!exit || isFighting(intern, now)) return 'impossible'
   const before = works.get(intern)
@@ -89,8 +108,8 @@ export function workExit(world: World, intern: Intern, seconds: number): 'left' 
   }
   work.done += seconds
   work.at = now
-  intern.exitProgress = Math.min(1, work.done / exitRules.holdSeconds)
-  if (work.done < exitRules.holdSeconds) return 'working'
+  intern.exitProgress = Math.min(1, work.done / holdSeconds)
+  if (work.done < holdSeconds) return 'working'
   intern.exitProgress = undefined
   if (!endFor(world, intern.id, 'escaped')) return 'impossible'
   exit.state = 'spent'
@@ -124,7 +143,7 @@ function giveClues(world: World) {
     // Beside it, the prompt already says what it is.
     if (!clue || !isDue || exitInReach(world, interns.nia) === exit || !canNoticeExit(world, interns.nia, exit)) continue
     lastClues.set(exit, now)
-    notify(world, { ...clue, position: { ...exit.position } })
+    notify(world, { kind: clue.sense === 'light' ? 'status' : 'sound', text: clue.text, position: { ...exit.position } })
   }
 }
 
@@ -157,7 +176,7 @@ export const stepExits: System = (world, input, seconds) => {
   const { state } = world
   const { nia } = state.interns
   stopIdleWork(world, seconds)
-  if (!state.exits && state.open.length < rooms.length) {
+  if (!state.exits && state.open.length < state.roundRooms.length) {
     const sealedAt = firstSeals.get(state) ?? state.now
     firstSeals.set(state, sealedAt)
     if (state.now >= sealedAt + exitRules.opensAfter) openExits(world)
@@ -181,7 +200,7 @@ export const stepExits: System = (world, input, seconds) => {
     notify(world, { kind: 'status', text: 'You were hurt. The way out slams shut, and you have to start again.' })
   if (!offered || nia.outcome) return
   if (offered === 'exit') {
-    const left = Math.ceil(exitRules.holdSeconds * (1 - (nia.exitProgress ?? 0)))
+    const left = Math.ceil(forcingRules(world).holdSeconds * (1 - (nia.exitProgress ?? 0)))
     state.prompt = {
       action: 'exit',
       text: isWorking ? `Keep holding, ${left} seconds`

@@ -1,17 +1,17 @@
 import { expect, test as base, type Page } from '@playwright/test'
 import type { TestHook } from '../../src/interface/test-hook.ts'
 import { roomIds, roomNames, type RoomId } from '../../src/office/office.ts'
-import { findPath } from '../../src/simulation/navigation.ts'
 import { direction, distance } from '../../src/simulation/points.ts'
 import { createSimulation } from '../../src/simulation/simulation.ts'
 import { idleInput, type Point, type StartKind } from '../../src/simulation/types.ts'
-import { keysTowards, roomMiddles } from './walking.ts'
+import { keysTowards, nextPoint, roomMiddles } from './walking.ts'
 
 export type Snapshot = ReturnType<TestHook['snapshot']>
 
 /** What the player reads and presses. When the interface changes a word, change it here. */
 export const words = {
   start: 'Start your shift',
+  startLong: 'Start a long shift',
   getUp: 'Get up',
   tryAgain: 'Try again',
   skipScene: 'Skip scene',
@@ -117,7 +117,7 @@ export class Game {
     const end = state.now + 60
     while (state.screen === 'playing' && !isDone(state) && distance(state.interns.nia.position, goal) > 0.4) {
       if (state.now >= end) throw new Error(`Nia did not get there in 60 s. She stopped at ${JSON.stringify(state.interns.nia.position)}.`)
-      const next = findPath(state.interns.nia.position, goal, state.open)?.[0]
+      const next = nextPoint(state.interns.nia.position, goal, state.open)
       if (!next) throw new Error('There is no open way there.')
       // oxlint-disable-next-line no-await-in-loop -- Each step depends on the one before it.
       await this.hold(keysTowards(direction(state.interns.nia.position, next)))

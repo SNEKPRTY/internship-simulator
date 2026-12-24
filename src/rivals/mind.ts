@@ -18,6 +18,7 @@ export type Contact = {
   stamina: number
   isDown: boolean
   isLeaving: boolean
+  isArmed: boolean
 }
 
 /** A place worth checking. */
@@ -58,9 +59,18 @@ export type Mind = {
   glance?: { towards: Point; until: number }
   visitedAt: Map<RoomId, number>
   heals: Map<string, Point>
+  /** Weapons and rounds they saw lying around. */
+  arms: Map<string, Point>
+  /** Whom they hold in their sights, the last moment they did, when they fire and how far beside them it goes. */
+  aim?: { id: InternId; at: number; firesAt: number; stray: number }
   /** Hidden exits they noticed themselves. */
   exits: Map<RoomId, Point>
   isTempted: boolean
+  /** Ways out they walked past, bolted or not, that they have not found useless. */
+  ways: Map<RoomId, Point>
+  /** The way out they watch, since when, and when they last gave one up. */
+  guard?: { room: RoomId; since?: number }
+  guardsAgainAt?: number
   /** Whose surrender they accepted, and until when nothing but a new blow or the last stand makes them fight. */
   peace: Map<InternId, number>
   /** What they have asked Nia for, and when they next mean to, once for each number of open rooms. */
@@ -99,6 +109,9 @@ export type Mind = {
   beatenBy: Map<InternId, number>
   /** Everybody they have knocked out themselves. */
   beaten: Set<InternId>
+  /** Everybody they had to stop at a way out, and those of them they have now beaten twice. */
+  caught: Set<InternId>
+  unforgiven: Set<InternId>
   nextLineAt: Partial<Record<Line, number>>
   lastLine?: string
 }
@@ -113,7 +126,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), spared: new Map(), peace: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
+    contacts: new Map(), grudges: new Map(), spared: new Map(), peace: new Map(), beaten: new Set(), caught: new Set(), unforgiven: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), arms: new Map(), exits: new Map(), ways: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: now + startsCalmFor, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
@@ -125,7 +138,7 @@ export function mindOf(intern: Intern, now: number): Mind {
 /** A knockout wipes what they were doing. They keep grudges, rooms and the supplies they saw. */
 export function loseTrack(mind: Mind) {
   mind.contacts.clear()
-  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'door', 'retreat', 'stroll', 'glance', 'shelf', 'demand'] as const) mind[key] = undefined
+  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'door', 'retreat', 'stroll', 'glance', 'shelf', 'demand', 'aim', 'guard'] as const) mind[key] = undefined
   mind.isFetching = false
 }
 

@@ -37,7 +37,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 `src/items/` holds one shared pool of slots, shelves to search and the radio. Gain or lose an item only with `takeItem`, `loseItem`, `dropItem` or `giveItem`, so the slot limit and the hand stay right. `Pickup` can hold any item, so check `item`. For something on the action button, call `offerAction` in `src/player/action.ts`. It needs a new press of what the screen already showed.
 
-`src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Pass the whole state, not `state.open`, to `barriersFor`, `canSee`, `canHear` and `hasClearView`, or shut doors are ignored. Routes use `state.open`, because a rival opens the doors on its way.
+`src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Sight and hearing take the whole state, so shut doors count. Pass it to `barriersFor` too: a bare `state.open` still works there, for routes, and ignores shut doors. Routes use `state.open`, because a rival opens the doors on its way.
 
 `src/vault/` carries anybody over the obstacles listed in `vaultables`. Start one with `beginVault`. The landing always finishes and is loud.
 
@@ -47,7 +47,7 @@ Crossing a doorway or running the copier emits `used` and leaves a trace. Call `
 
 ### Rivals
 
-Each rival runs through the same steps every tick: `senses.ts` updates what they saw and heard, `stance.ts` decides what somebody means to them, and `rivals.ts` acts on the most urgent thing. `temperaments.ts` holds every number and line that makes Celeste, Aaron and Marisol different, so tune them there.
+Each rival runs through the same steps every tick: `senses.ts` updates what they saw and heard, `stance.ts` decides what somebody means to them, and `rivals.ts` acts on the most urgent thing. `temperaments.ts` holds every number and line that makes the seven rivals different, so tune them there. Two traits live with the shared rules instead: Yara recovers from a light attack sooner (`combatRules.light.yarasRecovery`) and June's steps carry less far (`senseRules.junesQuietShare`).
 
 A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what that rival perceived. Do not read another intern's position in a decision unless a contact, a sound or a blow gave it to them.
 
@@ -59,12 +59,14 @@ A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what tha
 
 Before the first blow of a new fight with Nia, a rival says why and waits a moment. Nobody strikes right after a scene.
 
+`arms.ts` is how they choose weapons and use the pistol. They find weapons as the player does, by seeing them. A rival takes aim in plain sight for more than a second before every shot, some shots go wide, and nobody shoots somebody dead whom they have not beaten before, until the final stand.
+
 These limits are our own choices, not the design's:
 
 - Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time. Whoever attacks first loses that peace: everybody who saw it or heard of it needs less of an advantage to attack them.
 - A rival gives up a chase after a few seconds, and leaves the first person they knock out time to wake and go.
 - Before the final stand nobody attacks an equal without a reason, so hiding and stepping aside stays worth it. In the final stand, somebody they saw swing comes before somebody who kept their hands down.
-- They hesitate over somebody who is down before a finisher starts. Before the final pocket shrinks, Celeste uses one once two rooms are left. Celeste and Marisol also use one on somebody who attacked them for no reason, was knocked out and forgiven, and came back.
+- They hesitate over somebody who is down before a finisher starts. Before the final pocket shrinks, Celeste and Nolan use one once two rooms are left. Everybody except Aaron and June also uses one on somebody who attacked them for no reason, was knocked out and forgiven, and came back.
 - A rival in a fight answers a hit within about half a second. From the third light attack in a quick row, each takes longer to recover from, and light hits cannot stagger the same person twice within a second, so tapping is a poor plan.
 
 ## View
@@ -72,7 +74,7 @@ These limits are our own choices, not the design's:
 `openView` adds two parts to one scene. Each is a `ViewPart`: a `group`, `update(state, seconds, look)` once a frame, and `dispose`.
 
 - `openOffice()` in `src/view/office/office-view.ts` draws rooms, doors and gas.
-- `openFigures()` in `src/view/figures/figures.ts` draws the four interns by `InternId`.
+- `openFigures()` in `src/view/figures/figures.ts` draws the eight interns by `InternId`.
 
 Load files with a relative address such as `office/rooms.bin`, because a preview may not sit at the root.
 
@@ -91,19 +93,21 @@ A scene waits in `state.scenes` until the story starts it, and only a playing sc
 
 `bun tools/audio/build.ts` makes all the placeholders again and needs `ffmpeg`. Add a folder and part of a name to make only some of them. It overwrites files with the same names.
 
-The PA's lines are in `src/audio/announcements.ts`, by the exact words of each notice. Change a PA notice there too and record it again with the steps in `tools/audio/voice.ts`, or a test fails. Listen to each new take, because the voice sometimes slurs a word and reads a line differently each time. It is Piper's `ljspeech` voice, which learned only from public-domain recordings and is in the public domain itself. Piper is under the GPL, which covers the program and not the sound files it makes.
+The PA's lines are in `src/audio/announcements.ts`, by the exact words of each notice. Change a PA notice there too and record it again with the steps in `tools/audio/voice.ts`, or a test fails. The full office closes several rooms at once, so its lines are joined from the short recordings listed as `parts` there. Listen to each new take, because the voice sometimes slurs a word and reads a line differently each time. It is Piper's `ljspeech` voice, which learned only from public-domain recordings and is in the public domain itself. Piper is under the GPL, which covers the program and not the sound files it makes.
 
 ## Floor plan
 
-`plans/ground-floor.json` is the one source for the rooms. `src/simulation/geometry.ts` reads it for walls, doors and solid pieces, so a new piece in the plan blocks people without more code. The copier and the hidden exit places are named there too. Starting places and pickups are in `starts.ts`.
+`plans/building.json` is the one source for the rooms. `src/simulation/geometry.ts` reads it for walls, doors and solid pieces, so a new piece in the plan blocks people without more code. The copier and the hidden exit places are named there too. Starting places and pickups are in `starts.ts`.
 
-`plans/dressing.ts` furnishes every piece in the plan and places the lamps. `public/office/rooms.bin` is the result, compiled by EnvironmentBuilder V2 at `7e8f6ac7d4a5f191cad51f255653a3da3266f333` and lit in advance. After a change in `plans/`, make it again (about a minute) and commit it:
+The building has three floors: the ground floor, the open office with its gallery upstairs, and the basement. The rules lay them side by side in x (upstairs 60 m along, the basement 120 m), so people above each other are never near each other. A stair joins two of those maps halfway up, and `crossSeam` carries people over. The picture stacks the floors: put things in it with `standAt` from `src/view/place.ts`, which turns a place in the rules into one in the building. `GameState.roundRooms` holds the rooms a round uses. Compare `open` with that, never with the whole building.
+
+`plans/ground.ts`, `plans/upper.ts`, `plans/basement.ts` and `plans/stairs.ts` furnish every piece in the plan and place the lamps. `plans/shell.ts` turns the plan into real heights and cuts the openings for the stairs and over the lobby. `public/office/` holds the result: `rooms.bin` for the ground floor and the gallery, and `upper.bin` and `basement.bin`, which load only for a round that uses those floors. They are compiled by EnvironmentBuilder V2 at `7e8f6ac7d4a5f191cad51f255653a3da3266f333` and lit in advance. After a change in `plans/`, make all three again (about three minutes) and commit them:
 
 ```sh
 node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
-A test fails when `rooms.bin` is older than the plan or its furniture, and another when something solid is drawn where people can walk: give it a piece in the plan. Each room is its own mesh, so a sealed room that nobody can see into is not drawn. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
+A test fails when a file is older than the plan or its furniture, and another when something solid is drawn where people can walk: give it a piece in the plan. Each room is its own mesh, so a sealed room that nobody can see into is not drawn. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The boardroom upstairs has another such window, onto the same boardroom again. The rules treat both windows as walls.
 
 ## Look of the screens
 
@@ -117,4 +121,5 @@ Shared colours and classes are in `src/interface/style.css`. Amber (`--lamp`) is
 
 - `?seed=7` fixes the seed.
 - `?start=before-warning` opens a developer start. The names are `startKinds` in `types.ts`.
+- `?start=whole-office` plays all three floors: twelve rooms, five lockouts and about 36 minutes. The title screen starts the same round with "Start a long shift", and the ground floor with "Start your shift".
 - `?test=1` adds `window.__internshipTest` with `starts`, `snapshot()`, `advance(milliseconds)` and `loadFixture(name)`. Without it, the hook does not exist.

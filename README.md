@@ -1,6 +1,6 @@
 # Internship Simulator
 
-A vertical slice of an offline, third-person horror game. Four interns wake up on a sealed ground floor. The PA is cheerful, the rooms close one by one and fill with gas, and there are two return offers.
+A vertical slice of an offline, third-person horror game. Eight interns wake up in a sealed office. A round plays the ground floor or the whole building. The PA is cheerful, the rooms close one by one and fill with gas, and there are two return offers.
 
 ```sh
 pnpm install --frozen-lockfile

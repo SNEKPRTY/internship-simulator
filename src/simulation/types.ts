@@ -7,8 +7,8 @@ import type { Outcome } from '../round/round.ts'
 import type { SceneQueue } from '../story/missing-file.ts'
 
 export type Point = { x: number; z: number }
-export type InternId = 'nia' | 'celeste' | 'aaron' | 'marisol'
-export type Item = 'heal' | 'radio'
+export type InternId = 'nia' | 'celeste' | 'aaron' | 'marisol' | 'june' | 'nolan' | 'yara' | 'ellis'
+export type Item = 'heal' | 'radio' | 'stapler' | 'umbrella' | 'pistol' | 'ammo'
 export type Mood = 'unaware' | 'attention' | 'investigating' | 'confirmed' | 'searching'
 
 export type Intern = {
@@ -24,6 +24,12 @@ export type Intern = {
   carrying: Item[]
   /** The carried item that a drop, a swap or a fight uses. Read it with `handOf`, which copes with a lost item. */
   inHand?: Item
+  /** Rounds in the pistol they carry, and rounds in their ammo. */
+  loaded?: number
+  reserve?: number
+  isAiming?: boolean
+  /** Present while reloading. The rounds move when it ends. */
+  reloadingUntil?: number
   /** From 0 to 1 while searching a shelf. */
   searchProgress?: number
   /** The end time of the current state on the round clock. */
@@ -73,6 +79,8 @@ export type Pickup = {
   takenBy?: InternId
   /** Everyone who saw it being taken first hand. */
   seenTakenBy?: InternId[]
+  /** How many rounds are in a pistol or in a box of ammo. */
+  rounds?: number
 }
 /** A place to search. Nobody can tell what it `holds` from outside. */
 export type Shelf = {
@@ -127,6 +135,8 @@ export type GameState = {
   seed: number
   now: number
   interns: Record<InternId, Intern>
+  /** The rooms this round began with. Every other room in the building stays shut throughout. */
+  roundRooms: readonly RoomId[]
   open: RoomId[]
   slots: number
   warning?: Warning
@@ -145,10 +155,8 @@ export type GameState = {
   vaultLanding?: Point
   exits?: HiddenExit[]
   pocket?: Pocket
-  /** When the copier last ran, on the round clock. */
-  copierRanAt?: number
-  /** Who ran it. Only the rules may use this; a clue or a message never names them. */
-  copierRanBy?: InternId
+  /** The last run of each copier, on the round clock. Only the rules may use who ran it; a clue or a message never names them. */
+  copierRuns?: Partial<Record<RoomId, { at: number; by: InternId }>>
   /** When somebody other than Nia last used each door, copier or shelf, on the round clock. */
   traces?: Record<string, number>
   reading?: Reading
@@ -174,6 +182,9 @@ export type Input = {
   evade: boolean
   heal: boolean
   action: boolean
+  /** Where the camera looks while the player holds aim. It only matters with a pistol in the hand. */
+  aim?: Point
+  reload?: boolean
   /** One tick each: change what is in the hand, put it down, or send a carried radio off. */
   next?: boolean
   drop?: boolean
@@ -185,6 +196,7 @@ export type Input = {
 /** Every start after the first two sets up a moment just before an event. The ordinary rules decide the rest. */
 export const startKinds = [
   'normal', 'severely-injured', 'before-warning', 'before-warning-severe', 'before-offer', 'before-copier', 'before-slip', 'last-three-active',
+  'whole-office',
 ] as const
 export type StartKind = (typeof startKinds)[number]
 
@@ -195,6 +207,11 @@ export type GameEvents = {
   hit: { intern: InternId; by: InternId; damage: number }
   /** An attack reached its end without touching anybody. */
   miss: { intern: InternId; heavy: boolean }
+  /** A pistol fired. `to` is where the round stopped. */
+  shot: { intern: InternId; from: Point; to: Point; hit?: InternId }
+  /** Somebody pulled the trigger of an empty pistol. */
+  empty: { intern: InternId }
+  reload: { intern: InternId; stage: 'started' | 'stopped' | 'finished' }
   evade: { intern: InternId }
   finisher: { intern: InternId; by: InternId; kind: 'incapacitate' | 'kill'; done: boolean }
   /** A hit refuses it. `withdrawn` covers a change of mind, no answer in time and the other person leaving. */

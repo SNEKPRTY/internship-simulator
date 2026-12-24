@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { combatRules, stepYield } from '../combat/combat.ts'
-import { contractions } from '../lockout/schedule.ts'
+import { oneFloor } from '../lockout/pacing.ts'
 import { exitSockets, internRadius, barriersFor, roomOf, rooms } from '../simulation/geometry.ts'
 import { findPath } from '../simulation/navigation.ts'
 import { createStillRound } from '../lockout/still-round.ts'
@@ -55,9 +55,15 @@ test('every three rooms that can stay open hold two exits that anyone can walk t
   }
 })
 
+test('all six places in the design have a clue of their own', () => {
+  const clues = (['G2', 'G4', 'U2', 'U4', 'B2', 'B4'] as const).map(room => exitClues[room]?.text)
+  expect(clues.every(Boolean)).toBe(true)
+  expect(new Set(clues).size).toBe(6)
+})
+
 test('no exit exists before the first room seals', () => {
   const simulation = createStillRound(7, 'normal')
-  run(simulation, contractions[0].at + contractions[0].lead - 1)
+  run(simulation, oneFloor.contractions[0].at + oneFloor.contractions[0].lead - 1)
   expect(simulation.state.exits).toBeUndefined()
 })
 
@@ -138,7 +144,7 @@ test('forcing an exit is heard again and again, and says who made the noise', ()
   run(simulation, 0.1)
   run(simulation, exitRules.holdSeconds - 0.5, hold)
   expect(noises.length).toBe(Math.ceil((exitRules.holdSeconds - 0.5) / exitRules.noiseEvery))
-  expect(noises[0]).toEqual({ position: exit.position, by: 'nia', from: 'exit' })
+  expect(noises[0]).toEqual({ position: exit.position, by: 'nia', from: 'exit', within: exitRules.heardWithin })
 })
 
 test('Nia hears a rival forcing an exit close by', () => {
@@ -179,8 +185,8 @@ test('two rivals leaving ends the round for Nia', () => {
 test('the last active intern is released once the other place is taken', () => {
   const simulation = withExits()
   const { interns } = simulation.state
-  interns.aaron.outcome = 'dead'
-  interns.marisol.outcome = 'incapacitated'
+  for (const intern of Object.values(interns))
+    if (intern.id !== 'nia' && intern.id !== 'celeste') intern.outcome = intern.id === 'aaron' ? 'dead' : 'incapacitated'
   place(simulation, 'celeste', exitsOf(simulation)[0].position)
   force(simulation, 'celeste')
   run(simulation, 0.1)
@@ -235,6 +241,22 @@ test.each(['G2', 'G3', 'G4'] as RoomId[])('the exit in %s gives a clue only to s
   expect(heard()).toHaveLength(before + 2)
 })
 
+test('a full round uses the six places from the design, and every one of them comes up', () => {
+  const used = new Set<RoomId>()
+  for (let seed = 1; seed <= 60; seed++) {
+    const simulation = createStillRound(seed, 'normal')
+    const { state } = simulation
+    Object.assign(state, { roundRooms: roomIds, open: roomIds.filter(room => room !== 'B3' && room !== 'U1') })
+    simulation.step(idleInput)
+    expect(state.exits).toBeUndefined()
+    state.now += exitRules.opensAfter
+    simulation.step(idleInput)
+    expect(new Set(exitsOf(simulation).map(({ room }) => room)).size).toBe(2)
+    for (const { room } of exitsOf(simulation)) used.add(room)
+  }
+  expect([...used].toSorted()).toEqual(['B2', 'B4', 'G2', 'G4', 'U2', 'U4'])
+})
+
 test('the exits open a while after the first seal, not with it', () => {
   const simulation = createStillRound(7, 'normal')
   const { state } = simulation
@@ -245,7 +267,7 @@ test('the exits open a while after the first seal, not with it', () => {
   for (const id of Object.keys(state.interns) as InternId[]) place(simulation, id, { x: bounds.minX + 1.2, z: bounds.minZ + 1.2 })
   while (!state.exits && state.phase === 'playing') run(simulation, tickSeconds)
   expect(state.now - sealedAt).toBeCloseTo(exitRules.opensAfter, 0)
-  expect(state.now).toBeLessThan(contractions[1]!.at)
+  expect(state.now).toBeLessThan(oneFloor.contractions[1]!.at)
 })
 
 test('pressing the button before standing still starts the work once Nia stops', () => {
@@ -305,7 +327,7 @@ test('after the first room shuts, a bolted way out counts down without repeating
   while (!state.warning) run(simulation, tickSeconds)
   const { bounds } = rooms.find(room => room.id === state.warning!.retained[0])!
   place(simulation, 'nia', { x: bounds.minX + 1.2, z: bounds.minZ + 1.2 })
-  while (state.open.length === rooms.length) run(simulation, tickSeconds)
+  while (state.open.length === state.roundRooms.length) run(simulation, tickSeconds)
   const socket = Object.entries(exitSockets).find(([room]) => state.open.includes(room as RoomId))![1]
   run(simulation, 5.5)
   place(simulation, 'nia', socket)
@@ -331,6 +353,32 @@ test('nobody who stands at a live exit hears its clue, because the prompt alread
   run(simulation, exitRules.clueEvery * 1.5)
   expect(simulation.state.prompt?.action).toBe('exit')
   expect(texts(simulation).slice(before)).not.toContain(exitClues[exit.room]!.text)
+})
+
+test('an unlocked way out comes before an item that lies beside it, and one press never does both', () => {
+  const simulation = withExits()
+  const { state } = simulation
+  const [exit] = exitsOf(simulation)
+  place(simulation, 'nia', exit.position)
+  state.pickups.push({ id: 'radio beside it', item: 'radio', position: { ...exit.position } })
+  run(simulation, 0.1)
+  expect(state.prompt?.action).toBe('exit')
+  run(simulation, 1, hold)
+  expect(state.interns.nia.carrying).toEqual([])
+  expect(state.interns.nia.exitProgress).toBeGreaterThan(0)
+})
+
+test('in the whole office a way out takes longer to force and is heard across a floor', () => {
+  const simulation = withExits()
+  const { state, events } = simulation
+  state.roundRooms = roomIds
+  const [exit] = exitsOf(simulation)
+  place(simulation, 'aaron', exit.position)
+  const carried: (number | undefined)[] = []
+  events.on('diversion', ({ within }) => carried.push(within))
+  expect(force(simulation, 'aaron', exitRules.wholeOffice.holdSeconds - 0.5)).toBe(false)
+  expect(state.interns.aaron.exitProgress).toBeGreaterThan(0.9)
+  expect(new Set(carried)).toEqual(new Set([exitRules.wholeOffice.heardWithin]))
 })
 
 test('just after a blow, a badly hurt Nia beside an exit is offered a surrender before the exit', () => {

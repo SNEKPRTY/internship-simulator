@@ -18,6 +18,9 @@ export const roomNames: Record<RoomId, string> = {
   B4: 'Service hall & stockroom',
 }
 
+/** A round on one floor uses four rooms, and the full game uses them all. */
+export const isWholeOffice = (rooms: readonly RoomId[]) => rooms.length === roomIds.length
+
 const door = (from: RoomId, to: RoomId): Link => ({ ends: [from, to], kind: 'door' })
 
 export const links: readonly Link[] = [

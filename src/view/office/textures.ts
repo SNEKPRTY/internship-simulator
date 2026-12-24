@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 
-export type SurfaceKind = 'concrete' | 'screed' | 'tile' | 'fabric' | 'plaster' | 'steel' | 'brushed' | 'wood' | 'paint'
+export type SurfaceKind = 'concrete' | 'screed' | 'tile' | 'fabric' | 'plaster' | 'painted' | 'steel' | 'brushed' | 'wood' | 'paint'
 /** Colour, with roughness in alpha. */
 export type SurfaceTexture = { colour: THREE.DataTexture; metres: number }
 
@@ -119,6 +119,16 @@ const recipes: Record<SurfaceKind, Recipe> = {
         tone: 0.9 + own * 0.07 - holes * 0.2 * (1 - rail) - damp * 0.16 + rail * 0.05, warmth: damp * 0.04,
         rough: 0.92,
       }
+    },
+  },
+  // Walls under several coats of paint: roller marks up close, old stains far apart.
+  painted: {
+    metres: 6, pixels: 1024,
+    sample(u, v) {
+      const roller = noise(u, v, 512, 170, 131) - 0.5
+      const coat = layered(u, v, 9, 133) - 0.5
+      const stain = step(0.68, 0.95, noise(u, v, 5, 3, 137)) * layered(u, v, 11, 138)
+      return { tone: 0.93 + roller * 0.045 + coat * 0.11 - stain * 0.2, warmth: stain * 0.05, rough: 0.8 }
     },
   },
   steel: {

@@ -1,5 +1,6 @@
 import { headingOf } from '../combat/fighters.ts'
 import { move } from '../interns/movement.ts'
+import { onMapOf } from './geometry.ts'
 import { canHear, canSee } from './perception.ts'
 import { distance } from './points.ts'
 import type { GameState, Intern } from './types.ts'
@@ -19,9 +20,10 @@ const sees = (from: Intern, to: Intern, state: GameState) =>
 /** The rivals who are sure of somebody and have Nia in view, nearest first. One who only sees somebody else does not count. */
 export function watchersOfNia(state: GameState): Intern[] {
   const { nia } = state.interns
+  const metresTo = ({ position }: Intern) => distance(onMapOf(nia.position, position), nia.position)
   return rivalsOf(state)
     .filter(rival => rival.mood === 'confirmed' && sees(rival, nia, state))
-    .toSorted((a, b) => distance(a.position, nia.position) - distance(b.position, nia.position))
+    .toSorted((a, b) => metresTo(a) - metresTo(b))
 }
 export const isNiaWatched = (state: GameState) => watchersOfNia(state).length > 0
 

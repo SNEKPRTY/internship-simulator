@@ -1,5 +1,5 @@
 import { clock } from '../src/interface/hud.ts'
-import { contractions } from '../src/lockout/schedule.ts'
+import { oneFloor } from '../src/lockout/pacing.ts'
 import { roomNames } from '../src/office/office.ts'
 import { expect, seedWhereNiaMustLeave, test, words } from './support/game.ts'
 import { closingIfChosenNow, farthestFromSafety, seedWhereMovingMatters } from './support/walking.ts'
@@ -11,10 +11,10 @@ test('J2 the screen names the closing room, the time left and the way out', asyn
 
   expect(warning!.closing).toContain(interns.nia.room)
   await Promise.all(warning!.closing.map(room => expect(game.warning).toContainText(roomNames[room])))
-  await expect(game.warning).toContainText(clock(contractions[0].lead))
+  await expect(game.warning).toContainText(clock(oneFloor.contractions[0].lead))
   expect(await game.roomOnScreen()).toBe(nextRoom!)
   await game.advance(10_000)
-  await expect(game.warning).toContainText(clock(contractions[0].lead - 10))
+  await expect(game.warning).toContainText(clock(oneFloor.contractions[0].lead - 10))
 })
 
 test('J3 a severely injured player who follows the screen gets out in time', async ({ game }) => {
@@ -55,7 +55,7 @@ test('J4 a player who stays is shut in with the gas', async ({ game, page }) => 
 test('J5 moving does not change a warning', async ({ game }) => {
   // Everyone needs time to leave their own room first, or the same room closes in every round.
   await game.startFrom('normal', seedWhereMovingMatters('normal'))
-  const { warning } = await game.advanceUntil(state => !!state.warning, contractions[0].at + 5, 1_000)
+  const { warning } = await game.advanceUntil(state => !!state.warning, oneFloor.contractions[0].at + 5, 1_000)
   const moved = await game.walkInto(warning!.closing[0]!)
   expect(moved.interns.nia.room).toBe(warning!.closing[0])
   expect(closingIfChosenNow(moved)).not.toEqual(warning!.closing)

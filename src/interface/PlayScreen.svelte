@@ -1,5 +1,6 @@
 <script lang="ts">
   import { nameOf } from './controls.ts'
+  import { floorOf } from './floor-plan.ts'
   import FloorMap from './FloorMap.svelte'
   import { nameOfIntern } from '../story/words.ts'
   import { bearing, clock, sideOf } from './hud.ts'
@@ -20,6 +21,7 @@
     if (!session.learned.moved && session.playedFor < 25) return device === 'touch' ? 'Drag on the left to walk. Drag on the right to look.'
       : `${nameOf('move', device)} to walk. ${nameOf('look', device)} to look.`
     if (hud.health < 100 && hud.heals && !hud.isTrapped && hud.healProgress === undefined) return device === 'touch' ? 'Hold the Heal button to use your heal.' : `Hold ${nameOf('heal', device)} to use your heal.`
+    if (hud.pistol && !session.learned.aimed) return device === 'touch' ? 'Tap Aim to raise the pistol. Strike fires it.' : `${nameOf('aim', device)} to aim. ${nameOf('light', device)} fires.`
     if (hud.hasRadio && !session.learned.radio) return device === 'touch' ? 'Tap Slide to send your radio ahead. Its sound draws others.' : `${nameOf('place', device)} slides your radio ahead. Its sound draws others.`
     if (!session.learned.quiet && session.playedFor < 30) return `${verb} ${nameOf('quiet', device)} to move quietly.`
     return undefined
@@ -28,7 +30,7 @@
   const captions = $derived(mostUseful(
     session.captions.filter(caption => isShown(caption, session.settings.captions)), isFighting || hud?.demand || hud?.prompt || hud?.offer || hint ? 1 : 2))
   const watchWords = { attacks: 'is fighting you', watches: 'sees you', helps: 'is with you' }
-  const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Press once') : hud?.prompt?.text)
+  const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Tap once') : hud?.prompt?.text)
   function giveIn() {
     // The rules change the hand before they put anything down.
     if (!hud?.demand?.item || hud.demand.isGiven) return
@@ -61,6 +63,12 @@
         <span><b>{hud.placesLeft}</b> {hud.placesLeft === 1 ? 'offer' : 'offers'} open</span>
       </p>
       <Slots {session} slots={hud.slots} />
+      {#if hud.pistol}
+        <p class="rounds" class:empty={!hud.pistol.loaded}>
+          <span><b>{hud.pistol.loaded}</b> loaded</span> <span><b>{hud.pistol.reserve}</b> spare</span>
+          {#if !hud.pistol.loaded && hud.pistol.reserve && device !== 'touch' && hud.pistol.reloading === undefined}<small><kbd>{nameOf('reload', device)}</kbd>reload</small>{/if}
+        </p>
+      {/if}
     </section>
 
     <div class="alerts">
@@ -99,6 +107,12 @@
       </svg>
     {/if}
 
+    {#if hud.pistol?.isAiming && !hud.offer}
+      <svg class="sight" class:empty={!hud.pistol.loaded} viewBox="-20 -20 40 40" aria-hidden="true">
+        <path d="M0 -16V-7M0 16V7M-16 0H-7M16 0H7" /><circle r="1.4" />
+      </svg>
+    {/if}
+
     {#snippet action()}<p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{promptText}</p>{/snippet}
     <div class="centre">
       {#if hud.knockedOutFor}
@@ -109,6 +123,8 @@
         <div class="healing" role="status">Healing. Keep holding.<i><i style:width="{hud.healProgress * 100}%"></i></i></div>
       {:else if hud.searchProgress !== undefined}
         <div class="healing" role="status">Searching. Keep holding.<i><i style:width="{hud.searchProgress * 100}%"></i></i></div>
+      {:else if hud.pistol?.reloading !== undefined}
+        <div class="healing" role="status">Reloading<i><i style:width="{hud.pistol.reloading * 100}%"></i></i></div>
       {:else if hud.exitProgress !== undefined}
         <div class="healing" role="status">Getting out. {session.settings.gaitButtons === 'tap' ? 'Move to stop' : 'Keep holding'}.<i><i style:width="{hud.exitProgress * 100}%"></i></i></div>
       {:else if hud.demand}
@@ -141,13 +157,13 @@
   {#if session.isMapLarge}
     <section class="plan" aria-label="Floor plan">
       <header>
-        <h2>Ground floor</h2>
+        <h2>{floorOf(hud.player.position).name}</h2>
         <button class="button quiet" tabindex="-1" onclick={() => (session.isMapLarge = false)}>
           Close{device === 'touch' ? '' : ` (${nameOf('map', device)})`}
         </button>
       </header>
       <FloorMap {hud} {yaw} large />
-      {#if hud.closing}<p class="closes">{hud.closing.rooms} closes in {clock(hud.closing.seconds)}.</p>{/if}
+      {#if hud.closing}<p class="closes">{hud.closing.rooms} {hud.closing.isOne ? 'closes' : 'close'} in {clock(hud.closing.seconds)}.</p>{/if}
       <p>The blue arrow is you. The shift keeps running while you read.</p>
     </section>
   {/if}
@@ -174,6 +190,12 @@
   .touch .more { display: none; }
   .counts { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
   .counts b { font-size: 1.15rem; }
+  .rounds { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
+  .rounds b { font-size: 1.15rem; }
+  .rounds small { flex-basis: 100%; color: var(--muted); }
+  .sight { position: fixed; inset: 0; margin: auto; width: 2.5rem; fill: #fff; stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+  .sight circle { stroke: none; }
+  .sight.empty { fill: var(--stop-light); stroke: var(--stop-light); }
   /* Who looks at the player and who struck. It stays at the top, clear of Nia and of the thumbs. */
   .word { justify-self: center; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.7rem; font-weight: 650; background: var(--glass); }
   .word.danger { background: var(--stop); }

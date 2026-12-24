@@ -1,7 +1,8 @@
 /** Every number in a fight. These are first guesses for playtests. Seconds, metres and points of health or stamina. */
 export const combatRules = {
   /** `landsAfter` is the wind-up. The attacker cannot do anything else until `seconds` have passed. */
-  light: { damage: 14, stamina: 0, reach: 1.6, landsAfter: 0.4, seconds: 0.75, staggers: 0.25 },
+  /** Yara is free again this long after a light attack lands. Her misses recover like anybody's. */
+  light: { yarasRecovery: 0.12, damage: 14, stamina: 0, reach: 1.6, landsAfter: 0.4, seconds: 0.75, staggers: 0.25 },
   heavy: { damage: 34, stamina: 30, reach: 1.9, landsAfter: 0.55, seconds: 1.15, staggers: 0.5 },
   /** After `quick` light attacks with no pause of `endsAfter` seconds, each one takes `pace` times as long to recover from. */
   chain: { quick: 2, endsAfter: 0.5, pace: 1.8 },
@@ -16,6 +17,25 @@ export const combatRules = {
     reach: 1.5,
     incapacitate: { seconds: 5, heardWithin: 2.5 },
     kill: { seconds: 2, heardWithin: 16 },
+  },
+  /** What a weapon in the hand changes about the two attacks. The stapler is quick and the umbrella is long. */
+  weapons: {
+    stapler: {
+      light: { damage: 16, reach: 1.45, landsAfter: 0.28, seconds: 0.55 },
+      heavy: { damage: 34, reach: 1.7, landsAfter: 0.42, seconds: 0.85 },
+    },
+    umbrella: {
+      light: { damage: 16, reach: 2.3, landsAfter: 0.52, seconds: 1 },
+      heavy: { damage: 38, reach: 2.6, landsAfter: 0.72, seconds: 1.5 },
+    },
+  },
+  pistol: {
+    damage: 65, range: 16, capacity: 3, staggers: 0.6,
+    secondsBetweenShots: 0.55, reloadSeconds: 1.8, heardWithin: 40,
+    /** How far beside the line a body is still hit. */
+    halfWidth: 0.42,
+    /** The player shoots along the camera, which looks over the shoulder. The camera uses the same number. */
+    shoulder: 0.45,
   },
   surrender: {
     /** How close the other person has to be and stay. */

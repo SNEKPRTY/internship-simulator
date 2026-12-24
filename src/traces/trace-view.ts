@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { doors } from '../simulation/geometry.ts'
 import { direction, distance } from '../simulation/points.ts'
 import type { Point } from '../simulation/types.ts'
+import { standAt } from '../view/place.ts'
 import type { ViewPart } from '../view/view.ts'
 import { doorThing, things, traceRules } from './traces.ts'
 
@@ -28,7 +29,7 @@ function makePrints(at: Point, way: Point, material: THREE.Material, sole: THREE
   for (let step = -3; step <= 3; step++) {
     const print = new THREE.Mesh(sole, material)
     const side = step % 2 ? 0.13 : -0.13
-    print.position.set(at.x + way.x * step * stride + way.z * side, 0.018, at.z + way.z * step * stride - way.x * side)
+    standAt(print, { x: at.x + way.x * step * stride + way.z * side, z: at.z + way.z * step * stride - way.x * side }, 0.018)
     print.rotation.y = Math.atan2(way.x, way.z) + (step % 2 ? 0.12 : -0.12)
     prints.add(print)
   }
@@ -39,10 +40,9 @@ function makePrints(at: Point, way: Point, material: THREE.Material, sole: THREE
 export function openTraces(): ViewPart {
   const group = new THREE.Group()
   const sole = new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2).scale(0.11, 1, 0.29)
-  const all = things.map(({ id, kind, position }) => {
+  const all = things.map(({ id, position, front }) => {
     const material = new THREE.MeshBasicMaterial({ color: 0xe4efe2, transparent: true, opacity: 0, depthWrite: false })
-    // People stand in front of a machine or a shelf, not inside it.
-    const at = kind === 'copier' ? { x: position.x, z: position.z - 0.85 } : position
+    const at = front ?? position
     const prints = makePrints(at, wayPast(id), material, sole)
     group.add(prints)
     return { id, at, prints, material }

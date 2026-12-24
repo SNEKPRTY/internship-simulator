@@ -100,21 +100,39 @@ test('a line waits for its recording, and a newer line replaces it', async () =>
   engine.unlock()
   press()
   await settle()
-  engine.say('voice-a', 1)
-  engine.say('voice-b', 1)
+  engine.say(['voice-a'], 1)
+  engine.say(['voice-b'], 1)
   for (const deliver of waiting.values()) deliver()
   await settle()
   expect(spoken()).toEqual(['voice-b'])
   expect(started.at(-1)!.when).toBe(1)
-  engine.say('voice-a', 0)
+  engine.say(['voice-a'], 0)
   await settle()
   expect(stopped).toEqual(['voice-b'])
   // One that arrives long after its moment stays unsaid.
-  engine.say('voice-late', 0)
+  engine.say(['voice-late'], 0)
   context.currentTime = 20
   waiting.get('voice-late')!()
   await settle()
   expect(spoken()).toEqual(['voice-b', 'voice-a'])
+})
+
+test('a line in parts plays them back to back, and only when all of them are there', async () => {
+  const { engine, started, stopped, press } = open(url =>
+    url.includes('voice-missing')
+      ? Promise.reject(new Error('missing'))
+      : Promise.resolve(new TextEncoder().encode(nameIn(url)).buffer as ArrayBuffer))
+  engine.unlock()
+  press()
+  await settle()
+  engine.say(['voice-a', 'voice-missing'], 0)
+  await settle()
+  engine.say(['voice-a', 'voice-b', 'voice-c'], 1)
+  await settle()
+  const spoken = started.filter(({ buffer }) => buffer.startsWith('voice-'))
+  expect(spoken.map(({ buffer, when }) => [buffer, when])).toEqual([['voice-a', 1], ['voice-b', 2], ['voice-c', 3]])
+  engine.stopEffects()
+  expect(stopped).toEqual(['voice-a', 'voice-b', 'voice-c'])
 })
 
 test('stopping one heal leaves the other playing', async () => {

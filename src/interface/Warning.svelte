@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { doorBetween, doorCentre } from '../simulation/geometry.ts'
+  import { crossingBetween } from '../simulation/geometry.ts'
   import { bearing, clock, sideOf, type Hud } from './hud.ts'
 
   let { hud, yaw }: { hud: Hud; yaw: number } = $props()
@@ -7,8 +7,8 @@
   const turn = $derived.by(() => {
     if (hud.pocket) return bearing(hud.player.position, hud.pocket.centre, yaw)
     const next = hud.rooms.find(room => room.isNext)?.id
-    const door = closing?.inside && next && doorBetween(hud.player.room, next)
-    return door ? bearing(hud.player.position, doorCentre(door), yaw) : undefined
+    const crossing = closing?.inside && next && crossingBetween(hud.player.room, next)
+    return crossing ? bearing(hud.player.position, crossing.near, yaw) : undefined
   })
 </script>
 
@@ -28,7 +28,7 @@
     <div class="lamp" aria-hidden="true"></div>
     <div role="alert" class="words">
       <strong>{closing.rooms}</strong>
-      <span>{closing.inside ? 'This room is closing' : 'You are not in this room. Stay out of it'}</span>
+      <span>{closing.inside ? closing.isOne ? 'This room is closing' : 'Your room is closing' : closing.isOne ? 'You are not in this room. Stay out of it' : 'You are not in these rooms. Stay out of them'}</span>
     </div>
     <div class="time" role="timer" aria-label="Time until it closes">{clock(closing.seconds)}</div>
     {#if closing.inside && closing.next}{@render way('Go to', closing.next, closing.final ? `, then ${closing.final}` : '')}{/if}

@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu'
 import { distance } from '../simulation/points.ts'
 import type { GameState, Item, Point, Radio } from '../simulation/types.ts'
+import { standAt } from '../view/place.ts'
 import type { ViewPart } from '../view/view.ts'
+import { makeLyingWeapon } from './weapon-models.ts'
 import { nearestSpot } from './shelves.ts'
 
 const slideSeconds = 0.7
@@ -38,7 +40,10 @@ function makeRadio() {
 }
 
 /** Models for things that lie on the floor. The heal is drawn with the office's other clues. */
-const models: Partial<Record<Item, () => THREE.Group>> = { radio: makeRadio }
+const models: Partial<Record<Item, () => THREE.Group>> = {
+  radio: makeRadio,
+  ...Object.fromEntries((['stapler', 'umbrella', 'pistol', 'ammo'] as const).map(item => [item, () => makeLyingWeapon(item)!])),
+}
 
 const flat = (inner: number, outer: number, colour: number, opacity: number) => {
   const mesh = new THREE.Mesh(
@@ -74,7 +79,7 @@ export function openItems(): ViewPart {
         lying.set(id, model)
         group.add(model)
       }
-      model.position.set(position.x, 0, position.z)
+      standAt(model, position)
       model.visible = true
     }
   }
@@ -91,9 +96,9 @@ export function openItems(): ViewPart {
       wave.visible = each !== undefined && now >= each.playsAt
       if (!each) continue
       const at = radioAt(each, now)
-      radio.position.set(at.x, 0, at.z)
+      standAt(radio, at)
       radio.rotation.y = lessMotion ? 0.4 : 0.4 + Math.min(slideSeconds, now - each.placedAt) * 5
-      wave.position.set(at.x, 0.02, at.z)
+      standAt(wave, at, 0.02)
       const pulse = lessMotion ? 0.5 : (now - each.playsAt) % 1
       wave.scale.setScalar(0.3 + pulse * 1.3)
       ;(wave.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - pulse)
@@ -107,9 +112,9 @@ export function openItems(): ViewPart {
       showRadios(state, lessMotion)
       const { nia } = state.interns
       landing.visible = state.radioLanding !== undefined && nia.outcome === undefined
-      if (state.radioLanding) landing.position.set(state.radioLanding.x, 0.02, state.radioLanding.z)
+      if (state.radioLanding) standAt(landing, state.radioLanding, 0.02)
       comeDown.visible = state.vaultLanding !== undefined
-      if (state.vaultLanding) comeDown.position.set(state.vaultLanding.x, 0.02, state.vaultLanding.z)
+      if (state.vaultLanding) standAt(comeDown, state.vaultLanding, 0.02)
       for (const shelf of state.shelves ?? []) {
         const { id, checkedBy } = shelf
         const position = nearestSpot(shelf, nia.position)
@@ -118,7 +123,7 @@ export function openItems(): ViewPart {
           spots.set(id, spot)
           group.add(spot)
         }
-        spot.position.set(position.x, 0.02, position.z)
+        standAt(spot, position, 0.02)
         spot.visible = !checkedBy.includes('nia') && distance(nia.position, position) < shelfSeenWithin
       }
     },

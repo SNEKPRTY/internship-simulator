@@ -1,5 +1,6 @@
 import { combatRules } from '../combat/rules.ts'
 import { expect, test } from 'bun:test'
+import { roomNames } from '../office/office.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput } from '../simulation/types.ts'
 import { bearing, clock, readHud, sideOf } from './hud.ts'
@@ -58,6 +59,23 @@ test('the slots show what is carried, what is in the hand and what is free', () 
   expect(readHud(state).slots.map(({ isInHand }) => isInHand)).toEqual([false, true])
 })
 
+test('the pistol shows its rounds only while it is in the hand', () => {
+  const state = roundAt(1)
+  const { nia } = state.interns
+  expect(readHud(state).pistol).toBeUndefined()
+  Object.assign(nia, { carrying: ['pistol', 'ammo'], inHand: 'pistol', loaded: 2, reserve: 3, isAiming: true })
+  expect(readHud(state).pistol).toEqual({ loaded: 2, reserve: 3, isAiming: true, canReload: true, reloading: undefined })
+  nia.reloadingUntil = state.now + combatRules.pistol.reloadSeconds / 2
+  expect(readHud(state).pistol!.reloading).toBeCloseTo(0.5)
+  expect(readHud(state).pistol!.canReload).toBe(false)
+  Object.assign(nia, { reloadingUntil: undefined, loaded: combatRules.pistol.capacity })
+  expect(readHud(state).pistol!.canReload).toBe(false)
+  Object.assign(nia, { loaded: 0, reserve: 0 })
+  expect(readHud(state).pistol!.canReload).toBe(false)
+  nia.inHand = 'ammo'
+  expect(readHud(state).pistol).toBeUndefined()
+})
+
 test('a blow shows who struck for a moment, in both directions', () => {
   const state = roundAt(1)
   const { nia, celeste } = state.interns
@@ -71,6 +89,7 @@ test('a blow shows who struck for a moment, in both directions', () => {
 test('only somebody who is looking at the player counts as watching', () => {
   const state = roundAt(1)
   const { nia, aaron } = state.interns
+  for (const { id } of Object.values(state.interns)) if (id !== 'nia' && id !== 'aaron') state.interns[id].mood = 'unaware'
   aaron.position = { x: nia.position.x, z: nia.position.z - 1.8 }
   Object.assign(aaron, { mood: 'confirmed', facing: 0 })
   // Standing still would let the furniture between them hide her.
@@ -179,4 +198,15 @@ test('a shelf that Nia searched herself shows no lack of signs', () => {
   expect(readHud(state).reading).toBeUndefined()
   state.reading.secondsAgo = 3
   expect(readHud(state).reading?.isFresh).toBe(true)
+})
+
+test('the warning says which floor the closing rooms are on, and how many there are', () => {
+  const state = roundAt(1)
+  state.warning = { closing: ['B2', 'G2'], retained: ['G1', 'G3', 'G4'], routes: {}, issuedAt: 0, sealsAt: state.now + 30 }
+  expect(readHud(state).closing).toMatchObject({ isOne: false, rooms: `${roomNames.B2} (basement) and ${roomNames.G2}` })
+  state.interns.nia.room = 'G2'
+  state.warning = { ...state.warning, routes: { G2: ['G2', 'G1', 'U1'] } }
+  expect(readHud(state).closing).toMatchObject({ inside: true, next: roomNames.G1, final: `${roomNames.U1} (upper floor)` })
+  state.warning = { ...state.warning, closing: ['G2'] }
+  expect(readHud(state).closing).toMatchObject({ isOne: true, rooms: roomNames.G2 })
 })

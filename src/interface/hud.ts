@@ -4,11 +4,16 @@ import { handOf } from '../items/inventory.ts'
 import { itemNames, itemRules } from '../items/rules.ts'
 import { isInGas } from '../lockout/pocket.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
+import { onMapOf } from '../simulation/geometry.ts'
 import { watchersOfNia } from '../simulation/awareness.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
 import type { GameState, Intern, InternId, Point, Prompt } from '../simulation/types.ts'
 
-export const groundRooms = ['G1', 'G2', 'G3', 'G4'] as const satisfies readonly RoomId[]
+const floorWords: Record<string, string> = { B: 'basement', G: 'ground floor', U: 'upper floor' }
+/** A room on another floor also says where it is. */
+const nameFrom = (here: RoomId, room: RoomId) => here[0] === room[0] ? roomNames[room] : `${roomNames[room]} (${floorWords[room[0]!]})`
+const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })
+
 export type RoomState = 'open' | 'closing' | 'sealed'
 
 export type Hud = {
@@ -18,13 +23,15 @@ export type Hud = {
   heals: number
   slots: { name?: string; isInHand: boolean }[]
   hasRadio: boolean
+  /** The rounds of a pistol in the hand. `reloading` runs from 0 to 1. */
+  pistol?: { loaded: number; reserve: number; isAiming: boolean; canReload: boolean; reloading?: number }
   searchProgress?: number
   healProgress?: number
   exitProgress?: number
   knockedOutFor?: number
   internsLeft: number
   placesLeft: number
-  closing?: { rooms: string; seconds: number; inside: boolean; next?: string; final?: string }
+  closing?: { rooms: string; isOne: boolean; seconds: number; inside: boolean; next?: string; final?: string }
   /** The last safe circle. The seconds run to the first shrink, then to when nothing is left. */
   pocket?: { room: string; centre: Point; radius: number; seconds: number; isShrinking: boolean }
   inGas: boolean
@@ -83,6 +90,16 @@ function readWatcher(state: GameState): Hud['watcher'] {
     .toSorted((a, b) => order.indexOf(a.manner) - order.indexOf(b.manner))[0]
 }
 
+function readPistol({ now }: GameState, nia: Intern): Hud['pistol'] {
+  if (handOf(nia) !== 'pistol') return undefined
+  const { loaded = 0, reserve = 0, isAiming = false, reloadingUntil } = nia
+  return {
+    loaded, reserve, isAiming,
+    canReload: reloadingUntil === undefined && reserve > 0 && loaded < combatRules.pistol.capacity,
+    reloading: reloadingUntil === undefined ? undefined : Math.min(1, Math.max(0, 1 - (reloadingUntil - now) / combatRules.pistol.reloadSeconds)),
+  }
+}
+
 function readDemand({ demand, interns: { nia }, now }: GameState): Hud['demand'] {
   if (!demand) return undefined
   const { by, item, isGiven, askedAt, until } = demand
@@ -120,6 +137,7 @@ export function readHud(state: GameState): Hud {
     heals: nia.carrying.filter(item => item === 'heal').length,
     slots: readSlots(nia),
     hasRadio: nia.carrying.includes('radio'),
+    pistol: readPistol(state, nia),
     searchProgress: nia.searchProgress,
     healProgress: nia.healProgress,
     exitProgress: nia.exitProgress,
@@ -128,11 +146,11 @@ export function readHud(state: GameState): Hud {
     internsLeft: interns.filter(intern => !intern.outcome).length,
     placesLeft: state.slots,
     closing: warning && {
-      rooms: warning.closing.map(room => roomNames[room]).join(' and '),
+      rooms: listed.format(warning.closing.map(room => nameFrom(nia.room, room))), isOne: warning.closing.length === 1,
       seconds: Math.max(0, Math.ceil(warning.sealsAt - state.now)),
       inside: isClosing(nia.room),
-      next: next && roomNames[next],
-      final: final && final !== next ? roomNames[final] : undefined,
+      next: next && nameFrom(nia.room, next),
+      final: final && final !== next ? nameFrom(nia.room, final) : undefined,
     },
     pocket: pocket && {
       room: roomNames[pocket.room], centre: { ...pocket.centre }, radius: Math.max(0, pocket.radius),
@@ -152,7 +170,7 @@ export function readHud(state: GameState): Hud {
     handsUp: nia.surrender && Math.min(1, (state.now - nia.surrender.since) / combatRules.surrender.waits),
     reading: readTraces(state),
     watcher,
-    rooms: groundRooms.map(id => ({
+    rooms: state.roundRooms.map(id => ({
       id, name: roomNames[id], isNext: id === next,
       state: !state.open.includes(id) ? 'sealed' : isClosing(id) ? 'closing' : 'open',
     })),
@@ -164,7 +182,9 @@ export function readHud(state: GameState): Hud {
 
 /** Degrees clockwise from where the camera looks. Zero is straight ahead. */
 export function bearing(from: Point, to: Point, yaw: number): number {
-  const turn = yaw - Math.atan2(to.x - from.x, to.z - from.z)
+  // Somebody on another floor is above or below a place on this one.
+  const there = onMapOf(from, to)
+  const turn = yaw - Math.atan2(there.x - from.x, there.z - from.z)
   return (Math.atan2(Math.sin(turn), Math.cos(turn)) * 180) / Math.PI
 }
 

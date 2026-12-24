@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { doorCentre, doors } from '../simulation/geometry.ts'
+import { standAt } from '../view/place.ts'
 import type { ViewPart } from '../view/view.ts'
 import { isShut } from './doors.ts'
 
@@ -47,8 +48,7 @@ export function openDoorLeaves(): ViewPart {
     const { a, b } = door
     const width = Math.abs(a.x - b.x) + Math.abs(a.z - b.z)
     const place = new THREE.Group()
-    const centre = doorCentre(door)
-    place.position.set(centre.x, 0, centre.z)
+    standAt(place, doorCentre(door))
     place.rotation.y = a.x === b.x ? -Math.PI / 2 : 0
     const leaves = [-1, 1].map(side => ({ side, leaf: makeLeaf(width / 2, side) }))
     for (const { leaf } of leaves) place.add(leaf)

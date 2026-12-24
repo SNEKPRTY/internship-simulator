@@ -1,9 +1,12 @@
 import { readdirSync } from 'node:fs'
 import { beforeEach, expect, test } from 'bun:test'
+import { threeFloors } from '../lockout/pacing.ts'
+import { roomIds, roomNames, type RoomId } from '../office/office.ts'
+import { combatRules } from '../combat/combat.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput, tickSeconds, type Simulation } from '../simulation/types.ts'
 import { readHud } from '../interface/hud.ts'
-import { announcements, recordings } from './announcements.ts'
+import { announcements, parts, recordings, recordingsFor } from './announcements.ts'
 import type { AudioEngine, PlayOptions } from './engine.ts'
 import { CUES, LOOPS, type CueName, type LoopName } from './manifest.ts'
 import { loopLevels, type Moment, type Scene } from './mix.ts'
@@ -21,7 +24,7 @@ const engine: AudioEngine = {
   isRunning: () => isRunning,
   isReady: () => isReady,
   play: (name, options) => void played.push({ name, options }),
-  say: file => void said.push(file),
+  say: files => void said.push(...files),
   stop: (name, by) => void stopped.push(`${name} by ${by}`),
   setLoop: (name, level) => void (levels[name] = level),
   setListener: () => {},
@@ -106,7 +109,7 @@ test('the PA speaks every line that a real round can show', () => {
   const kinds = new Set<string>()
   for (const start of ['normal', 'before-warning'] as const) {
     // In this round somebody also gets out through a hidden exit.
-    const { state, step } = createSimulation(4, start)
+    const { state, step } = createSimulation(5, start)
     let seen = 0
     for (let tick = 0; tick < 60 * 400 && state.phase === 'playing'; tick++) {
       // Nobody falls, so the round reaches every kind of line.
@@ -116,7 +119,8 @@ test('the PA speaks every line that a real round can show', () => {
         if (id <= seen) continue
         seen = id
         if (kind !== 'pa') continue
-        if (announcements[text]) kinds.add(announcements[text].replace(/-.*/, ''))
+        const [first] = recordingsFor(text) ?? []
+        if (first) kinds.add(first.replace(/-.*/, ''))
         else unspoken.add(text)
       }
     }
@@ -124,6 +128,46 @@ test('the PA speaks every line that a real round can show', () => {
   expect([...unspoken]).toEqual([])
   expect([...kinds].toSorted()).toEqual(['accepted', 'closed', 'final', 'pocket', 'warning'])
 }, 30_000)
+
+const plain = (text: string) => text.replaceAll(/[,.:!]/g, '')
+const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })
+
+test('the PA has the parts for any rooms that a full office can close together', () => {
+  const wordsOf = Object.fromEntries(Object.entries(parts).map(([words, name]) => [name, words]))
+  const read = (text: string) => plain((recordingsFor(text) ?? []).map(name => wordsOf[name]).join(' '))
+  const texts = roomIds.flatMap((first, at) => {
+    const pairs = roomIds.slice(at + 1).map(second => [first, second])
+    const trios = roomIds.slice(at + 1).flatMap((second, gap) => roomIds.slice(at + gap + 2).map(third => [first, second, third]))
+    return [...pairs, ...trios].flatMap(rooms => {
+      const closing = listed.format(rooms.map(room => roomNames[room as RoomId]))
+      const warnings = threeFloors.contractions.map(({ lead }) =>
+        `Great work, team! ${closing} will close in ${lead} seconds. Please move along.`)
+      return warnings.concat(`Final call! ${closing} will close in 10 seconds.`, `Now closed: ${closing}. Thank you for being a team player.`)
+    })
+  })
+  for (const room of roomIds)
+    texts.push(`Too many interns are still here. In ${threeFloors.pocket.waitSeconds} seconds, the safe area in ${roomNames[room]} will shrink. Please follow the clean air.`)
+  expect(texts.filter(text => read(text) !== plain(text))).toEqual([])
+  expect(recordingsFor('Final call! The roof will close in 10 seconds.')).toBeUndefined()
+})
+
+test('a lockout of the full office is read aloud from start to end', () => {
+  const world = createSimulation(1, 'whole-office')
+  const heard: string[] = []
+  const step = (time: number) => {
+    world.state.now = time - 0.001
+    // The clock moves at the end of a tick, so the lockout sees the time on the second.
+    for (let tick = 0; tick < 2; tick++) world.step({ ...idleInput, sceneFinished: true })
+    heard.push(...world.state.notices.filter(({ kind }) => kind === 'pa').map(({ text }) => text))
+  }
+  step(threeFloors.contractions[0].at)
+  const { sealsAt } = world.state.warning!
+  step(sealsAt - 10)
+  step(sealsAt)
+  const lines = [...new Set(heard)]
+  expect(lines.map(text => text.slice(0, 10))).toEqual(['Great work', 'Final call', 'Now closed'])
+  expect(lines.filter(text => !recordingsFor(text))).toEqual([])
+})
 
 test('the voice follows the chime, with the words on the screen', () => {
   const { simulation, frame } = follow()
@@ -183,7 +227,7 @@ test('the music only knows what Nia knows', () => {
   const { simulation, frame } = follow()
   const { state } = simulation
   const { nia, celeste, aaron, marisol } = state.interns
-  Object.assign(nia, { room: 'G1', position: { x: 7, z: 8 }, facing: 0 })
+  Object.assign(nia, { room: 'G1', position: { x: 4, z: 8 }, facing: 0 })
   for (const rival of [celeste, aaron, marisol])
     Object.assign(rival, { room: 'G4', position: { x: 25, z: 23 }, facing: 0, gait: 'walk' })
 
@@ -191,7 +235,7 @@ test('the music only knows what Nia knows', () => {
   celeste.mood = 'searching'
   frame()
   expect(levels.tense ?? 0).toBe(0)
-  Object.assign(celeste, { room: 'G1', position: { x: 7, z: 11 } })
+  Object.assign(celeste, { room: 'G1', position: { x: 4, z: 11 } })
   frame()
   expect(levels.tense).toBe(1)
 
@@ -245,6 +289,33 @@ test('letting go of a heal cuts its sound', () => {
   simulation.events.emit('heal', { intern: 'nia', stage: 'stopped' })
   expect(names()).toEqual(['healUse'])
   expect(stopped).toEqual(['healUse by nia'])
+})
+
+test('a gunshot carries as far as the caption says, and a reload stops when it is broken off', () => {
+  const { simulation } = follow()
+  const { state, events } = simulation
+  Object.assign(state.interns.nia, { room: 'G1', position: { x: 2, z: 7 } })
+  Object.assign(state.interns.aaron, { room: 'G1', position: { x: 13, z: 7 } })
+  const at = { x: 13, z: 7 }
+  events.emit('empty', { intern: 'aaron' })
+  expect(played).toEqual([])
+  events.emit('shot', { intern: 'aaron', from: at, to: at })
+  events.emit('reload', { intern: 'nia', stage: 'started' })
+  expect(names()).toEqual(['gunshot', 'gunReload'])
+  expect(CUES.gunshot.heardWithin).toBe(combatRules.pistol.heardWithin)
+  events.emit('reload', { intern: 'nia', stage: 'finished' })
+  expect(stopped).toEqual([])
+  events.emit('reload', { intern: 'nia', stage: 'stopped' })
+  expect(stopped).toEqual(['gunReload by nia'])
+})
+
+test('a hit sounds like the weapon that made it', () => {
+  const { simulation } = follow()
+  for (const inHand of [undefined, 'stapler', 'umbrella'] as const) {
+    Object.assign(simulation.state.interns.aaron, { inHand, carrying: inHand ? [inHand] : [] })
+    simulation.events.emit('hit', { intern: 'nia', by: 'aaron', damage: 10 })
+  }
+  expect(names()).toEqual(['hitLight', 'hitStapler', 'hitUmbrella'])
 })
 
 test('scenes play their stingers once', () => {
