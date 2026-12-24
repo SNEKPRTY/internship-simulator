@@ -274,8 +274,16 @@ export function copier(k: Kit) {
   k.box(L.green, 0.21, 0.9855, -0.33, 0.25, 0.992, -0.29).box(L.steelDark, 0.301, 0.5, -0.2, 0.49, 0.53, 0.25)
 }
 
+type Loop = readonly [number, number][]
+type Gap = { a: number[], b: number[] }
 /** Skirting round one room, broken wherever a doorway reaches the floor. */
-export function skirtRoom(k: Kit, loop: readonly [number, number][], doors: readonly { a: number[], b: number[] }[]) {
+export const skirtRoom = (k: Kit, loop: Loop, doors: readonly Gap[]) => runRound(k, loop, doors, L.frame, 0, 0.11, 0.02)
+
+/** A painted band on the lower wall. It stops below every window sill. */
+export const paintBand = (k: Kit, loop: Loop, doors: readonly Gap[], tint: string) =>
+  runRound(k, loop, doors, look('plaster', tint), 0.11, 0.84, 0.006)
+
+function runRound(k: Kit, loop: Loop, doors: readonly Gap[], style: Look, low: number, high: number, depth: number) {
   const jamb = 0.23
   loop.forEach((from, index) => {
     const to = loop[(index + 1) % loop.length]!
@@ -283,15 +291,17 @@ export function skirtRoom(k: Kit, loop: readonly [number, number][], doors: read
     const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
     const along = ([x, z]: number[]) => (x! - from[0]) * dx + (z! - from[1]) * dz
     const off = ([x, z]: number[]) => Math.abs((x! - from[0]) * dz - (z! - from[1]) * dx)
-    const gaps = doors.filter(({ a, b }) => off(a) < 1e-6 && off(b) < 1e-6)
+    const gaps = doors.filter(({ a, b }) => off(a) < 1e-6 && off(b) < 1e-6 && Math.min(along(a), along(b)) > 0 && Math.max(along(a), along(b)) < length)
       .map(({ a, b }) => [Math.min(along(a), along(b)) - jamb, Math.max(along(a), along(b)) + jamb] as const)
       .toSorted((left, right) => left[0] - right[0])
     // The room lies to the left of each edge, which is the prop's front after half a turn.
     const turn = dx > 0.5 ? 2 : dz > 0.5 ? 3 : dx < -0.5 ? 0 : 1
-    let start = 0.002
-    for (const [low, high] of [...gaps, [length - 0.002, length] as const]) {
-      if (low > start) k.at(from[0] + dx * low, 0, from[1] + dz * low, turn).box(L.frame, 0, 0, -0.02, low - start, 0.11, -0.002)
-      start = high
+    // Clear of the strip on the next wall, so the two never share a corner.
+    const inset = depth + 0.003
+    let start = inset
+    for (const [stop, next] of [...gaps, [length - inset, length] as const]) {
+      if (stop > start) k.at(from[0] + dx * stop, 0, from[1] + dz * stop, turn).box(style, 0, low, -depth, stop - start, high, -0.002)
+      start = next
     }
   })
 }

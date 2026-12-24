@@ -96,7 +96,7 @@ The PA's lines are in `src/audio/announcements.ts`, by the exact words of each n
 node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
-A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
+A test fails when `rooms.bin` is older than the plan or its furniture, and another when something solid is drawn where people can walk: give it a piece in the plan. Each room is its own mesh, so a sealed room that nobody can see into is not drawn. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
 
 ## Look of the screens
 
