@@ -19,8 +19,11 @@ export const demandRules = {
   waits: 6,
   /** Somebody this far away has left. */
   isGoneAt: 8,
-  /** Whoever gave in is left alone for this long, and whoever did not is after it for at most this long. */
-  leavesAloneFor: 40,
+  /**
+   * Whoever gave in or was hurt for it is left alone for this long, and whoever did not is after it for at most this long.
+   * With 40 seconds a hurt Nia was attacked again right after "That was your warning", which decided most lost rounds.
+   */
+  leavesAloneFor: 150,
   insistsFor: 14,
   /** Once they have cost her this much health, they have made their point. */
   hurtsUpTo: 25,

@@ -166,3 +166,15 @@ test('a moment with only one line can come twice in a row', () => {
   run(world, 10, () => world.state.notices.some(({ kind }) => kind === 'speech'))
   expect(world.state.notices.filter(({ kind }) => kind === 'speech').map(({ text }) => text)).toEqual([only!])
 })
+
+test('after the warning, a Nia who does not strike back has time to recover', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const world = followed(['heal'], seed)
+    run(world, latest + 20, () => said(world, /that was your warning/i))
+    expect(said(world, /that was your warning/i)).toBe(true)
+    let blows = 0
+    world.events.on('hit', ({ intern }) => { if (intern === 'nia') blows++ })
+    run(world, 100)
+    expect(blows).toBe(0)
+  }
+})
