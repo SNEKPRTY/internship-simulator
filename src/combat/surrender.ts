@@ -5,8 +5,12 @@ import { offerAction } from '../player/action.ts'
 import { direction, distance, facingOf, length } from '../simulation/points.ts'
 import type { GameEvents, Input, Intern, Surrender } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
-import { canReach, fighterOf, interrupt, isBusy, nameOf } from './fighters.ts'
+import { canReach, interrupt, isBusy, nameOf } from './fighters.ts'
 import { combatRules } from './rules.ts'
+
+/** Whether a strike that began at `struckAt` was already on its way, or as good as, when the other one yielded. */
+export const hasJustYielded = (to: Intern, { surrender: offered }: Intern, struckAt: number) =>
+  offered?.to === to.id && struckAt - offered.since < rules.stopsBlowsFor
 
 type Stage = GameEvents['surrender']['stage']
 /** When somebody's last surrender ended, on the round clock. */
@@ -23,8 +27,6 @@ export function surrender(world: World, intern: Intern, to: Intern, offers: Surr
   if (intern === to || !canAct(intern) || !canAct(to) || isBusy(world, intern) || to.surrender) return false
   if (!canReach(world, intern, to, rules.within) || (offers !== 'leave' && !intern.carrying.includes(offers))) return false
   interrupt(world, intern)
-  // A blow that has not landed yet was not meant for somebody with their hands up.
-  fighterOf(to).isBlowDue = false
   intern.surrender = { to: to.id, offers, since: world.state.now }
   intern.facing = facingOf(direction(intern.position, to.position))
   world.events.emit('surrender', { intern: intern.id, to: to.id, offers, stage: 'offered' })

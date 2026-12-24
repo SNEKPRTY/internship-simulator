@@ -17,7 +17,7 @@ import { stepDealings } from './dealings.ts'
 import { press, settleDemand, showDemand } from './demands.ts'
 import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
-import { chooseFocus, finisherFor, isAtPeace, isFinalStand, type Focus } from './stance.ts'
+import { chooseFocus, finisherFor, isAtPeace, isFinalStand, keepsClearOf, type Focus } from './stance.ts'
 import { answerSurrender, listenForSurrenders, rememberSurrenders, yieldTo } from './surrenders.ts'
 import { temperaments, type Line, type RivalId, type Temperament } from './temperaments.ts'
 import { goTo, isExposed, secondsTo, spotIn, spotNear, stand, walkable } from './travel.ts'
@@ -75,7 +75,10 @@ function say({ world, rival, mind, temperament }: Turn, line: Line) {
   if (now < (mind.nextLineAt[line] ?? 0) || !canAct(nia)) return
   if (!canHear(nia, rival, actRules.lineWithin, world.state)) return
   mind.nextLineAt[line] = now + actRules.linesRestFor[line]
-  const text = pick(world.random, temperament.lines[line].filter(each => each !== mind.lastLine))
+  const variants = temperament.lines[line]
+  const fresh = variants.filter(each => each !== mind.lastLine)
+  // Some moments have only one line, which may come twice in a row.
+  const text = pick(world.random, fresh.length ? fresh : variants)
   mind.lastLine = text
   notify(world, { kind: 'speech', text, position: { ...rival.position } })
 }
@@ -303,7 +306,7 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
   }
   if (now < mind.nextStrikeAt) return true
   const isHeavy = rival.stamina >= combatRules.heavy.stamina && world.random() < temperament.heavyShare
-  const spares = internsOf(world).filter(each => each !== other && isAtPeace(world, rival, mind, each.id)).map(each => each.id)
+  const spares = (each: Intern) => isAtPeace(world, rival, mind, each.id) || (each !== other && keepsClearOf(world, mind, each.id))
   if (strike(world, rival, isHeavy, { at: other, spares })) {
     const { seconds: length } = isHeavy ? combatRules.heavy : combatRules.light
     mind.nextStrikeAt = now + length + temperament.secondsBetweenStrikes * (0.6 + world.random() * 0.8)

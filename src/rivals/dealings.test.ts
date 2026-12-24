@@ -309,3 +309,20 @@ test('blame fades', () => {
   run(world, 65)
   expect(world.state.interns.marisol.regards?.nia).toBeUndefined()
 })
+
+test('a deal made in the middle of a fight ends the fight', () => {
+  for (const seed of seeds) {
+    const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 14.4 } }, ['G2', 'G3', 'G4'], seed)
+    const { nia } = world.state.interns
+    let blows = 0
+    world.events.on('hit', ({ intern }) => { if (intern === 'nia') blows++ })
+    mindOf(world.state.interns.celeste, 0).grudges.set('nia', 60)
+    run(world, 1)
+    nia.health = 60
+    Object.assign(world.state.offer, { state: 'resolved', choice: 'back-accusation' })
+    run(world, 0.5)
+    const before = blows
+    run(world, 12)
+    expect(blows).toBe(before)
+  }
+})

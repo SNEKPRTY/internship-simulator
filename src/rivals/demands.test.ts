@@ -8,6 +8,8 @@ import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type Item } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
 import { demandRules } from './demands.ts'
+import { mindOf } from './mind.ts'
+import { temperaments } from './temperaments.ts'
 import { stepRivals } from './rivals.ts'
 
 /** The first room has sealed, and Celeste is following Nia through the lobby. */
@@ -155,4 +157,15 @@ test('talking about the offer or earning her trust ends a demand', () => {
       expect(swings).toBe(0)
     }
   }
+})
+
+test('a moment with only one line can come twice in a row', () => {
+  const world = followed()
+  const { celeste } = world.state.interns
+  const [only, ...others] = temperaments.celeste.lines.avenges
+  expect(others).toEqual([])
+  celeste.regards = { nia: 'blames' }
+  mindOf(celeste, world.state.now).lastLine = only
+  run(world, 10, () => world.state.notices.some(({ kind }) => kind === 'speech'))
+  expect(world.state.notices.filter(({ kind }) => kind === 'speech').map(({ text }) => text)).toEqual([only!])
 })
