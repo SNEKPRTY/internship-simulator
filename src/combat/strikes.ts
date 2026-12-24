@@ -2,7 +2,7 @@ import { barriersFor, keepClear, roomOf } from '../simulation/geometry.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
-import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
+import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger, type Aim } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
 import { refuseSurrender } from './surrender.ts'
@@ -31,18 +31,18 @@ function whyMissed(world: World, attacker: Intern, reach: number): 'out of reach
   return opponentInReach(world, attacker, reach + tellsMissWithin, cones.land) && 'out of reach'
 }
 
-/** Start an attack. Returns false when the attacker is busy, down or too tired. */
-export function strike(world: World, attacker: Intern, heavy: boolean): boolean {
+/** Start an attack. Without an `aim` it goes to the nearest opponent. Returns false when the attacker is busy, down or too tired. */
+export function strike(world: World, attacker: Intern, heavy: boolean, aim?: Aim): boolean {
   const rules = heavy ? combatRules.heavy : combatRules.light
   if (!canAct(attacker) || isBusy(world, attacker) || attacker.stamina < rules.stamina) return false
   interrupt(world, attacker)
   const { now } = world.state
-  const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim)
+  const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim, aim)
   if (target) attacker.facing = facingOf(direction(attacker.position, target.position))
   attacker.stamina -= rules.stamina
   attacker.attackingUntil = now + rules.seconds * (heavy ? 1 : paceOf(attacker, now, rules.seconds))
   attacker.attack = { heavy, landsAt: now + rules.landsAfter }
-  fighterOf(attacker).isBlowDue = true
+  Object.assign(fighterOf(attacker), { isBlowDue: true, aim })
   world.events.emit('swing', { intern: attacker.id, heavy })
   return true
 }
@@ -114,7 +114,7 @@ export function continueStrikes(world: World, seconds: number): void {
     if (!attack || !fighter.isBlowDue || attack.landsAt > world.state.now) return []
     fighter.isBlowDue = false
     const { reach } = attack.heavy ? combatRules.heavy : combatRules.light
-    const target = opponentInReach(world, attacker, reach, cones.land)
+    const target = opponentInReach(world, attacker, reach, cones.land, fighter.aim)
     if (target) return [{ attacker, target, heavy: attack.heavy }]
     const why = whyMissed(world, attacker, reach)
     if (why) attacker.lastMiss = { at: world.state.now, why }
