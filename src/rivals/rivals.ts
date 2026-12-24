@@ -1,7 +1,7 @@
-import { beginFinisher, combatRules, evade, finishingOf, headingOf, isBusy, strike } from '../combat/combat.ts'
+import { beginFinisher, blowOf, combatRules, evade, finishingOf, headingOf, isBusy, lower, strike } from '../combat/combat.ts'
 import { shutDoorAgainst } from '../doors/doors.ts'
-import { giveItem, loseItem, takeItem } from '../items/inventory.ts'
-import { itemRules } from '../items/rules.ts'
+import { dropItem, giveItem, isWeapon, loseItem, takeItem } from '../items/inventory.ts'
+import { itemNames, itemRules } from '../items/rules.ts'
 import { searchShelf, stopSearch } from '../items/shelves.ts'
 import { nameOf } from '../combat/fighters.ts'
 import { canNoticeExit, exitRules, workExit } from '../exits/exits.ts'
@@ -13,6 +13,7 @@ import { direction, distance } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
 import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
+import { takeShot, wantsArm, weaponOf } from './arms.ts'
 import { stepDealings } from './dealings.ts'
 import { press, settleDemand } from './demands.ts'
 import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
@@ -44,7 +45,7 @@ const actRules = {
   isNewFightAfter: 5,
   /** Nobody asks who is there this soon after seeing somebody. */
   remembersFor: 15,
-  seesHealsWithin: 9,
+  seesSuppliesWithin: 9,
   reach: 1,
   /** Nobody grabs supplies while everyone is still getting up, so a pickup can be raced for and seen. */
   suppliesAfter: 12,
@@ -280,7 +281,13 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     beginFinisher(world, rival, other, finisherFor(world, rival, mind, id))
     return true
   }
-  if (metres > combatRules.light.reach * 0.8) {
+  if (takeShot(world, rival, mind, { id, contact, stance: 'fight' })) {
+    mind.chase = undefined
+    // Raising the pistol turns them already.
+    stand(world, rival, seconds, rival.isAiming ? undefined : contact.position)
+    return true
+  }
+  if (metres > blowOf(rival, false).reach * 0.8) {
     if (mind.chase?.id !== id) mind.chase = { id, since: now }
     if (now - mind.chase.since > temperament.chaseSeconds) {
       mind.chase = undefined
@@ -302,9 +309,9 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     mind.nextStrikeAt = Math.min(mind.nextStrikeAt, lastHit.at + least + world.random() * (most - least))
   }
   if (now < mind.nextStrikeAt) return true
-  const isHeavy = rival.stamina >= combatRules.heavy.stamina && world.random() < temperament.heavyShare
+  const isHeavy = rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
   if (strike(world, rival, isHeavy)) {
-    const { seconds: length } = isHeavy ? combatRules.heavy : combatRules.light
+    const { seconds: length } = blowOf(rival, isHeavy)
     mind.nextStrikeAt = now + length + temperament.secondsBetweenStrikes * (0.6 + world.random() * 0.8)
   }
   return true
@@ -338,32 +345,43 @@ function avoid(turn: Turn, focus: Focus | undefined): boolean {
   return true
 }
 
-/** Remember heals they can see, and fetch one they want. Somebody may get there first. */
-function fetchHeal(turn: Turn): boolean {
+/** Remember the supplies they can see. */
+function noticeSupplies({ world, rival, mind }: Turn) {
+  for (const { id, item, position, takenBy } of world.state.pickups) {
+    if (item === 'radio' || distance(rival.position, position) > actRules.seesSuppliesWithin) continue
+    if (!canSee(rival.position, headingOf(rival.facing), { position, isQuiet: true }, world.state)) continue
+    const known = item === 'heal' ? mind.heals : mind.arms
+    if (takenBy) known.delete(id)
+    else known.set(id, position)
+  }
+}
+
+/** Fetch a heal or a weapon they want. Somebody may get there first. */
+function fetchSupplies(turn: Turn): boolean {
   const { world, rival, mind, temperament, seconds } = turn
   const { state } = world
-  for (const { id, item, position, takenBy } of state.pickups) {
-    if (item !== 'heal') continue
-    if (distance(rival.position, position) > actRules.seesHealsWithin) continue
-    if (!canSee(rival.position, headingOf(rival.facing), { position, isQuiet: true }, state)) continue
-    if (takenBy) mind.heals.delete(id)
-    else mind.heals.set(id, position)
-  }
+  noticeSupplies(turn)
   mind.isFetching = false
-  if (state.now < actRules.suppliesAfter || rival.carrying.includes('heal') || rival.carrying.length >= itemRules.slots || rival.health >= temperament.wantsHealBelow) return false
-  for (const [id, position] of mind.heals) {
+  if (state.now < actRules.suppliesAfter) return false
+  const wantsHeal = rival.carrying.length < itemRules.slots && !rival.carrying.includes('heal') && rival.health < temperament.wantsHealBelow
+  const itemOf = (id: string) => state.pickups.find(each => each.id === id)?.item
+  const arms = [...mind.arms].filter(([id]) => wantsArm(rival, temperament, itemOf(id)!))
+  for (const [id, position] of [...(wantsHeal ? mind.heals : []), ...arms]) {
     const step = goTo(world, rival, mind, position, 'walk', seconds, actRules.reach)
     if (step === 'moving') {
       mind.isFetching = true
       return true
     }
     mind.heals.delete(id)
+    mind.arms.delete(id)
     const pickup = state.pickups.find(each => each.id === id)
     if (!pickup || pickup.takenBy || distance(rival.position, position) > playerRules.reach || !hasOpenWay(rival.position, position, state)) return true
+    const old = weaponOf(rival)
+    if (old && isWeapon(pickup.item)) dropItem(world, rival, old)
     takeItem(world, rival, pickup)
     const { nia } = state.interns
     if (canAct(nia) && canSee(nia.position, headingOf(nia.facing), { position: rival.position, isQuiet: false }, state))
-      notify(world, { kind: 'status', text: `${nameOf(rival.id)} took the heal.`, position: { ...position } })
+      notify(world, { kind: 'status', text: `${nameOf(rival.id)} took the ${itemNames[pickup.item]}.`, position: { ...position } })
     return true
   }
   return false
@@ -400,7 +418,7 @@ function checkLead(turn: Turn): boolean {
   return true
 }
 
-/** Look through a shelf they came across. What they find lies in the open, and `fetchHeal` decides who takes it. */
+/** Look through a shelf they came across. What they find lies in the open, and `fetchSupplies` decides who takes it. */
 function searchSupplies(turn: Turn): boolean {
   const { world, rival, mind, seconds } = turn
   const { shelf } = mind
@@ -510,6 +528,8 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
     stopHealing(turn)
     return stand(world, rival, seconds)
   }
+  // Whoever still aims raises it again in this same tick.
+  lower(rival)
   if (leave(turn, true) || stayInPocket(turn)) return stopHealing(turn)
   if (settle(turn, focus)) return
   if (dodge(turn, swings)) return
@@ -520,7 +540,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (avoid(turn, focus)) return
   if (isMakingOffer(turn) && runErrand(turn)) return
   if (press(world, rival, turn.mind, turn.temperament, focus, seconds)) return
-  if (rob(turn) || fetchHeal(turn) || checkLead(turn) || runErrand(turn)) return
+  if (rob(turn) || fetchSupplies(turn) || checkLead(turn) || runErrand(turn)) return
   if (focus?.stance === 'follow' && shadow(turn, focus)) return
   if (!leave(turn, false) && !searchSupplies(turn)) stroll(turn)
 }
@@ -548,6 +568,7 @@ export const stepRivals: System = (world, _input, seconds) => {
       if (mind.shelf) stopSearch(world, rival, mind.shelf)
       loseTrack(mind)
       stopHealing(turn)
+      lower(rival)
       rival.gait = 'still'
       rival.watching = undefined
       setMood(turn, 'unaware')

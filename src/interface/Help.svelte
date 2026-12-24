@@ -6,7 +6,7 @@
   let { session }: { session: Session } = $props()
   const actions = [
     ['move', 'Move'], ['look', 'Look'], ['quiet', 'Move quietly'], ['sprint', 'Sprint'], ['light', 'Strike'],
-    ['heavy', 'Heavy strike'], ['evade', 'Evade'], ['heal', 'Use a heal'], ['action', 'Take, search or use'], ['next', 'Change item in hand'], ['drop', 'Put item down'], ['place', 'Slide a radio ahead'], ['map', 'Floor plan'], ['pause', 'Pause'],
+    ['heavy', 'Heavy strike'], ['aim', 'Aim a pistol'], ['reload', 'Reload'], ['evade', 'Evade'], ['heal', 'Use a heal'], ['action', 'Take, search or use'], ['next', 'Change item in hand'], ['drop', 'Put item down'], ['place', 'Slide a radio ahead'], ['map', 'Floor plan'], ['pause', 'Pause'],
   ] as const
 </script>
 
@@ -18,6 +18,7 @@
     <li>Strike to knock somebody out, then stand over them to finish it. They can do the same to you.</li>
     <li>Others can hear you. Quiet steps carry two metres. Sprinting carries fourteen.</li>
     <li>You carry two items. Search shelves for more. A radio slid ahead draws others to its sound.</li>
+    <li>A stapler is quick and an umbrella is long. A pistol is heard across the whole floor.</li>
     <li>Stop beside a door, a shelf or the copier to tell how lately somebody used it.</li>
   </ul>
   <dl>

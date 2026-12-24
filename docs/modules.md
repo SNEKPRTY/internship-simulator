@@ -37,7 +37,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 `src/items/` holds one shared pool of slots, shelves to search and the radio. Gain or lose an item only with `takeItem`, `loseItem`, `dropItem` or `giveItem`, so the slot limit and the hand stay right. `Pickup` can hold any item, so check `item`. For something on the action button, call `offerAction` in `src/player/action.ts`. It needs a new press of what the screen already showed.
 
-`src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Pass the whole state, not `state.open`, to `barriersFor`, `canSee`, `canHear` and `hasClearView`, or shut doors are ignored. Routes use `state.open`, because a rival opens the doors on its way.
+`src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Sight and hearing take the whole state, so shut doors count. Pass it to `barriersFor` too: a bare `state.open` still works there, for routes, and ignores shut doors. Routes use `state.open`, because a rival opens the doors on its way.
 
 `src/vault/` carries anybody over the obstacles listed in `vaultables`. Start one with `beginVault`. The landing always finishes and is loud.
 
@@ -58,6 +58,8 @@ A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what tha
 `demands.ts` is the threat in the middle of the round. After a room seals, Celeste walks up to a Nia she has been following and asks for what she holds, or for the room. Nia has a few seconds to put it down, leave or stand her ground. If she ignores it, Celeste hurts her once or twice, stops there and does not ask again. A contact in `mind.ts` keeps how somebody looked when last seen, so `stance.ts` never reads a stranger's live health.
 
 Before the first blow of a new fight with Nia, a rival says why and waits a moment. Nobody strikes right after a scene.
+
+`arms.ts` is how they choose weapons and use the pistol. They find weapons as the player does, by seeing them. A rival takes aim in plain sight for more than a second before every shot, some shots go wide, and nobody shoots somebody dead whom they have not beaten before, until the final stand.
 
 These limits are our own choices, not the design's:
 

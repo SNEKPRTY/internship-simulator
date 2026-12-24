@@ -1,5 +1,6 @@
 import { combatRules, headingOf } from '../combat/combat.ts'
 import { copierRules } from '../exits/copier.ts'
+import { handOf, isWeapon } from '../items/inventory.ts'
 import { move, type Gait } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { roomOf } from '../simulation/geometry.ts'
@@ -65,6 +66,7 @@ export function listen(world: World): Heard {
     makeAt(intern, senseRules.knockoutHeardWithin)
     heard.knockouts.push({ victim: intern, by })
   })
+  events.on('shot', ({ intern }) => makeAt(intern, combatRules.pistol.heardWithin))
   events.on('finisher', ({ intern, kind }) => makeAt(intern, combatRules.finishers[kind].heardWithin))
   return now
 }
@@ -74,7 +76,7 @@ const footstepRadius = (intern: Intern, gait: Gait) => move({ ...intern, restedF
 /** What one look tells about somebody. */
 const glance = (other: Intern) => ({
   position: { ...other.position }, room: other.room, health: other.health, stamina: other.stamina,
-  isDown: isKnockedOut(other), isLeaving: other.exitProgress !== undefined,
+  isDown: isKnockedOut(other), isLeaving: other.exitProgress !== undefined, isArmed: isWeapon(handOf(other)),
 })
 
 /** Update who the rival sees. Sight that is lost stops updating the place. */

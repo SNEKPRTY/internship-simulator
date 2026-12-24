@@ -1,4 +1,5 @@
 import { combatRules } from '../combat/combat.ts'
+import { handOf, isWeapon } from '../items/inventory.ts'
 import { rooms } from '../simulation/geometry.ts'
 import { distance } from '../simulation/points.ts'
 import type { Intern, InternId } from '../simulation/types.ts'
@@ -16,6 +17,8 @@ const stanceRules = {
   sealedRoomWeight: 0.08,
   /** Somebody who attacks people is a threat to everyone, so they need less of an advantage. */
   aggressorWeight: 0.35,
+  /** What a weapon in the hand is worth, theirs or the other's. */
+  armedWeight: 0.12,
   /** They keep after somebody they were chasing for this long, rather than turn to a new goal at every corner. */
   commitsFor: 2,
   /** Somebody who only defends themselves hits back this close. */
@@ -32,6 +35,7 @@ function edgeOver(world: World, rival: Intern, other: Contact, isAggressor: bool
   return (rival.health - other.health) / 100
     + (1 - other.stamina / 100) * stanceRules.tiredWeight
     + Math.max(0, sealedRooms(world) - 1) * stanceRules.sealedRoomWeight
+    + (Number(isWeapon(handOf(rival))) - Number(other.isArmed)) * stanceRules.armedWeight
     + (isAggressor ? stanceRules.aggressorWeight : 0)
 }
 

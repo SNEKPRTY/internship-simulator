@@ -1,3 +1,4 @@
+import { handOf } from '../items/inventory.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance, dot } from '../simulation/points.ts'
@@ -38,6 +39,8 @@ export function isBusy({ state: { now } }: World, intern: Intern): boolean {
 export function interrupt(world: World, intern: Intern): void {
   const fighter = fighterOf(intern)
   if (intern.healProgress !== undefined) world.events.emit('heal', { intern: intern.id, stage: 'stopped' })
+  if (intern.reloadingUntil !== undefined) world.events.emit('reload', { intern: intern.id, stage: 'stopped' })
+  intern.reloadingUntil = intern.isAiming = undefined
   fighter.isBlowDue = fighter.dash = fighter.evadedFrom = undefined
   intern.attack = intern.finishing = intern.attackingUntil = intern.evadingUntil = intern.healProgress = undefined
 }
@@ -59,6 +62,15 @@ export function stagger(world: World, intern: Intern, heavy: boolean): void {
   interrupt(world, intern)
   fighter.staggeredUntil = until
   fighter.steadyUntil = now + combatRules.steadyFor
+}
+
+type Blow = Record<'damage' | 'stamina' | 'reach' | 'landsAfter' | 'seconds' | 'staggers', number>
+/** The numbers of an attack with whatever is in the hand. Anything that is not a melee weapon counts as a bare hand. */
+export function blowOf(intern: Intern, heavy: boolean): Blow {
+  const hand = handOf(intern)
+  const kind = heavy ? 'heavy' : 'light'
+  const weapon = hand === 'stapler' || hand === 'umbrella' ? combatRules.weapons[hand][kind] : undefined
+  return { ...combatRules[kind], ...weapon }
 }
 
 const rounded = (value: number) => Math.round(value * 1e6) / 1e6

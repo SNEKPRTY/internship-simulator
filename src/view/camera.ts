@@ -1,4 +1,5 @@
 import type { PerspectiveCamera } from 'three/webgpu'
+import { combatRules } from '../combat/rules.ts'
 import { barriersFor, sightBlockingHeight } from '../simulation/geometry.ts'
 import { hasClearView } from '../simulation/perception.ts'
 import { dot, length, segmentTouches, subtract, type Bounds } from '../simulation/points.ts'
@@ -21,7 +22,9 @@ export type Look = {
 
 const headHeight = 1.9
 const followMetres = 2.9
-const overShoulder = 0.45
+const aimMetres = 1.5
+/** Shots leave from here too, so the middle of the picture is where they go. */
+const overShoulder = combatRules.pistol.shoulder
 /** Nia's back must not hide somebody who stands this close in front of her, so the camera steps aside. */
 const faceToFace = { within: 3.2, aside: 0.95 }
 const steps = 48
@@ -74,11 +77,12 @@ export function openFollowCamera(camera: PerspectiveCamera) {
 }
 
 function followCamera(
-  camera: PerspectiveCamera, state: GameState, { yaw, pitch }: Look, seconds: number, before?: Reach,
+  camera: PerspectiveCamera, state: GameState, { yaw, pitch, lessMotion }: Look, seconds: number, before?: Reach,
 ): Reach {
-  const { position } = state.interns.nia
+  const { position, isAiming } = state.interns.nia
   const ahead = { x: Math.sin(yaw), z: Math.cos(yaw) }
   const flat = Math.cos(pitch)
+  const mostMetres = isAiming && !lessMotion ? aimMetres : followMetres
   const at = (metres: number, aside: number): Point => ({
     x: position.x - ahead.x * metres * flat - ahead.z * aside,
     z: position.z - ahead.z * metres * flat + ahead.x * aside,
@@ -104,10 +108,10 @@ function followCamera(
   })
   // The shoulder that leaves the longest way back wins, so a door edge moves the camera across before it blocks it.
   const room = furthest(faceToFace.aside, share => isClear(0, share, comfort))
-  const widest = Math.min(room, isFacingSomebody ? faceToFace.aside : overShoulder)
+  const widest = Math.min(room, isFacingSomebody && !isAiming ? faceToFace.aside : overShoulder)
   const reachAt = (aside: number) => {
-    const metres = furthest(followMetres, share => isClear(share, aside, comfort))
-    return metres >= tight ? metres : Math.max(metres, Math.min(tight, furthest(followMetres, share => isClear(share, aside, touching))))
+    const metres = furthest(mostMetres, share => isClear(share, aside, comfort))
+    return metres >= tight ? metres : Math.max(metres, Math.min(tight, furthest(mostMetres, share => isClear(share, aside, touching))))
   }
   let wanted: Reach = { aside: widest, metres: reachAt(widest) }
   for (const aside of [widest * 0.75, widest / 2, widest / 4, 0]) {
@@ -123,7 +127,7 @@ function followCamera(
       ? Math.max(wantedHere, before.metres - inMetresPerSecond * seconds)
       : mix(before.metres, wantedHere, 1 - Math.exp(-outRate * seconds))
     // Moving in smoothly may graze the comfort space, but never the wall itself.
-    if (!isClear(metres, aside, touching)) metres = Math.min(metres, furthest(followMetres, share => isClear(share, aside, touching)))
+    if (!isClear(metres, aside, touching)) metres = Math.min(metres, furthest(mostMetres, share => isClear(share, aside, touching)))
   }
 
   const near = Math.max(0, 1 - metres / closeUp)
