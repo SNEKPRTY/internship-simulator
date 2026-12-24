@@ -53,6 +53,8 @@ A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what tha
 
 `dealings.ts` is what they say to each other and to Nia: truces until the next room shuts, a warning about a closing room, blame for whoever stands over a body, and a witness, or the victim once awake, who puts it right. It writes `regards` through `setRegard`, which never lets a passing opinion replace one that the story marked as lasting.
 
+`surrenders.ts` decides when a rival yields, how they answer somebody who yields, and what everybody who saw it remembers. The rules of a surrender are in `src/combat/surrender.ts`.
+
 These limits are our own choices, not the design's:
 
 - Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time. Whoever attacks first loses that peace: everybody who saw it or heard of it needs less of an advantage to attack them.
