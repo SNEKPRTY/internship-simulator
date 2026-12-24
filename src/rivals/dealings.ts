@@ -61,12 +61,12 @@ function dealingsOf(world: World): Dealings {
 const isRival = ({ id }: Intern) => id !== 'nia'
 const isBesideOf = (world: World, one: Intern, other: Intern, metres: number) =>
   distance(one.position, other.position) <= metres &&
-  hasClearView(one.position, { position: other.position, isQuiet: false }, world.state.open)
+  hasClearView(one.position, { position: other.position, isQuiet: false }, world.state)
 const isSureOf = (one: Intern, other: Intern, now: number) => mindOf(one, now).contacts.get(other.id)?.isConfirmed ?? false
 
 function say(world: World, speaker: Intern, line: string) {
   const { nia } = world.state.interns
-  if (canAct(nia) && canHear(nia, speaker, dealRules.heardByNiaWithin, world.state.open))
+  if (canAct(nia) && canHear(nia, speaker, dealRules.heardByNiaWithin, world.state))
     notify(world, { kind: 'speech', text: `${nameOf(speaker.id)}: ${line}`, position: { ...speaker.position } })
 }
 

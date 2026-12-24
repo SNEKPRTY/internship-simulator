@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { mannequinRig } from './mannequin.ts'
-import { PoseSolver, type Motion } from './pose.ts'
+import { PoseSolver, type Motion, type Pose } from './pose.ts'
 
-const motions: Motion[] = ['idle', 'walk', 'quiet', 'sprint', 'aim', 'use', 'light', 'heavy', 'evade', 'hurt', 'knockedOut', 'surrender']
+const motions: Motion[] = ['idle', 'walk', 'quiet', 'sprint', 'aim', 'use', 'light', 'heavy', 'evade', 'hurt', 'shoved', 'knockedOut', 'incapacitated', 'dead', 'surrender', 'restrain', 'finish']
 const speeds: Partial<Record<Motion, number>> = { walk: 3, quiet: 1.7, sprint: 5.4 }
 
 function settle(motion: Motion, seconds = 2) {
@@ -37,4 +37,70 @@ test('a second action of the same kind starts again', () => {
   const settled = swing(1, 60)
   expect(reach).toBeGreaterThan(settled + 0.1)
   expect(swing(2, 10)).toBeGreaterThan(settled + 0.1)
+})
+
+test('a planted foot stays where it is while the body passes over it', () => {
+  for (const [motion, speed] of [['walk', 3], ['walk', 1.2], ['quiet', 1.7], ['quiet', 1.19], ['sprint', 5.4]] as const) {
+    const pose = new PoseSolver(mannequinRig)
+    const seconds = 1 / 120
+    const ankle = pose.joint('foot_l') * 3
+    let slipped = 0, travelled = 0, planted = 0
+    let last: { y: number; z: number } | undefined
+    for (let i = 0; i < 480; i++) {
+      pose.update(seconds, { motion, speed, injured: false })
+      if (i < 240) continue
+      travelled += speed * seconds
+      const now = { y: pose.positions[ankle + 1]!, z: pose.positions[ankle + 2]! + travelled }
+      const isPlanted = now.y < mannequinRig.joints[pose.joint('foot_l')]!.position[1] + 0.004
+      if (isPlanted) planted++
+      if (last && isPlanted) slipped += Math.abs(now.z - last.z)
+      last = isPlanted ? now : undefined
+    }
+    expect(planted).toBeGreaterThan(50)
+    expect(slipped / travelled).toBeLessThan(0.03)
+  }
+})
+
+const longest = (pose: PoseSolver) => Math.hypot(...[0, 1, 2].map(axis => pose.positions[pose.joint('head') * 3 + axis]! - pose.positions[pose.joint('foot_l') * 3 + axis]!))
+
+test('who will get up is clear from the pose, and only they breathe', () => {
+  const chest = (motion: Motion) => {
+    const pose = settle(motion)
+    const heights = Array.from({ length: 180 }, () => {
+      pose.update(1 / 60, { motion, speed: 0, injured: true })
+      return height(pose, 'spine_03')
+    })
+    return Math.max(...heights) - Math.min(...heights)
+  }
+  expect(chest('knockedOut')).toBeGreaterThan(0.015)
+  expect(chest('incapacitated')).toBeLessThan(0.001)
+  expect(chest('dead')).toBeLessThan(0.001)
+  const [out, curled, dead] = [settle('knockedOut'), settle('incapacitated'), settle('dead')]
+  // One raised knee, a short curled body, and a long flat one.
+  expect(height(out, 'calf_r')).toBeGreaterThan(height(dead, 'calf_r') + 0.2)
+  expect(longest(curled)).toBeLessThan(longest(dead) - 0.4)
+})
+
+test('a scene can set a joint over any motion, and let go of it again', () => {
+  const pose = new PoseSolver(mannequinRig)
+  const hand = () => height(pose, 'hand_r')
+  const lowered = hand()
+  const held = { upperarm_r: [-1.5, 0, 0], lowerarm_r: [0, 0, 0] } satisfies Pose
+  for (let i = 0; i < 60; i++) pose.update(1 / 60, { motion: 'idle', speed: 0, injured: false, pose: held })
+  expect(hand()).toBeGreaterThan(lowered + 0.3)
+  for (let i = 0; i < 60; i++) pose.update(1 / 60, { motion: 'idle', speed: 0, injured: false })
+  expect(hand()).toBeCloseTo(lowered, 1)
+})
+
+test('a heavy attack waits overhead and comes down when the blow lands', () => {
+  const pose = new PoseSolver(mannequinRig)
+  const at: number[] = []
+  for (let i = 1; i <= 69; i++) {
+    pose.update(1 / 60, { motion: 'heavy', speed: 0, injured: false, length: 1.15, landsAfter: 0.55, action: 1 })
+    at.push(height(pose, 'hand_r'))
+  }
+  const head = height(settle('idle'), 'head')
+  // Raised in the middle of the wind-up, and down again by the time of the blow.
+  for (const frame of [18, 21, 24]) expect(at[frame]).toBeGreaterThan(head + 0.2)
+  expect(at[34]).toBeLessThan(head - 0.3)
 })

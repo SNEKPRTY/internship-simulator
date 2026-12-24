@@ -303,25 +303,14 @@ export const loops: Record<string, { seconds: number; make: () => Stereo }> = {
     seconds: 24,
     make: () =>
       stereo(side => {
+        // One low chord that breathes. The scene's own room tone does the rest.
         const score: Score = [
-          [NOTE.d3, 0, 11, 0.3],
-          [NOTE.fs4, 2, 9, 0.12],
-          [NOTE.a3, 6, 12, 0.22],
-          [NOTE.e4, 12, 10, 0.14],
-          [NOTE.a2, 12, 13, 0.3],
-          [NOTE.d4, 17, 9, 0.14],
+          [NOTE.d2, 0, 16, 0.3],
+          [NOTE.a2, 5, 14, 0.24],
+          [NOTE.d3, 11, 14, 0.2],
+          [NOTE.e3, 17, 11, 0.12],
         ]
-        const out = play(24, score, 1000, side, 90)
-        const melody = [
-          [NOTE.a4, 1],
-          [NOTE.fs4, 4],
-          [NOTE.e4, 7],
-          [NOTE.a4, 13],
-          [NOTE.b4, 16],
-          [NOTE.fs4, 19],
-        ] as const
-        for (const [hz, at] of melody) mix(out, bell(hz, 3), at + side * 0.015, 0.1, true)
-        return wetLoop(out, 0.9, 0.97, side, 0.55)
+        return wetLoop(play(24, score, 520, side, 90), 0.8, 0.97, side, 0.6)
       }),
   },
   // Hold music. Pleasant on purpose, because nothing here should be.

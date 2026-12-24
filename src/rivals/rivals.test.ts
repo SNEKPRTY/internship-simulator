@@ -23,6 +23,7 @@ function stage(places: Partial<Record<InternId, Point>>, seed = 5): World {
   const random = seededRandom(seed)
   const state = startState(seed, 'normal', random)
   state.pickups = []
+  state.shelves = []
   for (const intern of Object.values(state.interns)) {
     const place = places[intern.id]
     intern.position = { ...(place ?? away[intern.id]) }
@@ -712,3 +713,13 @@ test('a rival can end the run of a badly hurt player who never moves', () => {
   }
   expect(endings).toContain('fight')
 }, 30_000)
+
+test('nobody searches a shelf while the last clean air shrinks', () => {
+  const world = stage({ marisol: { x: 17, z: 14.5 } })
+  world.state.now = 20
+  world.state.shelves = [{ id: 'shelf', name: 'shelf', room: 'G4', position: { x: 17, z: 13.4 }, checkedBy: [] }]
+  const pocket = { room: 'G4' as const, centre: { x: 22, z: 14 }, radius: 9, startRadius: 9, shrinksAt: 0, endsAt: 90 }
+  Object.assign(world.state, { open: ['G4'], pocket })
+  run(world, 40)
+  expect(world.state.shelves[0]!.checkedBy).toEqual([])
+})

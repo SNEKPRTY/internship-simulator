@@ -156,6 +156,20 @@ function copier(): Signal {
   return inRoom(out, 0.25, 0.4, 0.4)
 }
 
+/** A cheap little radio: hiss, a tuning whistle and a tinny hold tune. It lasts as long as the rules let it play. */
+function radio(): Signal {
+  const random = rng(83)
+  const seconds = 7.6
+  const out = silence(seconds)
+  mix(out, filter(shape(noise(seconds, random), swell(0.05, 0.3, seconds)), 'bandpass', 2600, 0.5), 0, 0.12)
+  mix(out, render(0.7, t => Math.sin(TAU * (1500 * t - 620 * t * t)) * swell(0.05, 0.2, 0.7)(t)), 0, 0.2)
+  const tune = [659.26, 587.33, 493.88, 587.33, 659.26, 783.99, 659.26, 493.88, 440, 493.88, 587.33, 493.88]
+  for (const [index, hz] of tune.entries())
+    mix(out, modes(0.7, [[hz, 1, 0.55], [hz * 2, 0.5, 0.3], [hz * 3, 0.3, 0.2]]), 0.8 + index * 0.55, 0.34)
+  // The small speaker loses the bass and rattles a little.
+  return inRoom(drive(filter(filter(out, 'highpass', 480), 'lowpass', 3400), 2.2), 0.16, 0.35, 0.3)
+}
+
 const TONES = { d4: 293.66, a4: 440, d5: 587.33, fs5: 739.99, a5: 880, f5: 698.46, e5: 659.26, d6: 1174.66 }
 
 /** Vibraphone-like PA note. */
@@ -253,7 +267,15 @@ export const effects: Record<string, () => Signal> = {
       [impact(441, true), 0.42, 0.8],
     ]),
   'door-seal': seal,
+  // Rollers along a track, then the soft knock of the two leaves.
+  'door-slide': () =>
+    layered(0.75, [
+      [shape(filter(noise(0.5, rng(41)), 'bandpass', t => 500 + t * 900, 1.4), swell(0.16, 0.3, 0.5)), 0, 0.9],
+      [shape(filter(noise(0.45, rng(42)), 'highpass', () => 2600, 0.7), swell(0.1, 0.3, 0.45)), 0.02, 0.12],
+      [thump(0.22, 130, 70, 0.14), 0.4, 0.6],
+    ]),
   copier,
+  radio,
   pickup: () =>
     layered(0.35, [
       [rustle(8, 0.25, 1700), 0, 0.8],
@@ -359,6 +381,13 @@ export const effects: Record<string, () => Signal> = {
     return layered(2.2, [
       [filter(air, 'lowpass', 500), 0, 0.5],
       [whistle, 0, 2],
+    ])
+  },
+  vent: () => {
+    const air = shape(noise(2.6, rng(26)), swell(0.3, 1.2, 2.6))
+    return layered(2.6, [
+      [filter(air, 'highpass', 3200), 0, 0.5],
+      [filter(air, 'bandpass', 1300, 0.7), 0, 0.7],
     ])
   },
   'exit-open': () =>

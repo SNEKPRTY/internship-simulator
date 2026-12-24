@@ -12,6 +12,9 @@
     {"id":"G4-G3","from":"G4","to":"G3","kind":"open","a":[14,19],"b":[14,21],"height":2.6},
     {"id":"G3-G1","from":"G3","to":"G1","kind":"open","a":[3,12],"b":[5,12],"height":2.6}
   ],
+  "windows": [
+    {"id":"G1-G2-glass","kind":"window","from":"G1","to":"G2","a":[14,6.7],"b":[14,9.9],"sill":0.9,"height":2}
+  ],
   "pieces": [
     {"id":"reception","region":"ground","kind":"solid","bounds":[5,0,4.5,10,1.15,5.7],"material":"concrete"},
     {"id":"column-a","region":"ground","kind":"solid","bounds":[2,0,2,2.9,6,2.9],"material":"concrete"},
@@ -34,7 +37,7 @@
     {"id":"credenza","region":"ground","kind":"solid","bounds":[15.4,0,0.2,17.6,0.78,0.8],"material":"wood"},
     {"id":"meeting-sofa","region":"ground","kind":"solid","bounds":[17.5,0,11,19.5,0.84,11.8],"material":"fabric"},
     {"id":"meeting-plant-a","region":"ground","kind":"solid","bounds":[14.3,0,11.1,14.9,1.1,11.7],"material":"concrete"},
-    {"id":"meeting-plant-b","region":"ground","kind":"solid","bounds":[21.2,0,0.3,21.8,1.1,0.9],"material":"concrete"},
+    {"id":"meeting-plant-b","region":"ground","kind":"solid","bounds":[19.4,0,0.3,20,1.1,0.9],"material":"concrete"},
     {"id":"files-south","region":"ground","kind":"solid","bounds":[4,0,23.2,7.36,1.32,23.83],"material":"steel"},
     {"id":"files-west","region":"ground","kind":"solid","bounds":[0.2,0,17.8,0.83,1.32,20.2],"material":"steel"},
     {"id":"waiting-seats","region":"ground","kind":"solid","bounds":[6.6,0,12.3,9,1,12.9],"material":"fabric"},

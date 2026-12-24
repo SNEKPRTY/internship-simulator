@@ -7,14 +7,20 @@ import { combatRules } from './rules.ts'
 import { evade, strike } from './strikes.ts'
 
 type Move = 'light' | 'heavy' | 'evade'
-/** What Nia pressed while she was busy, and whether she was out a moment ago. */
-type Memory = { pressed?: { move: Move; until: number }; wasOut: boolean }
+type Memory = {
+  /** What Nia pressed while she was busy. */
+  pressed?: { move: Move; until: number }
+  wasOut: boolean
+  /** The action button one tick ago: whether it was down, and whether it offered to put somebody out. */
+  wasHeld: boolean
+  wasOffered: boolean
+}
 const memories = new WeakMap<Intern, Memory>()
 /** A press just before the last move ends still counts. */
 const pressLasts = 0.25
 
 function memoryOf(nia: Intern): Memory {
-  const memory = memories.get(nia) ?? { wasOut: false }
+  const memory = memories.get(nia) ?? { wasOut: false, wasHeld: false, wasOffered: false }
   memories.set(nia, memory)
   return memory
 }
@@ -22,11 +28,18 @@ function memoryOf(nia: Intern): Memory {
 const pressedIn = (input: Input): Move | undefined =>
   input.evade ? 'evade' : input.heavy ? 'heavy' : input.attack ? 'light' : undefined
 
+/** Heavy attack hits whoever still stands in reach. Only without them does it kill somebody who is down. */
+const killable = (world: World, nia: Intern) =>
+  opponentInReach(world, nia, combatRules.heavy.reach, -1)
+    ? undefined : downedInReach(world, nia, combatRules.finishers.reach)
+
 function begin(world: World, nia: Intern, move: Move, input: Input) {
-  const { stamina, reach } = { reach: 0, ...combatRules[move] }
-  if (move === 'heavy' && !opponentInReach(world, nia, reach, -1)) {
-    const downed = downedInReach(world, nia, combatRules.finishers.reach)
+  const { stamina } = combatRules[move]
+  if (move === 'heavy') {
+    const downed = killable(world, nia)
     if (downed) {
+      // Another press during a kill must not start it again.
+      if (finishingOf(nia)?.kind === 'kill') return
       stopFinisher(nia)
       beginFinisher(world, nia, downed, 'kill')
       return
@@ -40,38 +53,49 @@ function begin(world: World, nia: Intern, move: Move, input: Input) {
   else strike(world, nia, move === 'heavy')
 }
 
-/** A kill needs one press. Lasting incapacitation needs the action button held to the end. */
-function followUp(world: World, nia: Intern, input: Input) {
+/**
+ * A kill needs one press. Lasting incapacitation needs the action button held to the end. The button belongs to what
+ * the prompt offered when it went down, so a hold that began for a pickup or an exit does nothing here.
+ */
+function followUp(world: World, nia: Intern, input: Input, isOurPress: boolean) {
   const current = finishingOf(nia)
   const isMoving = length(input.move) > 0.3
   if (current && (isMoving || (current.kind === 'incapacitate' && !input.action))) stopFinisher(nia)
-  if (current || !input.action || isMoving || world.state.prompt) return
+  if (current || !isOurPress || isMoving || world.state.prompt) return
   const downed = downedInReach(world, nia, combatRules.finishers.reach)
   if (downed) beginFinisher(world, nia, downed, 'incapacitate')
 }
 
-export function showFinisherPrompt(world: World): void {
+function offerFinisher(world: World): boolean {
   const { state } = world
   const { nia } = state.interns
   const { reach, incapacitate, kill } = combatRules.finishers
-  if (state.prompt || !canAct(nia)) return
+  if (state.prompt || !canAct(nia)) return false
   const current = finishingOf(nia)
   if (current) {
-    const left = Math.max(1, Math.ceil(current.startedAt + combatRules.finishers[current.kind].seconds - state.now))
+    const left = Math.max(1, Math.ceil(current.endsAt - state.now))
     const name = nameOf(current.target)
     state.prompt = {
       action: 'incapacitate',
       text: current.kind === 'kill' ? `Killing ${name}: ${left} s. Move to stop.` : `Keep holding: ${name} is out in ${left} s`,
     }
-    return
+    return false
   }
   const downed = !isBusy(world, nia) && downedInReach(world, nia, reach)
-  if (downed)
-    state.prompt = {
-      action: 'incapacitate',
-      text: `Hold to put ${nameOf(downed.id)} out of the round (quiet, ${incapacitate.seconds} s). `
-        + `Heavy attack to kill (loud, ${kill.seconds} s).`,
-    }
+  if (!downed) return false
+  const killing = killable(world, nia) ? ` Heavy attack to kill (loud, ${kill.seconds} s).` : ''
+  state.prompt = {
+    action: 'incapacitate',
+    text: `Hold to put ${nameOf(downed.id)} out of the round (quiet, ${incapacitate.seconds} s).${killing}`,
+  }
+  return true
+}
+
+/** Show what the action button would do now, unless another system already did. */
+export function showFinisherPrompt(world: World, input: Input): void {
+  const memory = memoryOf(world.state.interns.nia)
+  memory.wasHeld = input.action
+  memory.wasOffered = offerFinisher(world)
 }
 
 /** Turn the player's buttons into the same moves that the rivals use. */
@@ -92,5 +116,5 @@ export function stepPlayerCombat(world: World, input: Input): void {
   const { pressed } = memory
   memory.pressed = undefined
   if (pressed && pressed.until >= state.now) begin(world, nia, pressed.move, input)
-  if (!isBusy(world, nia)) followUp(world, nia, input)
+  if (!isBusy(world, nia)) followUp(world, nia, input, input.action && !memory.wasHeld && memory.wasOffered)
 }

@@ -1,8 +1,11 @@
 import { movementRules } from '../interns/movement.ts'
+import { handOf } from '../items/inventory.ts'
+import { itemNames, itemRules } from '../items/rules.ts'
 import { isInGas } from '../lockout/pocket.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
+import { watchersOfNia } from '../simulation/awareness.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
-import type { GameState, Intern, Point, Prompt } from '../simulation/types.ts'
+import type { GameState, Intern, InternId, Point, Prompt } from '../simulation/types.ts'
 
 export const groundRooms = ['G1', 'G2', 'G3', 'G4'] as const satisfies readonly RoomId[]
 export type RoomState = 'open' | 'closing' | 'sealed'
@@ -12,7 +15,11 @@ export type Hud = {
   severe: boolean
   stamina: number
   heals: number
+  slots: { name?: string; isInHand: boolean }[]
+  hasRadio: boolean
+  searchProgress?: number
   healProgress?: number
+  exitProgress?: number
   knockedOutFor?: number
   internsLeft: number
   placesLeft: number
@@ -20,12 +27,32 @@ export type Hud = {
   /** The last safe circle. The seconds run to the first shrink, then to when nothing is left. */
   pocket?: { room: string; centre: Point; radius: number; seconds: number; isShrinking: boolean }
   inGas: boolean
+  /** The doors of the player's room are shut, so no advice can help. */
+  isTrapped: boolean
+  /** The last blow the player took, for a moment after it. */
+  hitBy?: { id: InternId; from: Point; at: number }
+  /** The last blow the player landed, for a moment after it. */
+  struck?: { id: InternId; at: number }
   prompt?: Prompt
-  isWatched: boolean
+  /** Signs of recent use beside Nia. */
+  reading?: { text: string; isFresh: boolean }
+  /** The nearest intern who knows about the player and is looking at them now. */
+  watcher?: { id: InternId; position: Point }
   rooms: { id: RoomId; name: string; state: RoomState; isNext: boolean }[]
   route: RoomId[]
   player: { position: Point; facing: number; room: RoomId }
   offer?: OfferWords
+}
+
+const cueSeconds = 1.5
+
+/** Every slot, the empty ones included, with the one that a drop or a swap would use. */
+function readSlots(nia: Intern): Hud['slots'] {
+  const hand = handOf(nia)
+  return Array.from({ length: itemRules.slots }, (_, index) => {
+    const item = nia.carrying[index]
+    return { name: item && itemNames[item], isInHand: item !== undefined && nia.carrying.indexOf(hand!) === index }
+  })
 }
 
 /** Plain values for one frame. The rules change their state in place, so nothing here may point into it. */
@@ -37,13 +64,21 @@ export function readHud(state: GameState): Hud {
   const next = state.nextRoom ?? route[1]
   const final = route.at(-1)
   const interns: Intern[] = Object.values(state.interns)
+  const others = interns.filter(each => each !== nia)
+  const isRecent = ({ lastHit }: Intern) => lastHit !== undefined && state.now - lastHit.at < cueSeconds
+  const struck = others.filter(each => isRecent(each) && each.lastHit!.by === 'nia').toSorted((a, b) => b.lastHit!.at - a.lastHit!.at)[0]
+  const watcher = watchersOfNia(state)[0]
   return {
     health: nia.health,
     severe: nia.health < movementRules.severeBelow,
     stamina: nia.stamina,
     heals: nia.carrying.filter(item => item === 'heal').length,
+    slots: readSlots(nia),
+    hasRadio: nia.carrying.includes('radio'),
+    searchProgress: nia.searchProgress,
     healProgress: nia.healProgress,
-    knockedOutFor: nia.knockedOutUntil !== undefined && nia.knockedOutUntil > state.now
+    exitProgress: nia.exitProgress,
+    knockedOutFor: !nia.outcome && nia.knockedOutUntil !== undefined && nia.knockedOutUntil > state.now
       ? nia.knockedOutUntil - state.now : undefined,
     internsLeft: interns.filter(intern => !intern.outcome).length,
     placesLeft: state.slots,
@@ -60,8 +95,12 @@ export function readHud(state: GameState): Hud {
       seconds: Math.max(0, Math.ceil((state.now >= pocket.shrinksAt ? pocket.endsAt : pocket.shrinksAt) - state.now)),
     },
     inGas: isInGas(state, nia),
+    isTrapped: !state.open.includes(nia.room),
+    hitBy: isRecent(nia) ? { id: nia.lastHit!.by, from: { ...state.interns[nia.lastHit!.by].position }, at: nia.lastHit!.at } : undefined,
+    struck: struck && { id: struck.id, at: struck.lastHit!.at },
     prompt: state.prompt && { ...state.prompt },
-    isWatched: interns.some(each => each !== nia && !each.outcome && each.mood === 'confirmed'),
+    reading: state.reading && { text: state.reading.text, isFresh: state.reading.secondsAgo !== undefined },
+    watcher: watcher && { id: watcher.id, position: { ...watcher.position } },
     rooms: groundRooms.map(id => ({
       id, name: roomNames[id], isNext: id === next,
       state: !state.open.includes(id) ? 'sealed' : isClosing(id) ? 'closing' : 'open',
