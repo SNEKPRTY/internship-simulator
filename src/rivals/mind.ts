@@ -68,6 +68,15 @@ export type Mind = {
   aggressors: Set<InternId>
   /** Whoever did that to them. */
   attackedBy: Set<InternId>
+  /** Everybody they know let somebody go. */
+  merciful: Set<InternId>
+  /** What they will say to somebody who yields to them. */
+  answer?: { id: InternId; since: number; at: number; isYes: boolean }
+  /** One blow gives one chance to yield. */
+  lastBlowConsidered?: number
+  yieldsAgainAt?: number
+  /** Nobody yields twice to somebody who hit them with their hands up. */
+  refusedBy: Set<InternId>
   /** Everybody they have seen swing at somebody. */
   dangers: Set<InternId>
   /** Who knocked them out, and until when they keep clear of them. */
@@ -85,7 +94,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
+    contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },

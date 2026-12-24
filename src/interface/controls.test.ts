@@ -53,9 +53,10 @@ test('item buttons reach the rules once for each press', () => {
 
 /** Just enough of a page for `listen`. */
 function onPage(isLockRefused: boolean) {
+  let asked = 0
   const [page, screen] = [new EventTarget(), Object.assign(new EventTarget(), { pointerLockElement: null })]
   const canvas = Object.assign(new EventTarget(), {
-    requestPointerLock: () => isLockRefused ? Promise.reject(new Error('refused')) : Promise.resolve(),
+    requestPointerLock: () => (asked += 1) && isLockRefused ? Promise.reject(new Error('refused')) : Promise.resolve(),
   }) as unknown as HTMLCanvasElement
   const before = { window: globalThis.window, document: globalThis.document }
   Object.assign(globalThis, { window: page, document: screen })
@@ -64,7 +65,7 @@ function onPage(isLockRefused: boolean) {
   controls.mode = 'play'
   const stop = controls.listen(canvas)
   return {
-    controls, canvas, page, pauses: () => pauses,
+    controls, canvas, page, screen, pauses: () => pauses, asked: () => asked,
     close() {
       stop()
       Object.assign(globalThis, before)
@@ -81,14 +82,20 @@ test('losing the window pauses and lets go of everything', () => {
   expect(controls.stick.forward).toBe(0)
 })
 
-test('clicks strike once the browser has refused to lock the pointer', async () => {
-  const { controls, canvas, close } = onPage(true)
+test('after a refused lock, clicks strike and still ask again until one is granted', async () => {
+  const { controls, canvas, screen, asked, close } = onPage(true)
   const click = () => canvas.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0 }))
   click()
   expect(controls.take().attack).toBe(false)
   await Promise.resolve()
   await Promise.resolve()
   click()
-  close()
   expect(controls.take().attack).toBe(true)
+  expect(asked()).toBe(2)
+  Object.assign(screen, { pointerLockElement: canvas })
+  screen.dispatchEvent(new Event('pointerlockchange'))
+  Object.assign(screen, { pointerLockElement: null })
+  click()
+  close()
+  expect(controls.take().attack).toBe(false)
 })
