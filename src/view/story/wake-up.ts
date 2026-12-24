@@ -21,8 +21,8 @@ function wakeUpBeats({ x, z }: { x: number; z: number }): Beat[] {
       speaker: 'PA', line: 'Good morning, interns! Thank you for completing your onboarding.', seconds: 5.1, cue: 'eyes',
     },
     {
-      shot: { from: near(-1.7, 3.6, -2.4), at: near(-0.1, 0.1, 0.1), fov: 44, width: 2.1 },
-      to: { from: near(-1.4, 3, -2), at: near(-0.1, 0.1, 0.1), fov: 44, width: 2.1 },
+      shot: { from: near(-1.7, 3.6, -2.4), at: near(-0.1, 0.1, 0.1), fov: 44, width: 2.1, rise: 0.1 },
+      to: { from: near(-1.4, 3, -2), at: near(-0.1, 0.1, 0.1), fov: 44, width: 2.1, rise: 0.1 },
       speaker: 'PA', line: promise, waits: true, cue: 'lying',
     },
     {
