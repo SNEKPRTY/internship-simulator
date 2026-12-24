@@ -5,7 +5,7 @@ const executablePath = process.env.PLAYWRIGHT_CHROME
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
-  timeout: 90_000,
+  timeout: 180_000,
   expect: { timeout: 20_000 },
   // Software rendering uses every core, so parallel games starve each other.
   workers: 1,
@@ -18,7 +18,8 @@ export default defineConfig({
       args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
     },
   },
-  projects: [{ name: 'chrome', use: { ...devices['Desktop Chrome'], viewport: { width: 1024, height: 768 } } }],
+  // Software rendering takes time for every pixel, so a small window halves the walking tests.
+  projects: [{ name: 'chrome', use: { ...devices['Desktop Chrome'], viewport: { width: 640, height: 480 } } }],
   webServer: {
     command: 'pnpm exec vite build && pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort',
     url: 'http://127.0.0.1:4173',
