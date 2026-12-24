@@ -52,6 +52,8 @@ type Dealings = {
   sawKeep: Map<InternId, Set<InternId>>
   /** Who was told about which warning. */
   told: Set<string>
+  /** How many times somebody was told to look out for an attacker. */
+  lookOuts: number
   knockouts: Knockout[]
   /** Blame that came from an accusation. It fades, and it never replaces what the story set. */
   blames: { holder: InternId; about: InternId; until: number; wrongAbout?: Knockout }[]
@@ -63,7 +65,7 @@ function dealingsOf(world: World): Dealings {
   const known = allDealings.get(world)
   if (known) return known
   const dealings: Dealings = {
-    truces: [], asked: new Set(), nextOfferAt: 0, hasThankedNia: false, roomsOpen: world.state.open.length, sawKeep: new Map(), told: new Set(),
+    truces: [], asked: new Set(), nextOfferAt: 0, hasThankedNia: false, roomsOpen: world.state.open.length, sawKeep: new Map(), told: new Set(), lookOuts: 0,
     knockouts: [], blames: [], lastBlows: new Map(),
   }
   allDealings.set(world, dealings)
@@ -271,6 +273,14 @@ function shareWarning(world: World, dealings: Dealings, speaker: Intern) {
   }
 }
 
+/** Several people can pass on the same warning in one round, so each new one is put another way. */
+const lookOutLines: readonly ((listener: string, about: string) => string)[] = [
+  (listener, about) => `${listener}, look out for ${about}. I did nothing and got hit.`,
+  (listener, about) => `Keep away from ${about}, ${listener}. That was not a fair fight.`,
+  (listener, about) => `${listener}, don't turn your back on ${about}.`,
+  (listener, about) => `${about} hits people for no reason, ${listener}.`,
+]
+
 /** Somebody who was attacked without a reason tells whoever they meet to look out. */
 function warnAboutAggressors(world: World, dealings: Dealings) {
   const { interns, now } = world.state
@@ -285,7 +295,7 @@ function warnAboutAggressors(world: World, dealings: Dealings) {
         dealings.told.add(key)
         if (mindOf(listener, now).aggressors.has(about)) continue
         mindOf(listener, now).aggressors.add(about)
-        say(world, teller, `${nameOf(listener.id)}, look out for ${nameOf(about)}. I did nothing and got hit.`)
+        say(world, teller, lookOutLines[dealings.lookOuts++ % lookOutLines.length]!(nameOf(listener.id), nameOf(about)))
       }
     }
   }

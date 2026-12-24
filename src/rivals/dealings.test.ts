@@ -325,6 +325,21 @@ test('somebody attacked for no reason tells the next person, who then needs less
   expect(swingsAtNia(true)).toBeGreaterThan(0)
 })
 
+test('people pass on the same warning in different words', () => {
+  const world = stage({ aaron: { x: 16, z: 15.5 }, celeste: { x: 16, z: 13 }, ellis: { x: 14.8, z: 14.2 }, nia: { x: 19.5, z: 13.5 } }, ['G1', 'G2', 'G3', 'G4'])
+  const { aaron, celeste, ellis } = world.state.interns
+  run(world, tickSeconds)
+  world.events.emit('hit', { intern: 'aaron', by: 'nia', damage: 14 })
+  const lines = new Set<string>()
+  run(world, 4, () => {
+    Object.assign(aaron, { position: { x: 16, z: 15.5 }, facing: Math.PI })
+    Object.assign(celeste, { position: { x: 16, z: 13 }, facing: 0 })
+    Object.assign(ellis, { position: { x: 14.8, z: 14.2 }, facing: Math.PI / 2 })
+    for (const { kind, text } of world.state.notices) if (kind === 'speech' && text.includes('Nia')) lines.add(text.replace(/Celeste|Ellis/, 'you'))
+  })
+  expect(lines.size).toBe(2)
+})
+
 test('blame fades', () => {
   const world = bodyFound(false)
   run(world, 1.5)
