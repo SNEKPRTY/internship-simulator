@@ -14,6 +14,8 @@ export type LiveBeat = Beat & {
   walks?: { id: InternId; from: Point }
   /** Who turns to whom. */
   looks?: Partial<Record<InternId, InternId>>
+  /** Where bystanders stand in the picture when they would be in its way. */
+  places?: Partial<Record<InternId, Point>>
 }
 
 const holdsOut: Pose = { spine_04: [0.05, 0.08, 0], upperarm_r: [-0.95, 0, 0.1], lowerarm_r: [-0.62, 0, 0] }
@@ -93,11 +95,46 @@ const pushIn = (shot: Shot): Shot => {
   return { ...shot, from: [step(0), step(1), step(2)] }
 }
 
-/** The round as a beat shows it. The rules never see these turns and steps. */
-export function stageRound(state: GameState, { looks, walks }: LiveBeat, share: number): GameState {
+const bystander = { nearerThan: 0.85, standsBack: 1.15, apart: 0.7 }
+
+/** Everybody close enough to seem part of a talk between two others takes a few steps back, for the picture only. */
+function makeRoom(state: GameState, one: InternId, other: InternId): Partial<Record<InternId, Point>> {
+  const places: Partial<Record<InternId, Point>> = {}
+  const from = state.interns[one].position
+  const to = state.interns[other].position
+  const { tall } = barriersFor(state)
+  const fromTalk = (place: Point) => {
+    const [along, metres] = [direction(from, to), distance(from, to)]
+    const share = Math.min(metres, Math.max(0, (place.x - from.x) * along.x + (place.z - from.z) * along.z))
+    return distance(place, add(from, scale(along, share)))
+  }
+  for (const { id, position, outcome } of Object.values(state.interns)) {
+    if (id === one || id === other || outcome || fromTalk(position) >= bystander.nearerThan) continue
+    const others = Object.values(state.interns).filter(each => each.id !== id && each.outcome !== 'escaped')
+      .map(each => places[each.id] ?? each.position)
+    const middle = midpoint(from, to)
+    const steps = [1.4, 1.8, 2.3].flatMap(metres =>
+      Array.from({ length: 16 }, (_, index) => reach(state, middle, add(middle, scale(turned({ x: 0, z: 1 }, (index / 16) * Math.PI * 2), metres)))))
+    const place = steps
+      .filter(each => fromTalk(each) >= bystander.standsBack && others.every(someone => distance(each, someone) >= bystander.apart) &&
+        !tall.some(box => segmentTouches(position, each, box, 0.05)))
+      .toSorted((left, right) => distance(left, position) - distance(right, position))[0]
+    if (place) places[id] = place
+  }
+  return places
+}
+
+function placed(state: GameState, places: LiveBeat['places'] = {}): GameState {
   const interns = { ...state.interns }
+  for (const [id, position] of Object.entries(places) as [InternId, Point][]) interns[id] = { ...interns[id], gait: 'still', position: { ...position } }
+  return { ...state, interns }
+}
+
+/** The round as a beat shows it. The rules never see these turns and steps. */
+export function stageRound(state: GameState, { looks, walks, places }: LiveBeat, share: number): GameState {
+  const interns = placed(state, places).interns
   for (const [id, target] of Object.entries(looks ?? {}) as [InternId, InternId][])
-    interns[id] = { ...interns[id], gait: 'still', facing: facingOf(direction(interns[id].position, state.interns[target].position)) }
+    interns[id] = { ...interns[id], gait: 'still', facing: facingOf(direction(interns[id].position, interns[target].position)) }
   if (walks) {
     const { position } = interns[walks.id]
     interns[walks.id] = { ...interns[walks.id], position: add(walks.from, scale({ x: position.x - walks.from.x, z: position.z - walks.from.z }, share)) }
@@ -243,10 +280,18 @@ function filmCover(state: GameState): LiveBeat[] | undefined {
   ]
 }
 
-export function filmLive(scene: string, state: GameState, aspect: number): LiveBeat[] | undefined {
-  if (scene === coverScene) return filmCover(state)
-  const { terms } = state.offer
+export function filmLive(scene: string, round: GameState, aspect: number): LiveBeat[] | undefined {
+  if (scene === coverScene) return filmCover(round)
+  const { terms, partner } = round.offer
   if (!terms) return undefined
+  const talksTo = scene === accusedScene ? terms.accused : scene === partnerScene && partner ? partner : terms.offeredBy
+  const places = makeRoom(round, 'nia', talksTo)
+  const beats = filmTalk(scene, placed(round, places), terms, aspect)
+  for (const beat of beats ?? []) beat.places = places
+  return beats
+}
+
+function filmTalk(scene: string, state: GameState, terms: Terms, aspect: number): LiveBeat[] | undefined {
   if (scene === offerScene) return filmOffer(state, terms, aspect)
   if (scene === witnessScene && terms.witness) return filmWitness(state, terms, aspect)
   if (scene === accusedScene) return filmAccused(state, terms, aspect)

@@ -188,6 +188,8 @@ test('asking brings the real witness, and the honest account then wins the heal'
   expect(state.offer.state).toBe('open')
   expect(state.offer.choices).not.toContain('ask-witness')
   expect(describeOffer(state)?.detail).toStartWith('Marisol says')
+  // The numbers stay the same, and the question that has been answered can no longer be asked.
+  expect(describeOffer(state)?.choices.map(({ isOver }) => isOver)).toEqual([false, false, true, false])
   choose(simulation, 'limited-account')
   expect(state.interns.nia.carrying).toEqual(['heal'])
   expect(state.interns.celeste.regards?.nia).toBeUndefined()

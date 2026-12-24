@@ -11,9 +11,9 @@
   <h2 id="offer-title">{words.title}</h2>
   <p>{words.detail}</p>
   <ul>
-    {#each words.choices as { id, label, effect } (id)}
+    {#each words.choices as { id, label, effect, isOver } (id)}
       <li>
-        <button onclick={() => onchoose(id)}>
+        <button disabled={isOver} onclick={() => onchoose(id)}>
           {#if nameOf(id, device)}<kbd>{nameOf(id, device)}</kbd>{/if}
           <span><b>{label}</b><small>{effect}</small></span>
         </button>
@@ -34,10 +34,11 @@
     border: 2px solid var(--pen); border-radius: 2px; background: transparent; color: var(--pen); font: inherit; line-height: 1.25;
     touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   }
-  button:hover, button:active { background: var(--pen); color: #fff; }
+  button:disabled { border-style: dashed; border-color: var(--ink-soft); color: var(--ink-soft); cursor: default; }
+  button:enabled:hover, button:enabled:active { background: var(--pen); color: #fff; }
   b { display: block; font-weight: 700; }
   small { font-size: 0.9rem; color: var(--ink-soft); }
-  button:hover small, button:active small { color: inherit; }
+  button:enabled:hover small, button:enabled:active small { color: inherit; }
   kbd { font: inherit; font-weight: 750; }
   @media (max-width: 40rem) and (orientation: portrait) { ul { grid-template-columns: 1fr; } }
   @media (max-height: 30rem) {
