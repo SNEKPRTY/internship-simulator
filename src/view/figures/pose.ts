@@ -239,7 +239,7 @@ export class PoseSolver {
     const acting = !length || this.elapsed < length
     const lands = length && input.landsAfter ? min(0.8, max(0.1, input.landsAfter / length)) : LANDS[motion] ?? 0.4
     if (acting) this.write(action(motion, length ? this.elapsed / length : 1, this.time, lands))
-    if (injured && !isDown) this.limp(moving)
+    if (injured && !isDown) this.limp(moving, motion === 'idle' || motion in GAITS || !acting)
     if (input.pose) this.write(input.pose)
 
     const shape = `${motion} ${input.action} ${moving} ${acting} ${injured}`
@@ -263,24 +263,32 @@ export class PoseSolver {
     }
   }
 
-  private limp(moving: boolean): void {
+  /** Doubled over with a hand on the ribs. Anybody busy with their hands keeps them, so an attack still warns. */
+  private limp(moving: boolean, handsFree: boolean): void {
     const add = (name: string, x: number, y: number, z: number) => {
       const o = this.joint(name) * 3
       this.target[o]! += x
       this.target[o + 1]! += y
       this.target[o + 2]! += z
     }
-    const dip = 0.5 + 0.5 * sin(this.phase * 2 * PI)
-    add('spine_02', 0.26, 0, 0.1 + 0.08 * dip)
-    add('head', -0.12, 0, -0.08)
-    // The lean would press the free hand into the hip.
-    add('upperarm_r', -0.08, 0, -0.24)
+    if (!handsFree) {
+      add('spine_02', 0.14, 0, 0.08)
+      return
+    }
+    const dip = 0.5 + 0.5 * sin(this.phase * 2 * PI), breath = sin(this.time * 3.4)
+    add('spine_02', 0.4 + 0.05 * breath, 0, 0.12 + 0.08 * dip)
+    add('head', 0.02 - 0.05 * breath, 0, -0.04)
+    // The free arm hangs straight down, clear of the hip.
+    add('upperarm_r', -0.36, 0, -0.2)
     // The stride already places both feet while moving.
     if (!moving) {
-      add('calf_r', 0.22, 0, 0)
-      add('thigh_r', -0.14, 0, 0)
+      for (const [side, bend] of [['l', 0.22], ['r', 0.34]] as const) {
+        add(`thigh_${side}`, -bend, 0, 0)
+        add(`calf_${side}`, bend * 1.9, 0, 0)
+        add(`foot_${side}`, -bend * 0.9, 0, 0)
+      }
     }
-    this.write({ upperarm_l: [-0.3, 0, -0.24], lowerarm_l: [-1.85, -0.95, 0] })
+    this.write({ upperarm_l: [0.12, 0, -0.24], lowerarm_l: [-1.6, -0.95, 0] })
   }
 
   private solve(): void {
