@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { newMemory, pages, pagesOnDesk, type Memory } from '../../story/memory.ts'
-import { openActor } from '../figures/figures.ts'
-import { createMannequin, type Outfit } from '../figures/mannequin.ts'
+import { openActor, openPerson } from '../figures/figures.ts'
+import type { Outfit } from '../figures/mannequin.ts'
 import type { Pose, PoseInput } from '../figures/pose.ts'
 import type { Stage } from '../view.ts'
 import { placeCamera, type Shot } from './film.ts'
@@ -104,11 +104,11 @@ export function openNightStage(story: NightStory = 'file'): Stage & {
   const camera = new THREE.PerspectiveCamera(34, 1, 0.03, 40)
   const nia = openActor('nia')
   nia.object.position.set(0, 0, -0.36)
-  const visitor = createMannequin(story === 'handoff' ? teammate : suit)
+  const visitor = story === 'handoff' ? openPerson('teammate', teammate) : openPerson('manager', suit)
   const boss = new THREE.Group().add(visitor.object)
   boss.position.set(0.32, 0, 2.1)
   boss.rotation.y = Math.PI + 0.12
-  const friend = createMannequin(priyaLook)
+  const friend = openPerson('priya', priyaLook)
   const priya = new THREE.Group().add(friend.object)
   priya.position.set(-3.3, 0, 7.05)
   priya.rotation.y = Math.PI - 0.45
