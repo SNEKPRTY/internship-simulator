@@ -90,6 +90,33 @@ test('a music layer that arrives late joins on the beat', async () => {
   expect((danger!.when - calm!.when) % seconds).toBeCloseTo(danger!.offset - calm!.offset)
 })
 
+test('a line waits for its recording, and a newer line replaces it', async () => {
+  const waiting = new Map<string, () => void>()
+  const { engine, context, started, stopped, press } = open(url => {
+    const bytes = new TextEncoder().encode(nameIn(url)).buffer as ArrayBuffer
+    return url.includes('voice-') ? new Promise(resolve => waiting.set(nameIn(url), () => resolve(bytes))) : Promise.resolve(bytes)
+  })
+  const spoken = () => started.map(({ buffer }) => buffer).filter(name => name.startsWith('voice-'))
+  engine.unlock()
+  press()
+  await settle()
+  engine.say('voice-a', 1)
+  engine.say('voice-b', 1)
+  for (const deliver of waiting.values()) deliver()
+  await settle()
+  expect(spoken()).toEqual(['voice-b'])
+  expect(started.at(-1)!.when).toBe(1)
+  engine.say('voice-a', 0)
+  await settle()
+  expect(stopped).toEqual(['voice-b'])
+  // One that arrives long after its moment stays unsaid.
+  engine.say('voice-late', 0)
+  context.currentTime = 20
+  waiting.get('voice-late')!()
+  await settle()
+  expect(spoken()).toEqual(['voice-b', 'voice-a'])
+})
+
 test('stopping one heal leaves the other playing', async () => {
   const { engine, stopped, press } = open()
   engine.unlock()

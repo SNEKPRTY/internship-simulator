@@ -3,6 +3,7 @@ import { beforeEach, expect, test } from 'bun:test'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput, tickSeconds, type Simulation } from '../simulation/types.ts'
 import { readHud } from '../interface/hud.ts'
+import { announcements, recordings } from './announcements.ts'
 import type { AudioEngine, PlayOptions } from './engine.ts'
 import { CUES, LOOPS, type CueName, type LoopName } from './manifest.ts'
 import { loopLevels, type Moment, type Scene } from './mix.ts'
@@ -10,6 +11,7 @@ import { Sound } from './sound.ts'
 
 let played: { name: CueName; options?: PlayOptions }[] = []
 let stopped: string[] = []
+let said: string[] = []
 let levels: Partial<Record<LoopName, number>> = {}
 let isReady = true
 let isRunning = true
@@ -19,6 +21,7 @@ const engine: AudioEngine = {
   isRunning: () => isRunning,
   isReady: () => isReady,
   play: (name, options) => void played.push({ name, options }),
+  say: file => void said.push(file),
   stop: (name, by) => void stopped.push(`${name} by ${by}`),
   setLoop: (name, level) => void (levels[name] = level),
   setListener: () => {},
@@ -32,6 +35,7 @@ const names = () => played.map(({ name }) => name)
 beforeEach(() => {
   played = []
   stopped = []
+  said = []
   levels = {}
   isReady = true
   isRunning = true
@@ -55,7 +59,8 @@ function run({ step }: Simulation, frame: () => void, seconds: number) {
 }
 
 test('every sound in the manifest has a file, and every file is used', () => {
-  const listed = [...Object.values(CUES).flatMap(({ files }) => files), ...Object.values(LOOPS).map(({ file }) => file)]
+  const listed = [...Object.values(CUES).flatMap(({ files }) => files), ...Object.values(LOOPS).map(({ file }) => file),
+    ...Object.keys(recordings).map(name => `voice-${name}`)]
   const saved = readdirSync('public/audio').map(file => file.replace(/\.mp3$/, ''))
   expect(saved.toSorted()).toEqual(listed.toSorted())
 })
@@ -94,6 +99,42 @@ test('a real lockout warns once, counts down and shuts the doors', () => {
   expect(names().filter(name => name === 'tickFinal')).toHaveLength(3)
   expect(names()).toContain('doorSeal')
   expect(levels.gas).toBeGreaterThan(0)
+})
+
+test('the PA speaks every line that a real round can show', () => {
+  const unspoken = new Set<string>()
+  const kinds = new Set<string>()
+  for (const start of ['normal', 'before-warning'] as const) {
+    const { state, step } = createSimulation(1, start)
+    let seen = 0
+    for (let tick = 0; tick < 60 * 400 && state.phase === 'playing'; tick++) {
+      // Nobody falls, so the round reaches every kind of line.
+      for (const intern of Object.values(state.interns)) Object.assign(intern, { health: 100, knockedOutUntil: undefined })
+      step({ ...idleInput, sceneFinished: true })
+      for (const { id, kind, text } of state.notices) {
+        if (id <= seen) continue
+        seen = id
+        if (kind !== 'pa') continue
+        if (announcements[text]) kinds.add(announcements[text].replace(/-.*/, ''))
+        else unspoken.add(text)
+      }
+    }
+  }
+  expect([...unspoken]).toEqual([])
+  expect([...kinds].toSorted()).toEqual(['accepted', 'closed', 'final', 'pocket', 'warning'])
+})
+
+test('the voice follows the chime, with the words on the screen', () => {
+  const { simulation, frame } = follow()
+  frame('opening')
+  frame('opening')
+  expect(said).toEqual(['voice-opening'])
+  frame('playing')
+  const [text, name] = Object.entries(announcements)[0]!
+  simulation.state.notices.push({ id: (simulation.state.notices.at(-1)?.id ?? 0) + 1, at: 0, kind: 'pa', text })
+  frame()
+  frame()
+  expect(said).toEqual(['voice-opening', `voice-${name}`])
 })
 
 test('a PA line without a sound of its own gets the chime', () => {
@@ -238,6 +279,6 @@ test('the music builds as danger rises, and each scene has its own', () => {
   expect(loopLevels(calm)).toMatchObject({ calm: 1, lobby: 1, tense: 0, danger: 0 })
   expect(loopLevels({ ...calm, isUneasy: true })).toMatchObject({ tense: 1, danger: 0 })
   expect(loopLevels({ ...calm, isHunted: true })).toMatchObject({ tense: 1, danger: 1 })
-  expect(loopLevels({ ...calm, scene: 'memory', isHunted: true })).toMatchObject({ memory: 1, danger: 0, lobby: 0 })
+  expect(loopLevels({ ...calm, scene: 'memory', isHunted: true })).toMatchObject({ memory: 1, meeting: 1, danger: 0, lobby: 0 })
   expect(loopLevels({ ...calm, scene: 'ending' })).toMatchObject({ hr: 1, calm: 0 })
 })

@@ -7,6 +7,7 @@ import { hasClearView, soundDistance } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { GameEvents, GameState, InternId, Point, Simulation } from '../simulation/types.ts'
 import { canAct } from '../simulation/world.ts'
+import { announcements, opening, recordings } from './announcements.ts'
 import { createAudioEngine, type AudioEngine } from './engine.ts'
 import { CUES, type CueName, type LoopName } from './manifest.ts'
 import { fadeSeconds, loopLevels, type Scene } from './mix.ts'
@@ -15,6 +16,9 @@ const stepGain: Record<Gait, number> = { still: 0, quiet: 0.3, walk: 0.8, sprint
 const carpeted: ReadonlySet<RoomId> = new Set(['G2'])
 const behindWall = 0.65
 const countdownSeconds = 10
+/** The voice comes in once the chime has rung. */
+const afterChime = 1.2
+const fileOf = (recording: string) => `voice-${recording}`
 /** A gamepad gives the page no press event, so the frame loop also asks for sound this often. */
 const secondsBetweenRequests = 1
 
@@ -37,7 +41,7 @@ export class Sound {
   #stopFollowing?: () => void
   #stopListening = new AbortController()
 
-  constructor(engine: AudioEngine = createAudioEngine({ baseUrl: 'audio/' })) {
+  constructor(engine: AudioEngine = createAudioEngine({ baseUrl: 'audio/', spoken: Object.keys(recordings).map(fileOf) })) {
     this.#engine = engine
   }
 
@@ -182,7 +186,10 @@ export class Sound {
   #changeScene(scene: Scene, state: GameState) {
     const before = this.#scene
     this.#scene = scene
-    if (scene === 'opening') this.#engine.play('paChime')
+    if (scene === 'opening') {
+      this.#engine.play('paChime')
+      this.#engine.say(fileOf(opening), afterChime)
+    }
     if (scene === 'memory') this.#engine.play('memoryIn')
     if (before === 'memory') this.#engine.play('memoryOut')
     if (scene === 'result' && state.phase === 'lost') {
@@ -208,10 +215,14 @@ export class Sound {
   }
 
   #readNotices(state: GameState) {
-    for (const { id, kind, position } of state.notices) {
+    for (const { id, kind, position, text } of state.notices) {
       if (id <= this.#seenNotice) continue
       this.#seenNotice = id
-      if (kind === 'pa' && !this.#hasAnnounced) this.#engine.play('paChime')
+      if (kind === 'pa') {
+        if (!this.#hasAnnounced) this.#engine.play('paChime')
+        const recording = announcements[text]
+        if (recording) this.#engine.say(fileOf(recording), afterChime)
+      }
       if (kind !== 'sound' || !position) continue
       // Other sounds the player can notice have events of their own.
       if (state.pocket && distance(position, state.pocket.centre) < 0.01) {

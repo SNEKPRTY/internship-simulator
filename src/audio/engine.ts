@@ -21,6 +21,8 @@ export interface AudioEngine {
   /** Whether effects can play yet. */
   isReady(): boolean
   play(name: CueName, options?: PlayOptions): void
+  /** Speaks a recording after a pause, in place of anything still being said. */
+  say(file: string, after: number): void
   /** Cuts off one sound that somebody was making, such as an interrupted heal. */
   stop(name: CueName, by: string): void
   /** Fades a loop towards a level from 0 to 1. */
@@ -36,6 +38,8 @@ export interface AudioEngine {
 }
 
 export interface EngineOptions {
+  /** Spoken recordings to fetch ahead, by file name. */
+  readonly spoken?: readonly string[]
   /** Folder holding the sound files, ending in a slash. */
   readonly baseUrl: string
   readonly createContext?: () => AudioContext
@@ -50,6 +54,9 @@ const BUSES: readonly Bus[] = ['effects', 'ambience', 'music', 'voice']
 const LOOP_START = 0.2
 /** One slow file must not hold up the rest. */
 const PATIENCE_MS = 3000
+/** Seconds after which a line that has not loaded is no longer worth saying. The caption is already up. */
+const LATEST_SPEECH = 3
+const SPEECH_GAIN = 0.75
 const FETCH_TIMEOUT_MS = 15_000
 /** The browser's limiter adds makeup gain of its own, so its output is turned back down. */
 const OUTPUT_TRIM = 0.8
@@ -82,6 +89,8 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
   let isLoading = false
   let isSuspended = false
   let loopsBegan: number | undefined
+  let speech: { source?: AudioBufferSourceNode; gain?: GainNode } | undefined
+  const arrivals = new Map<string, Promise<boolean>>()
   let disposed = false
 
   function build() {
@@ -118,13 +127,30 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
       files.map(async file => {
         try {
           buffers.set(file, await context.decodeAudioData(await fetchFile(`${options.baseUrl}${file}.mp3`)))
-          onLoaded?.(file)
         } catch {
           failed.push(file)
+          return
         }
+        onLoaded?.(file)
       }),
     )
     if (failed.length > 0 && !disposed) console.warn(`Sounds that could not load: ${failed.join(', ')}`)
+  }
+
+  /** Fetches one recording once, however often it is asked for. */
+  function arrive(context: AudioContext, file: string): Promise<boolean> {
+    const known = arrivals.get(file) ?? load(context, [file]).then(() => buffers.has(file))
+    arrivals.set(file, known)
+    return known
+  }
+
+  function hush() {
+    if (speech?.source && speech.gain && graph) {
+      const now = graph.context.currentTime
+      speech.gain.gain.setTargetAtTime(0, now, 0.03)
+      speech.source.stop(now + 0.15)
+    }
+    speech = undefined
   }
 
   async function loadAll(context: AudioContext) {
@@ -135,6 +161,7 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
     )
     await Promise.race([effects, new Promise(resolve => setTimeout(resolve, options.patience ?? PATIENCE_MS))])
     ready = true
+    for (const file of options.spoken ?? []) void arrive(context, file)
     const names = Object.keys(LOOPS) as LoopName[]
     await load(
       context,
@@ -257,6 +284,28 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
       if (cue.bus === 'voice') duckFor(buffer.duration)
     },
 
+    say(file, after) {
+      if (!graph || disposed) return
+      const { context, buses } = graph
+      hush()
+      const line: NonNullable<typeof speech> = {}
+      speech = line
+      const due = context.currentTime + after
+      void arrive(context, file).then(hasArrived => {
+        // Something newer may have been said, or the round may have ended, while this loaded.
+        if (!hasArrived || disposed || speech !== line || context.currentTime > due + LATEST_SPEECH) return
+        const source = context.createBufferSource()
+        source.buffer = buffers.get(file)!
+        const gain = context.createGain()
+        gain.gain.value = SPEECH_GAIN
+        source.connect(gain).connect(buses.voice)
+        const start = Math.max(due, context.currentTime)
+        source.start(start)
+        Object.assign(line, { source, gain })
+        duckFor(start - context.currentTime + source.buffer.duration)
+      })
+    },
+
     setLoop(name, level, fadeSeconds = 2) {
       if (levels.get(name) === level) return
       levels.set(name, level)
@@ -294,6 +343,7 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
     },
 
     stopEffects() {
+      hush()
       for (const active of voices.values()) for (const voice of active.splice(0)) silence(voice)
     },
 
