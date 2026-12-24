@@ -1,20 +1,21 @@
 import { isBusy } from '../combat/fighters.ts'
 import { leaveTrace } from '../traces/traces.ts'
 import { roomOf } from '../simulation/geometry.ts'
+import { isWholeOffice, type RoomId } from '../office/office.ts'
 import { distance } from '../simulation/points.ts'
 import { pick, seededRandom } from '../simulation/random.ts'
-import type { Intern, Pickup, Shelf } from '../simulation/types.ts'
+import type { Intern, Item, Pickup, Shelf } from '../simulation/types.ts'
 import { canAct, type World } from '../simulation/world.ts'
 import { layItem } from './inventory.ts'
 import { itemRules, shelfPlaces, weaponPlaces } from './rules.ts'
 
 /** Lay out the round's supplies. They have their own numbers, so a new shelf never changes how rivals behave. */
-export function stockShelves(seed: number): Shelf[] {
+export function stockShelves(seed: number, rooms: readonly RoomId[]): Shelf[] {
   const random = seededRandom(seed ^ 0x5e1f)
-  const shelves: Shelf[] = shelfPlaces.map(({ id, name, position }) =>
+  const shelves: Shelf[] = shelfPlaces.filter(({ position }) => rooms.includes(roomOf(position))).map(({ id, name, position }) =>
     ({ id, name, position: { ...position }, room: roomOf(position), checkedBy: [] }))
   const free = [...shelves]
-  for (const item of itemRules.supplies) {
+  for (const item of isWholeOffice(rooms) ? itemRules.wholeOfficeSupplies : itemRules.supplies) {
     // The ammo is never in the room where somebody finds the pistol.
     const avoided = item === 'ammo' ? shelves.find(({ holds }) => holds === 'pistol')?.room : undefined
     const shelf = pick(random, free.filter(({ room }) => room !== avoided))
@@ -24,12 +25,17 @@ export function stockShelves(seed: number): Shelf[] {
   return shelves
 }
 
-/** Lay the stapler and the umbrella in the open, in different rooms. */
-export function layWeapons(seed: number): Pickup[] {
+/** Lay staplers and umbrellas in the open, each in a room of its own: one pair, or two in the whole office. */
+export function layWeapons(seed: number, rooms: readonly RoomId[]): Pickup[] {
   const random = seededRandom(seed ^ 0x3a9d)
-  const first = pick(random, weaponPlaces)
-  const second = pick(random, weaponPlaces.filter(place => place !== first))
-  return [{ id: 'stapler', item: 'stapler', position: { ...first } }, { id: 'umbrella', item: 'umbrella', position: { ...second } }]
+  const free = weaponPlaces.filter(place => rooms.includes(roomOf(place)))
+  const lay = (item: Item, id: string): Pickup => {
+    const place = pick(random, free)
+    free.splice(free.indexOf(place), 1)
+    return { id, item, position: { ...place } }
+  }
+  const pair = [lay('stapler', 'stapler'), lay('umbrella', 'umbrella')]
+  return isWholeOffice(rooms) ? [...pair, lay('stapler', 'stapler-2'), lay('umbrella', 'umbrella-2')] : pair
 }
 
 /** The nearest shelf in reach that this intern has not looked through. */

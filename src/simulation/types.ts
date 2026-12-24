@@ -184,6 +184,7 @@ export type Input = {
 /** Every start after the first two sets up a moment just before an event. The ordinary rules decide the rest. */
 export const startKinds = [
   'normal', 'severely-injured', 'before-warning', 'before-warning-severe', 'before-offer', 'before-copier', 'before-slip', 'last-three-active',
+  'whole-office',
 ] as const
 export type StartKind = (typeof startKinds)[number]
 

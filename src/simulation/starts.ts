@@ -1,4 +1,4 @@
-import { roomIds, type RoomId } from '../office/office.ts'
+import { isWholeOffice, roomIds, type RoomId } from '../office/office.ts'
 import { oneFloor } from '../lockout/pacing.ts'
 import { mindOf } from '../rivals/mind.ts'
 import { survivalSlots } from '../round/round.ts'
@@ -13,15 +13,26 @@ const startPlaces: Record<InternId, Point> = {
   nia: { x: 4, z: 9 }, celeste: { x: 16.2, z: 6 }, aaron: { x: 6.5, z: 19 }, marisol: { x: 19.2, z: 16 },
   june: { x: 11.8, z: 2.5 }, nolan: { x: 23.5, z: 3 }, yara: { x: 15.8, z: 21.8 }, ellis: { x: 12.2, z: 19.5 },
 }
+/** Three on the ground floor, three upstairs and two in the basement, as in the design. */
+const wholeOfficePlaces: Record<InternId, Point> = {
+  nia: startPlaces.nia, celeste: startPlaces.celeste, marisol: startPlaces.marisol,
+  june: { x: 82, z: 2.5 }, aaron: { x: 83, z: 14 }, ellis: { x: 67, z: 21 },
+  yara: { x: 128, z: 3.1 }, nolan: { x: 141, z: 16 },
+}
 const healPlaces: readonly Point[] = [{ x: 9.5, z: 14 }, { x: 24, z: 14 }, { x: 16, z: 10.5 }]
+/** One more heal lies in the open on each of the other floors. */
+const furtherHeals: readonly (readonly Point[])[] = [
+  [{ x: 62.4, z: 9.4 }, { x: 76, z: 9 }, { x: 72, z: 14 }],
+  [{ x: 122.5, z: 14 }, { x: 143.5, z: 7 }, { x: 137, z: 15 }],
+]
 
 /** Somebody at the copier stands on its open side. */
 const besideCopier: Point = { x: copierPosition.x, z: copierPosition.z - 1 }
 const slipPlaces = { nia: { x: 20.4, z: 13.5 }, marisol: { x: 20, z: 16.5 }, facing: -0.13 }
 const lastThree: ReadonlySet<InternId> = new Set(['nia', 'celeste', 'marisol'])
 
-function newIntern(id: InternId): Intern {
-  const position = { ...startPlaces[id] }
+function newIntern(id: InternId, places: Record<InternId, Point>): Intern {
+  const position = { ...places[id] }
   return {
     id, position, facing: 0, room: roomOf(position), health: 100, stamina: 100, gait: 'still', mood: 'unaware', carrying: [],
   }
@@ -29,14 +40,20 @@ function newIntern(id: InternId): Intern {
 
 /** The state a round begins with. Developer starts only change what came before, never what happens next. */
 export function startState(seed: number, start: StartKind, random: Random): GameState {
+  const roundRooms = start === 'whole-office' ? roomIds : groundRooms
+  const places = isWholeOffice(roundRooms) ? wholeOfficePlaces : startPlaces
+  const heals = [healPlaces, ...(isWholeOffice(roundRooms) ? furtherHeals : [])]
   const state: GameState = {
-    seed, now: 0, roundRooms: groundRooms, open: [...groundRooms], slots: survivalSlots,
+    seed, now: 0, roundRooms, open: [...roundRooms], slots: survivalSlots,
     interns: {
-      nia: newIntern('nia'), celeste: newIntern('celeste'), aaron: newIntern('aaron'), marisol: newIntern('marisol'),
-      june: newIntern('june'), nolan: newIntern('nolan'), yara: newIntern('yara'), ellis: newIntern('ellis'),
+      nia: newIntern('nia', places), celeste: newIntern('celeste', places), aaron: newIntern('aaron', places), marisol: newIntern('marisol', places),
+      june: newIntern('june', places), nolan: newIntern('nolan', places), yara: newIntern('yara', places), ellis: newIntern('ellis', places),
     },
-    pickups: [{ id: 'heal-1', item: 'heal', position: { ...pick(random, healPlaces) } }, ...layWeapons(seed)],
-    shelves: stockShelves(seed),
+    pickups: [
+      ...heals.map((spots, index) => ({ id: `heal-${index + 1}`, item: 'heal' as const, position: { ...pick(random, spots) } })),
+      ...layWeapons(seed, roundRooms),
+    ],
+    shelves: stockShelves(seed, roundRooms),
     offer: { state: 'none', choices: [], missionActive: false },
     scenes: emptySceneQueue, notices: [], phase: 'playing',
   }

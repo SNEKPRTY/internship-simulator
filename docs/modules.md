@@ -121,4 +121,5 @@ Shared colours and classes are in `src/interface/style.css`. Amber (`--lamp`) is
 
 - `?seed=7` fixes the seed.
 - `?start=before-warning` opens a developer start. The names are `startKinds` in `types.ts`.
+- `?start=whole-office` plays all three floors: twelve rooms, five lockouts and about 36 minutes. An ordinary start plays the ground floor. The PA's warnings for the other floors have a chime and a caption, but no recorded voice yet.
 - `?test=1` adds `window.__internshipTest` with `starts`, `snapshot()`, `advance(milliseconds)` and `loadFixture(name)`. Without it, the hook does not exist.

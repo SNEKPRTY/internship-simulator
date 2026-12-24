@@ -1,4 +1,4 @@
-import { roomIds, type RoomId } from '../office/office.ts'
+import { isWholeOffice, type RoomId } from '../office/office.ts'
 import { endFor } from '../round/contest.ts'
 import { exitSockets } from '../simulation/geometry.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
@@ -41,8 +41,7 @@ const spareRoom: RoomId = 'G3'
 
 /** Pick two exits in different rooms that stayed open. The open rooms are always connected, so all can be reached. */
 function openExits({ state, random }: World) {
-  const isWholeOffice = state.roundRooms.length === roomIds.length
-  const candidates = state.open.filter(room => exitSockets[room] && !(isWholeOffice && room === spareRoom))
+  const candidates = state.open.filter(room => exitSockets[room] && !(isWholeOffice(state.roundRooms) && room === spareRoom))
   const exits: HiddenExit[] = []
   while (exits.length < exitRules.count && candidates.length) {
     const room = pick(random, candidates)
