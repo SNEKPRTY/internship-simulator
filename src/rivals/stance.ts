@@ -1,0 +1,78 @@
+import { combatRules } from '../combat/combat.ts'
+import { rooms } from '../simulation/geometry.ts'
+import { distance } from '../simulation/points.ts'
+import type { Intern, InternId } from '../simulation/types.ts'
+import { isKnockedOut, type World } from '../simulation/world.ts'
+import type { Contact, Mind } from './mind.ts'
+import { temperaments, type RivalId } from './temperaments.ts'
+
+export type Stance = 'fight' | 'avoid' | 'follow' | 'ignore'
+
+const stanceRules = {
+  /** An opportunist strikes at this advantage or more. */
+  edgeWanted: 0.25,
+  tiredWeight: 0.25,
+  sealedRoomWeight: 0.25,
+  /** Somebody who only defends themselves hits back this close. */
+  defendsWithin: 2.4,
+} as const
+
+/** With one room left there is nowhere to step aside to, and both places are still to be won. */
+export const isLastRoom = ({ state }: World) => state.open.length === 1
+
+const sealedRooms = ({ state }: World) => rooms.length - state.open.length
+
+/** What a glance at somebody says about the odds. The first seal opens the hunt, and each later one makes waiting worse. */
+function edgeOver(world: World, rival: Intern, other: Intern): number {
+  return (rival.health - other.health) / 100
+    + (1 - other.stamina / 100) * stanceRules.tiredWeight
+    + (sealedRooms(world) - 1) * stanceRules.sealedRoomWeight
+}
+
+export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId): Stance {
+  const other = world.state.interns[id]
+  const temperament = temperaments[rival.id as RivalId]
+  const isLast = isLastRoom(world)
+  const regard = rival.regards?.[id]
+  const hasGrudge = regard === 'blames' || (mind.grudges.get(id) ?? -1) > world.state.now
+  // Everybody gets the opening to find their feet, so nobody hunts until the firm has shown what it does.
+  const mayHunt = sealedRooms(world) > 0
+  if (isKnockedOut(other) && regard === 'trusts' && !isLast) return 'ignore'
+  if (isKnockedOut(other)) return isLast || (temperament.finishesEarly && (mayHunt || hasGrudge)) ? 'fight' : 'ignore'
+  if (isLast) return 'fight'
+  // They never start it with somebody they trust, but a fresh blow still counts.
+  if (regard === 'trusts' && !hasGrudge) return 'ignore'
+  if (rival.health < temperament.retreatsBelow) return 'avoid'
+  if (temperament.attitude === 'avoider')
+    return hasGrudge && distance(rival.position, other.position) < stanceRules.defendsWithin ? 'fight' : 'avoid'
+  if (hasGrudge) return 'fight'
+  if (temperament.attitude === 'neighbour') return 'ignore'
+  return mayHunt && edgeOver(world, rival, other) >= stanceRules.edgeWanted ? 'fight' : 'follow'
+}
+
+const urgency: Record<Stance, number> = { fight: 3, avoid: 2, follow: 1, ignore: 0 }
+export type Focus = { id: InternId; contact: Contact; stance: Stance }
+
+/** The one person who matters most now: a fight first, then a threat, then the nearest. */
+export function chooseFocus(world: World, rival: Intern, mind: Mind): Focus | undefined {
+  let best: (Focus & { metres: number; weight: number }) | undefined
+  for (const [id, contact] of mind.contacts) {
+    if (!contact.isConfirmed) continue
+    const metres = distance(rival.position, contact.position)
+    const stance = stanceTo(world, rival, mind, id)
+    // Among several fights, the one with somebody they blame comes first.
+    const weight = urgency[stance] + (stance === 'fight' && rival.regards?.[id] === 'blames' ? 1 : 0)
+    if (!best || weight > best.weight || (weight === best.weight && metres < best.metres))
+      best = { id, contact, stance, metres, weight }
+  }
+  return best
+}
+
+/** The quiet way when there is time for it and nobody is watching. */
+export function finisherFor(world: World, rival: Intern, mind: Mind, victim: InternId): 'incapacitate' | 'kill' {
+  const { warning, now } = world.state
+  const isWatched = [...mind.contacts].some(([id, { isVisible }]) => isVisible && id !== victim)
+  const isRushed = warning?.closing.includes(rival.room) &&
+    warning.sealsAt - now < temperaments[rival.id as RivalId].leavesWith + combatRules.finishers.incapacitate.seconds + 8
+  return isWatched || isRushed ? 'kill' : 'incapacitate'
+}

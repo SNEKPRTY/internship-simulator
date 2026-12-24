@@ -1,0 +1,291 @@
+import { expect, test } from 'bun:test'
+import mitt from 'mitt'
+import { stepLockout } from '../lockout/schedule.ts'
+import { roomOf } from '../simulation/geometry.ts'
+import { findPath } from '../simulation/navigation.ts'
+import { add, direction, distance, scale } from '../simulation/points.ts'
+import { seededRandom } from '../simulation/random.ts'
+import { startState } from '../simulation/starts.ts'
+import { idleInput, tickSeconds, type Input, type InternId, type OfferChoice, type GameEvents, type GameState, type Point, type StartKind } from '../simulation/types.ts'
+import type { World } from '../simulation/world.ts'
+import { isClockPaused, missingFile } from './missing-file.ts'
+import { offerRules, stepScene, stepStory } from './offer.ts'
+import { describeOffer } from './words.ts'
+
+type Simulation = { state: GameState; step(input: Input): void }
+
+/** The story and the round clock alone, so that what rivals and fights decide cannot change these tests. */
+function openStory(start: StartKind): Simulation {
+  const random = seededRandom(7)
+  const world: World = { state: startState(7, start, random), random, events: mitt<GameEvents>() }
+  return {
+    state: world.state,
+    step(input) {
+      stepScene(world, input, tickSeconds)
+      if (isClockPaused(world.state.scenes)) return
+      world.state.prompt = undefined
+      stepStory(world, input, tickSeconds)
+      stepLockout(world, input, tickSeconds)
+    },
+  }
+}
+const nearOffer = () => openStory('before-offer')
+const texts = ({ state }: Simulation) => state.notices.map(({ text }) => text)
+const put = ({ state }: Simulation, id: InternId, position: Point) => Object.assign(state.interns[id], { position, room: roomOf(position) })
+
+/** One tick, with interns that do nothing but their errands. */
+function step(simulation: Simulation, input: Partial<Input> = {}) {
+  simulation.step({ ...idleInput, ...input })
+  const { state } = simulation
+  if (state.scenes.playing) return
+  for (const { id, position, errand } of Object.values(state.interns)) {
+    const next = errand && distance(position, errand) > 1.6 && findPath(position, errand, state.open)?.[0]
+    if (next) put(simulation, id, add(position, scale(direction(position, next), Math.min(distance(position, next), 3 * tickSeconds))))
+  }
+}
+/** Step until something is true, or fail after this many seconds of the round. */
+function runUntil(simulation: Simulation, isDone: () => boolean, input: Partial<Input> = {}, seconds = 60) {
+  for (let tick = 0; tick < seconds / tickSeconds; tick++) {
+    if (isDone()) return
+    step(simulation, input)
+  }
+  throw new Error('It never happened.')
+}
+const wait = (simulation: Simulation, seconds: number) => {
+  for (let tick = 0; tick < seconds / tickSeconds; tick++) step(simulation)
+}
+const isOpen = ({ state }: Simulation) => () => state.offer.state === 'open'
+const isPlaying = ({ state }: Simulation) => () => state.scenes.playing === missingFile
+const finishMemory = (simulation: Simulation) => simulation.step({ ...idleInput, sceneFinished: true })
+const choose = (simulation: Simulation, choice: OfferChoice) => simulation.step({ ...idleInput, choice })
+
+function throughMission() {
+  const simulation = nearOffer()
+  runUntil(simulation, () => simulation.state.prompt?.action === 'talk')
+  runUntil(simulation, isOpen(simulation), { action: true })
+  return simulation
+}
+function withoutMission() {
+  const simulation = nearOffer()
+  runUntil(simulation, isOpen(simulation))
+  return simulation
+}
+
+test.each([['through the mission', throughMission, true], ['without the mission', withoutMission, false]] as const)(
+  'the same offer plays the same memory once %s', (_name, begin, isMission) => {
+    const simulation = begin()
+    expect(simulation.state.offer.missionActive).toBe(isMission)
+    expect(simulation.state.offer.terms).toMatchObject({ offeredBy: 'celeste', accused: 'aaron', sawAccusedLeave: false })
+    runUntil(simulation, isPlaying(simulation))
+    finishMemory(simulation)
+    expect(simulation.state.scenes.played).toEqual([missingFile])
+    choose(simulation, 'walk-away')
+    wait(simulation, 8)
+    expect(simulation.state.scenes).toEqual({ waiting: [], played: [missingFile] })
+  },
+)
+
+test('the round stops while the memory plays, and the offer still stands after it', () => {
+  const simulation = throughMission()
+  runUntil(simulation, isPlaying(simulation))
+  const { now } = simulation.state
+  wait(simulation, 60)
+  expect(simulation.state.now).toBe(now)
+  finishMemory(simulation)
+  expect(simulation.state.offer.state).toBe('open')
+  expect(describeOffer(simulation.state)?.choices.map(({ id }) => id))
+    .toEqual(['back-accusation', 'limited-account', 'ask-witness', 'walk-away'])
+})
+
+test('during a warning the memory waits, the round runs on, and an answer given meanwhile stays', () => {
+  const simulation = nearOffer()
+  // The first warning comes at 60 seconds, before the offer has been said in full.
+  simulation.state.now = 58
+  runUntil(simulation, isOpen(simulation), { action: true })
+  wait(simulation, offerRules.sceneAfter + 1)
+  expect(simulation.state.warning).toBeDefined()
+  expect(simulation.state.scenes.waiting).toEqual([missingFile])
+  expect(simulation.state.now).toBeGreaterThan(62)
+  choose(simulation, 'walk-away')
+  expect(simulation.state.offer).toMatchObject({ state: 'resolved', choice: 'walk-away' })
+  // Nia stays where it is safe until the rooms have sealed.
+  const safe = simulation.state.warning!.retained[0]!
+  put(simulation, 'nia', { G1: { x: 7, z: 9 }, G2: { x: 19, z: 7.7 }, G3: { x: 7, z: 20 }, G4: { x: 19.2, z: 19 } }[safe as 'G1'])
+  runUntil(simulation, isPlaying(simulation))
+  expect(simulation.state.offer.choice).toBe('walk-away')
+})
+
+test('a memory waits while a rival is after Nia', () => {
+  const simulation = throughMission()
+  const { aaron } = simulation.state.interns
+  aaron.mood = 'confirmed'
+  aaron.regards = { nia: 'blames' }
+  wait(simulation, 6)
+  expect(simulation.state.scenes.waiting).toEqual([missingFile])
+  aaron.mood = 'unaware'
+  wait(simulation, 1)
+  expect(isPlaying(simulation)()).toBe(true)
+})
+
+test('somebody who only watches does not hold the memory back', () => {
+  const simulation = throughMission()
+  simulation.state.interns.aaron.mood = 'confirmed'
+  wait(simulation, offerRules.sceneAfter + 0.5)
+  expect(isPlaying(simulation)()).toBe(true)
+})
+
+test('a lie moves the real heal and turns the accused against Nia', () => {
+  const simulation = throughMission()
+  const { nia, celeste, aaron } = simulation.state.interns
+  choose(simulation, 'back-accusation')
+  expect([nia.carrying, celeste.carrying]).toEqual([['heal'], []])
+  wait(simulation, 1)
+  expect(aaron.regards?.nia).toBe('blames')
+})
+
+test('an accused who is out of earshot only learns about the lie by coming closer', () => {
+  const simulation = throughMission()
+  const { aaron } = simulation.state.interns
+  put(simulation, 'aaron', { x: 25, z: 23 })
+  choose(simulation, 'back-accusation')
+  wait(simulation, 1)
+  expect(aaron.regards).toBeUndefined()
+  put(simulation, 'aaron', { x: 4, z: 13.5 })
+  simulation.step(idleInput)
+  expect(aaron.regards?.nia).toBe('blames')
+})
+
+test('an honest account costs the heal and earns trust', () => {
+  const simulation = throughMission()
+  const { nia, celeste, aaron } = simulation.state.interns
+  choose(simulation, 'limited-account')
+  expect(texts(simulation)).toContain("Nia: I didn't see Aaron take anything.")
+  expect(texts(simulation)).toContain('A Heal for Your Word: You gave your own account.')
+  expect([nia.carrying, celeste.carrying]).toEqual([[], ['heal']])
+  wait(simulation, 1)
+  expect(aaron.regards?.nia).toBe('trusts')
+})
+
+test('asking brings the real witness, and the honest account then wins the heal', () => {
+  const simulation = throughMission()
+  const { state } = simulation
+  choose(simulation, 'ask-witness')
+  runUntil(simulation, () => {
+    if (isPlaying(simulation)()) finishMemory(simulation)
+    return state.offer.terms!.witnessHasSpoken
+  }, {}, 30)
+  expect(state.offer.state).toBe('open')
+  expect(state.offer.choices).not.toContain('ask-witness')
+  expect(describeOffer(state)?.detail).toStartWith('Marisol says')
+  choose(simulation, 'limited-account')
+  expect(state.interns.nia.carrying).toEqual(['heal'])
+  expect(state.interns.celeste.regards?.nia).toBeUndefined()
+  expect(state.interns.marisol.regards?.nia).toBe('trusts')
+  wait(simulation, offerRules.headStart + 1)
+  expect(state.interns.celeste.regards?.nia).toBe('blames')
+})
+
+test('when nobody saw it, nobody comes and the offer runs out', () => {
+  const simulation = nearOffer()
+  simulation.state.pickups[0]!.seenTakenBy = []
+  runUntil(simulation, isOpen(simulation))
+  choose(simulation, 'ask-witness')
+  runUntil(simulation, () => {
+    if (isPlaying(simulation)()) finishMemory(simulation)
+    return simulation.state.offer.state === 'resolved'
+  }, {}, 50)
+  expect(simulation.state.offer).toMatchObject({ choice: 'walk-away', terms: { witnessHasSpoken: false } })
+})
+
+test('the offer ends without a choice when the heal is gone', () => {
+  const simulation = throughMission()
+  simulation.state.interns.celeste.carrying = []
+  simulation.step(idleInput)
+  expect(simulation.state.offer).toMatchObject({ state: 'resolved', choices: [] })
+  expect(simulation.state.offer.choice).toBeUndefined()
+  expect(describeOffer(simulation.state)).toBeUndefined()
+})
+
+test('no heal means no offer and no memory', () => {
+  const simulation = nearOffer()
+  simulation.state.interns.celeste.carrying = []
+  wait(simulation, 50)
+  expect(simulation.state.offer.state).toBe('none')
+  expect(simulation.state.scenes.waiting).toEqual([])
+})
+
+test('Celeste stops asking after Nia keeps away', () => {
+  const simulation = nearOffer()
+  runUntil(simulation, () => texts(simulation).some(text => text.startsWith('Celeste:')))
+  put(simulation, 'nia', { x: 25, z: 22 })
+  simulation.state.interns.celeste.errand = undefined
+  put(simulation, 'celeste', { x: 1, z: 1 })
+  const { celeste } = simulation.state.interns
+  runUntil(simulation, () => {
+    put(simulation, 'celeste', { x: 1, z: 1 })
+    return simulation.state.now > offerRules.givesUpAfter + 2
+  })
+  expect(celeste.errand).toBeUndefined()
+  expect(simulation.state.offer.state).toBe('none')
+})
+
+test('in an ordinary round Celeste goes for the heal, and only real witnesses are recorded', () => {
+  const simulation = openStory('normal')
+  const { state } = simulation
+  const [heal] = state.pickups
+  runUntil(simulation, () => state.interns.celeste.errand !== undefined)
+  expect(state.interns.celeste.errand).toEqual(heal!.position)
+  // Marisol looks at the heal from two metres away. Aaron is behind a wall.
+  expect(heal!.position).toEqual({ x: 9.5, z: 14 })
+  put(simulation, 'marisol', { x: 9.5, z: 16 })
+  state.interns.marisol.facing = Math.PI
+  put(simulation, 'celeste', heal!.position)
+  put(simulation, 'aaron', { x: 1, z: 1 })
+  heal!.takenBy = 'celeste'
+  state.interns.celeste.carrying.push('heal')
+  simulation.step(idleInput)
+  expect(heal!.seenTakenBy).toEqual(['marisol'])
+  runUntil(simulation, isOpen(simulation), {}, 60)
+  expect(state.offer.terms!.witness).toBe('marisol')
+})
+
+function playWithWitness() {
+  const simulation = throughMission()
+  choose(simulation, 'ask-witness')
+  wait(simulation, 3)
+  finishMemory(simulation)
+  wait(simulation, 30)
+  return JSON.stringify(simulation.state)
+}
+test('the same choices always give the same round', () => {
+  expect(playWithWitness()).toBe(playWithWitness())
+})
+
+test('Nia only says that somebody left after watching them walk out', () => {
+  const simulation = nearOffer()
+  put(simulation, 'aaron', { x: 4, z: 11 })
+  step(simulation)
+  put(simulation, 'aaron', { x: 4, z: 13 })
+  runUntil(simulation, isOpen(simulation), { action: true })
+  expect(simulation.state.offer.terms!.sawAccusedLeave).toBe(true)
+  choose(simulation, 'limited-account')
+  expect(texts(simulation)).toContain("Nia: I saw Aaron leave. I didn't see Aaron take anything.")
+})
+
+test('no heal changes hands through a wall', () => {
+  const simulation = throughMission()
+  put(simulation, 'nia', { x: 7, z: 13 })
+  choose(simulation, 'back-accusation')
+  expect(simulation.state.offer.choice).toBe('walk-away')
+  expect(simulation.state.interns.nia.carrying).toEqual([])
+})
+
+test('Celeste does not call when nobody is left to blame', () => {
+  const simulation = nearOffer()
+  const { aaron, marisol } = simulation.state.interns
+  aaron.outcome = 'dead'
+  marisol.outcome = 'escaped'
+  wait(simulation, 3)
+  expect(texts(simulation).some(text => text.startsWith('Celeste:'))).toBe(false)
+  expect(simulation.state.prompt).toBeUndefined()
+})

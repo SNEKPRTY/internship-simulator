@@ -1,0 +1,45 @@
+import { expect, test } from 'bun:test'
+import { Controls, toWorld } from './controls.ts'
+import type { Settings } from './settings.ts'
+
+const settings: Settings = { volume: 1, captions: true, sensitivity: 1, lessMotion: false, gaitButtons: 'hold' }
+const nothing = () => undefined
+function playing(change: Partial<Settings> = {}) {
+  const controls = new Controls(() => ({ ...settings, ...change }), { onMenu: nothing, onPause: nothing, onMap: nothing, onDevice: nothing })
+  controls.mode = 'play'
+  return controls
+}
+
+test('a tap reaches the rules exactly once, even when it ends before the next tick', () => {
+  const controls = playing()
+  controls.press('light', 'touch-light')
+  controls.release('light', 'touch-light')
+  expect(controls.take().attack).toBe(true)
+  expect(controls.take().attack).toBe(false)
+})
+
+test('letting go of one device keeps what another still holds', () => {
+  const controls = playing()
+  controls.press('quiet', 'KeyC')
+  controls.press('quiet', 'pad-6')
+  controls.release('quiet', 'KeyC')
+  expect(controls.take().quiet).toBe(true)
+})
+
+test('with taps, quiet stays on until the next tap and replaces a sprint', () => {
+  const controls = playing({ gaitButtons: 'tap' })
+  controls.stick = { right: 0, forward: 1 }
+  controls.press('sprint', 'touch-sprint')
+  controls.release('sprint', 'touch-sprint')
+  expect(controls.take().sprint).toBe(true)
+  controls.press('quiet', 'touch-quiet')
+  expect(controls.take()).toMatchObject({ quiet: true, sprint: false })
+  controls.press('quiet', 'touch-quiet')
+  expect(controls.take().quiet).toBe(false)
+})
+
+test('the stick walks where the camera looks and never faster than full speed', () => {
+  expect(toWorld(0, 1, 0).z).toBeCloseTo(1)
+  expect(toWorld(0, 1, Math.PI / 2).x).toBeCloseTo(1)
+  expect(Math.hypot(...Object.values(toWorld(1, 1, 0.7)))).toBeCloseTo(1)
+})

@@ -9,7 +9,7 @@ A change to the script takes effect after it merges. The script had to exist on 
 
 ## Rules for `main`
 
-Not applied yet: the owner has to import the ruleset. Once it is on, changes need a pull request, `gate` and `commit-authors`. Only merge commits are allowed. Force-pushes and deletion are blocked. No approval count is required because there is one owner. REVIEW.md asks for an independent review instead.
+GitHub does not enforce these, because the owner chose to skip that setup for now. Follow them anyway. Changes need a pull request, `gate` and `commit-authors`. Only merge commits are allowed. Force-pushes and deletion are blocked. No approval count is required because there is one owner. REVIEW.md asks for an independent review instead.
 
 ## Pull requests
 
