@@ -119,10 +119,18 @@ test('a memory waits while a rival is after Nia', () => {
   const simulation = throughMission()
   const { aaron } = simulation.state.interns
   aaron.mood = 'confirmed'
+  aaron.regards = { nia: 'blames' }
   wait(simulation, 6)
   expect(simulation.state.scenes.waiting).toEqual([missingFile])
   aaron.mood = 'unaware'
   wait(simulation, 1)
+  expect(isPlaying(simulation)()).toBe(true)
+})
+
+test('somebody who only watches does not hold the memory back', () => {
+  const simulation = throughMission()
+  simulation.state.interns.aaron.mood = 'confirmed'
+  wait(simulation, offerRules.sceneAfter + 0.5)
   expect(isPlaying(simulation)()).toBe(true)
 })
 

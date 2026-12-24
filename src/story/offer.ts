@@ -42,6 +42,7 @@ type Memory = {
   /** When the exposed offerer starts to blame Nia. */
   blamesAt?: number
   hasAsked: boolean
+  roomsAtFirst?: number
   hasGivenUp: boolean
   niaSaw: Partial<Record<InternId, number>>
   /** When Nia watched somebody walk out of the room she was in. */
@@ -281,8 +282,12 @@ function isSafeForScene(world: World, memory: Memory): boolean {
   if (state.warning || !state.open.includes(nia.room) || !canAct(nia) || nia.healProgress !== undefined) return false
   if (state.now - (memory.offeredAt ?? 0) < offerRules.sceneAfter) return false
   const talksTo = state.offer.state === 'open' ? state.offer.terms?.offeredBy : undefined
+  const hasSealed = memory.roomsAtFirst !== undefined && state.open.length < memory.roomsAtFirst
+  /** Seeing Nia is no threat by itself. A grudge is, and so is anybody but a friend once rooms have sealed. */
+  const isAfterNia = ({ id, mood, regards }: Intern) =>
+    mood === 'confirmed' && (regards?.nia === 'blames' || hasSealed && regards?.nia !== 'trusts' && id !== talksTo)
   return !isFighting(world, nia) && !activeInterns(world).some(each =>
-    each !== nia && each.id !== talksTo && canAct(each) && (each.mood === 'confirmed' || isFighting(world, each)) &&
+    each !== nia && canAct(each) && (isAfterNia(each) || isFighting(world, each)) &&
     distance(each.position, nia.position) <= offerRules.dangerWithin)
 }
 
@@ -290,6 +295,7 @@ export const stepStory: System = (world, input) => {
   const { state } = world
   const { offer } = state
   const memory = memoryOf(world)
+  memory.roomsAtFirst ??= state.open.length
   watch(world, memory)
   if (offer.state === 'none') leadUp(world, memory, input.action)
   else if (offer.state === 'open' && offer.terms) holdOffer(world, offer.terms, memory, input.choice)
