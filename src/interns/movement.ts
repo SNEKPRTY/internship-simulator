@@ -8,6 +8,8 @@ export const movementRules = {
   severeSpeed: 0.7,
   severeNoise: 1.6,
   sprintCostPerSecond: 22,
+  /** Needed to start a sprint, so an empty pool does not flicker between gaits. */
+  sprintStartsAt: 10,
   recoveryPerSecond: 16,
   recoveryDelay: 1.2,
 } as const
@@ -16,7 +18,8 @@ export const isSeverelyInjured = (body: Body) => body.health < movementRules.sev
 
 /** One step of movement. An empty sprint drops back to a walk. */
 export function move(body: Body, wanted: Gait, seconds: number) {
-  const gait: Gait = wanted === 'sprint' && body.stamina <= 0 ? 'walk' : wanted
+  const needed = body.restedFor > 0 ? movementRules.sprintStartsAt : 0
+  const gait: Gait = wanted === 'sprint' && body.stamina <= needed ? 'walk' : wanted
   const sprinting = gait === 'sprint'
   const restedFor = sprinting ? 0 : body.restedFor + seconds
   const change = sprinting
