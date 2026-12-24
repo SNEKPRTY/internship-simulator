@@ -4,7 +4,7 @@ import { createSimulation } from '../simulation/simulation.ts'
 import type { Look } from '../view/camera.ts'
 import { openView, type Stage, type View } from '../view/view.ts'
 import { Controls, type Device, type MenuCommand } from './controls.ts'
-import { bearing, readHud, sideOf, type Hud } from './hud.ts'
+import { bearing, isInFight, readHud, sideOf, type Hud } from './hud.ts'
 import { steerMenu } from './menus.ts'
 import { settingsStore } from './settings.ts'
 import { exposeTestHook } from './test-hook.ts'
@@ -26,6 +26,7 @@ export type Result =
   | { won: false; loss: Loss; minutes: string }
 
 const mostTicksPerFrame = 6
+const lessonSeconds = 10
 
 export class Session {
   phase = $state<Phase>('title')
@@ -44,6 +45,8 @@ export class Session {
   /** What the player has done, so that each hint leaves once it is learned. */
   learned = $state({ moved: false, quiet: false, radio: false, aimed: false })
   playedFor = $state(0)
+  /** Whether the fighting keys are on the screen. They show once, as the first fight begins. */
+  teachesFighting = $state(false)
   readonly controls: Controls
   readonly sound = new Sound()
   /** Changes with every new round, so that a restarted screen starts clean. */
@@ -54,6 +57,8 @@ export class Session {
   #simulation?: Simulation
   #startKind: StartKind = 'normal'
   #fixedSeed?: number
+  /** How long the fighting keys still show, and what the player has already used of them. */
+  #fightLesson = { seconds: lessonSeconds, hasStruck: false, hasEvaded: false }
   #owed = 0
   #before = 0
   #seenNotice = -1
@@ -289,6 +294,7 @@ export class Session {
     simulation.step({ ...input, action: input.action || isForcing, sceneFinished: this.#sceneFinished })
     this.#sceneFinished = false
     const { state } = simulation
+    if (this.teachesFighting) this.#continueLesson(input)
     if (Math.hypot(input.move.x, input.move.z) > 0.3) this.learned.moved = true
     if (input.quiet) this.learned.quiet = true
     if (input.place) this.learned.radio = true
@@ -301,6 +307,15 @@ export class Session {
       this.captions = this.captions.filter(({ kind }) => kind !== 'speech')
       this.#stopFor('memory')
     }
+  }
+
+  /** The lesson ends once the player has struck and evaded, or has had time to read it. */
+  #continueLesson(input: Input) {
+    const lesson = this.#fightLesson
+    lesson.seconds -= tickSeconds
+    lesson.hasStruck ||= input.attack || input.heavy
+    lesson.hasEvaded ||= input.evade
+    if (lesson.hasStruck && lesson.hasEvaded) lesson.seconds = 0
   }
 
   #stopFor(phase: Phase) {
@@ -328,6 +343,8 @@ export class Session {
   #refresh() {
     const hadOffer = this.hud?.offer !== undefined
     this.hud = readHud(this.#simulation!.state)
+    const { offer, demand, knockedOutFor } = this.hud
+    this.teachesFighting = this.#fightLesson.seconds > 0 && isInFight(this.hud) && !offer && !demand && knockedOutFor === undefined
     // The large plan would cover the answers.
     if (this.hud.offer && !hadOffer) this.isMapLarge = false
     this.controls.isChoosing = this.hud.offer !== undefined

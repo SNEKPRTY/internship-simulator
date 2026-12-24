@@ -1,9 +1,9 @@
 <script lang="ts">
   import { nameOf } from './controls.ts'
-  import { floorOf } from './floor-plan.ts'
+  import { floorOf, floorsWith } from './floor-plan.ts'
   import FloorMap from './FloorMap.svelte'
   import { nameOfIntern } from '../story/words.ts'
-  import { bearing, clock, sideOf } from './hud.ts'
+  import { bearing, clock, isInFight, sideOf } from './hud.ts'
   import { isShown, mostUseful } from './moments.ts'
   import OfferPanel from './OfferPanel.svelte'
   import type { Session } from './session.svelte.ts'
@@ -14,8 +14,8 @@
   let { session }: { session: Session } = $props()
   const { hud, device, yaw } = $derived(session)
   const verb = $derived(session.settings.gaitButtons === 'tap' ? 'Tap' : 'Hold')
-  /** During a fight only what helps in the fight shows. */
-  const isFighting = $derived(Boolean(hud?.hitBy || hud?.struck || hud?.watcher?.manner === 'attacks'))
+  const isFighting = $derived(hud !== undefined && isInFight(hud))
+  const floors = $derived(hud && session.isMapLarge ? floorsWith(hud.rooms) : [])
   const hint = $derived.by(() => {
     if (!hud || isFighting || hud.demand || hud.prompt || hud.offer || hud.knockedOutFor) return undefined
     if (!session.learned.moved && session.playedFor < 25) return device === 'touch' ? 'Drag on the left to walk. Drag on the right to look.'
@@ -28,7 +28,7 @@
   })
   /** What the player has to know shows even when captions of sounds and voices are off. */
   const captions = $derived(mostUseful(
-    session.captions.filter(caption => isShown(caption, session.settings.captions)), isFighting || hud?.demand || hud?.prompt || hud?.offer || hint ? 1 : 2))
+    session.captions.filter(caption => isShown(caption, session.settings.captions)), session.teachesFighting && device === 'touch' ? 0 : isFighting || hud?.demand || hud?.prompt || hud?.offer || hint ? 1 : 2))
   const watchWords = { attacks: 'is fighting you', watches: 'sees you', helps: 'is with you' }
   const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Tap once') : hud?.prompt?.text)
   function giveIn() {
@@ -139,6 +139,12 @@
         {#if hud.prompt}{@render action()}{/if}
       {:else if hud.prompt}{@render action()}
       {:else if hint}<p class="hint">{hint}</p>{/if}
+      {#if session.teachesFighting}
+        <p class="lesson" role="status">
+          {#if device === 'touch'}<span><b>Strike</b> to hit back</span> <span><b>Evade</b> to dodge</span>
+          {:else}<span><kbd>{nameOf('light', device)}</kbd>Strike</span> <span><kbd>{nameOf('evade', device)}</kbd>Evade</span>{/if}
+        </p>
+      {/if}
       {#if hud.reading && !isFighting && !hud.demand && !hud.offer && !hud.knockedOutFor}
         <p class="reading" class:fresh={hud.reading.isFresh} role={hud.reading.isFresh ? 'status' : undefined}>{hud.reading.text}</p>
       {/if}
@@ -155,14 +161,22 @@
 
   {#if hud.knockedOutFor}<div class="dark" aria-hidden="true"></div>{/if}
   {#if session.isMapLarge}
-    <section class="plan" aria-label="Floor plan">
+    <section class="plan" class:whole={floors.length > 1} aria-label="Floor plan">
       <header>
-        <h2>{floorOf(hud.player.position).name}</h2>
+        <h2>{floors.length > 1 ? 'Every floor' : floors[0]?.name}</h2>
         <button class="button quiet" tabindex="-1" onclick={() => (session.isMapLarge = false)}>
           Close{device === 'touch' ? '' : ` (${nameOf('map', device)})`}
         </button>
       </header>
-      <FloorMap {hud} {yaw} large />
+      <div class="floors">
+        {#each floors as floor (floor.name)}
+          {@const isHere = floor === floorOf(hud.player.position)}
+          <div class="floor" class:here={isHere}>
+            {#if floors.length > 1}<h3>{floor.name}{#if isHere}<b>You are here</b>{/if}</h3>{/if}
+            <FloorMap {hud} {yaw} {floor} large />
+          </div>
+        {/each}
+      </div>
       {#if hud.closing}<p class="closes">{hud.closing.rooms} {hud.closing.isOne ? 'closes' : 'close'} in {clock(hud.closing.seconds)}.</p>{/if}
       <p>The blue arrow is you. The shift keeps running while you read.</p>
     </section>
@@ -223,6 +237,8 @@
   /* Most things show no sign, so only a real one gets a box. */
   .reading { color: var(--muted); font-size: 0.85rem; text-shadow: 0 1px 3px #000; }
   .reading.fresh { padding: 0.35rem 0.8rem; background: var(--glass); color: var(--paper); border-left: 3px solid var(--paper); font-size: inherit; font-weight: 600; }
+  .lesson { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.25rem; padding: 0.5rem 0.9rem; background: var(--glass); font-weight: 600; }
+  .lesson span { white-space: nowrap; }
   .out { font-size: 1.4rem; font-weight: 700; }
   .healing > i { height: 0.5rem; width: 14rem; margin-top: 0.4rem; }
   .demand { display: grid; gap: 0.5rem; padding: 0.6rem 0.9rem; background: var(--glass); border-left: 3px solid var(--stop-light); font-weight: 600; }
@@ -249,6 +265,11 @@
     max-height: 96dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.75rem; padding: 1.25rem;
     background: var(--paper); color: var(--ink); box-shadow: 0 1rem 4rem rgb(0 0 0 / 0.7);
   }
+  .floors { min-height: 0; }
+  .whole { width: min(94vw, 84rem, (100dvh - 11rem) * 3.2); }
+  .whole .floors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 1.25rem; }
+  .floor h3 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.6rem; margin-bottom: 0.3rem; font-size: 1rem; font-weight: 700; line-height: 1.3; }
+  .floor h3 b { color: var(--pen); }
   .plan header { white-space: nowrap; gap: 1rem; display: flex; justify-content: space-between; align-items: center; }
   .plan h2 { font-size: 1.5rem; font-weight: 780; font-stretch: 118%; letter-spacing: -0.02em; }
   .plan p { color: var(--ink-soft); }
@@ -267,6 +288,10 @@
     .word { font-size: 0.875rem; }
     .plan { padding: 0.75rem; gap: 0.4rem; width: min(94vw, 100dvh - 2rem); }
     .plan p:not(.closes) { display: none; }
+    .whole { width: min(94vw, (100dvh - 7rem) * 3.2); }
+    .whole h2 { font-size: 1.1rem; }
+    .whole .floors { gap: 0.6rem; }
+    .floor h3 { flex-wrap: nowrap; gap: 0.3rem; font-size: 0.75rem; white-space: nowrap; }
   }
   @media (max-width: 40rem) and (orientation: portrait) {
     .play { grid-template: 'status map' max-content 'alerts alerts' auto 'centre centre' 1fr / minmax(0, 1fr) auto; }
@@ -313,5 +338,12 @@
     .touch .alerts:has(.danger) ~ .centre .prompt, .touch .demand ~ .prompt { display: none; }
     .touch .demand { gap: 0.3rem; padding: 0.35rem 0.5rem; font-size: 0.8rem; line-height: 1.2; }
     .touch .demand .button { padding: 0.3rem; font-size: 0.9rem; }
+  }
+  /* Upright, the floor she is on takes the whole width and the others share the row below. */
+  @media (orientation: portrait) {
+    .whole { width: min(94vw, (100dvh - 12rem) * 0.72); padding: 0.75rem; gap: 0.5rem; }
+    .whole > p:not(.closes) { display: none; }
+    .whole .floors { grid-template-columns: 1fr 1fr; gap: 0.4rem 0.75rem; }
+    .floor.here { order: -1; grid-column: 1 / -1; }
   }
 </style>

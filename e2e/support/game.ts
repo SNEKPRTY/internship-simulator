@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test'
+import { isInFight, readHud } from '../../src/interface/hud.ts'
 import type { TestHook } from '../../src/interface/test-hook.ts'
 import { roomIds, roomNames, type RoomId } from '../../src/office/office.ts'
 import { direction, distance } from '../../src/simulation/points.ts'
@@ -41,6 +42,19 @@ export function seedWhereNiaMustLeave(kind: StartKind): number {
     if (state.warning?.closing.includes(state.interns.nia.room)) return seed
   }
   throw new Error(`Nia's room never closes first from ${kind}.`)
+}
+
+/** Find a round in which somebody fights a Nia who stands still, before any scene plays. */
+export function roundWithAFight(): { seed: number; at: number } {
+  for (let seed = 1; seed <= 100; seed++) {
+    const { state, step } = createSimulation(seed, 'normal')
+    while (state.phase === 'playing' && !state.scenes.playing && state.now < 120) {
+      step(idleInput)
+      const hud = readHud(state)
+      if (isInFight(hud) && !hud.demand && !hud.offer && !hud.knockedOutFor) return { seed, at: state.now }
+    }
+  }
+  throw new Error('Nobody fights a Nia who stands still.')
 }
 
 /** Plays through the real keys and buttons. The hook only reads the state, steps time and picks a start. */
