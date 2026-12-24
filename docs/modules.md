@@ -13,7 +13,7 @@ Coordinates are metres. Y is up. Facing and yaw are radians: 0 looks along +Z an
 | Rooms | `src/view/office/`, `plans/`, `public/office/` | Plain boxes from the collision shapes |
 | Sound | `src/audio/`, `tools/audio/`, `public/audio/` | Synthesized effects |
 | Browser suite | `e2e/`, `playwright.config.ts`, `docs/playtest-plan.md` | One short test |
-| Rivals | `src/rivals/` | Rivals only leave a closing room |
+| Rivals | `src/rivals/` | None |
 | Combat | `src/combat/` | Nothing happens |
 | Lockout and hidden exits | `src/lockout/`, `src/exits/` | Working. The rooms have no art for the exits yet |
 | Interface | `src/interface/App.svelte`, new components beside it, `controls.ts`, `hud.ts`, `menus.ts`, `settings.ts`, `style.css` | Plain text and buttons |
@@ -31,6 +31,14 @@ Change a file that another piece owns only for a one-line connection, and say so
 - End somebody's round only with `endFor` in `src/round/contest.ts`. It settles places and releases once.
 - Gas reaches an intern when `isInGas` in `src/lockout/pocket.ts` says so: in a sealed room, or outside the last safe pocket.
 - Call `notify` for anything the player must be able to read. Emit an event for anything only sound or animation needs. The list is `GameEvents`.
+
+### Rivals
+
+Each rival runs through the same steps every tick: `senses.ts` updates what they saw and heard, `stance.ts` decides what somebody means to them, and `rivals.ts` acts on the most urgent thing. `temperaments.ts` holds every number and line that makes Celeste, Aaron and Marisol different, so tune them there.
+
+A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what that rival perceived. Do not read another intern's position in a decision unless a contact, a sound or a blow gave it to them.
+
+Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time.
 
 ## View
 

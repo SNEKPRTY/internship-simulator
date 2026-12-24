@@ -58,9 +58,10 @@ test('a severely injured player with no stamina can leave any closing room in ti
         Object.assign(nia, { room, position: farCorners[room] })
         const route = routeTo(room, new Set([goal]), new Set(open))
         if (!route) throw new Error(`No way from ${room} to ${goal}.`)
-        // Everybody else is already there, so only this room closes.
+        // Everybody else is already there, so only this room closes. They are out cold, because this measures the way
+        // out and not a fight on it.
         for (const other of [state.interns.celeste, state.interns.aaron, state.interns.marisol])
-          Object.assign(other, { room: goal, position: { x: 7, z: 6 } })
+          Object.assign(other, { room: goal, position: { x: 7, z: 6 }, knockedOutUntil: Infinity })
         Object.assign(state, {
           open: [...open],
           warning: { closing: [room], retained: open.filter(each => each !== room), routes: { [room]: route }, issuedAt: 0, sealsAt: contractions[0].lead },
