@@ -1,5 +1,5 @@
 import { roomIds } from '../src/office/office.ts'
-import { expect, roundWithAFight, seedWhereNiaMustLeave, test, words } from './support/game.ts'
+import { expect, roundWithAFight, seedWhereNiaMustLeave, seedWhereStayingLoses, test, words } from './support/game.ts'
 import { findWinningRound, millisecondsFor } from './support/walking.ts'
 
 test('J1 a player starts a shift and walks in real time', async ({ page, game }) => {
@@ -51,7 +51,7 @@ test('J11 a defeat gives its cause, and the keyboard alone restarts the round', 
 })
 
 test('J11b the long shift plays the whole building, and so does its next try', async ({ page, game }) => {
-  await game.open()
+  await game.open(seedWhereStayingLoses('whole-office'))
   await expect(page.getByRole('button', { name: words.start })).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('button', { name: words.startLong })).toBeFocused()

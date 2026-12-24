@@ -195,9 +195,9 @@ test('the screen knows when Nia has put the item down, although Celeste has not 
 })
 
 /** The long shift after its quiet start, with every room still open and Celeste two rooms away from Nia. */
-function longOpening(now: number): World {
-  const random = seededRandom(5)
-  const state = startState(5, 'whole-office', random)
+function longOpening(now: number, seed = 5): World {
+  const random = seededRandom(seed)
+  const state = startState(seed, 'whole-office', random)
   Object.assign(state, { pickups: [], shelves: [], now })
   const { nia, celeste, ...others } = state.interns
   for (const other of Object.values(others)) other.outcome = 'incapacitated'
@@ -232,4 +232,18 @@ test('Celeste does not come looking for somebody she trusts, or while the offer 
   talking.state.offer.state = 'open'
   run(talking, 90)
   expect(said(talking, /mine/i)).toBe(false)
+})
+
+test('ignoring the demand in the opening costs one blow, and then Celeste leaves Nia alone for minutes', () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const world = longOpening(demandRules.seeksFrom, seed)
+    run(world, 120, () => said(world, /that was your warning/i))
+    expect(said(world, /that was your warning/i)).toBe(true)
+    const { nia } = world.state.interns
+    const { health } = nia
+    expect(health).toBeLessThan(100)
+    expect(health).toBeGreaterThan(80)
+    run(world, 120)
+    expect(nia.health).toBe(health)
+  }
 })

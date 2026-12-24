@@ -32,10 +32,16 @@ export const demandRules = {
   insistsFor: 14,
   /** Once they have cost her this much health, they have made their point. */
   hurtsUpTo: 25,
+  /** Before any room has shut, one blow is enough, and then Nia has peace from them until about the first seal. */
+  opening: { hurtsUpTo: 1, leavesAloneFor: 300 },
 } as const
 
 /** `held` counts how many of the item Nia had, since she can carry two of a kind. */
 export type Demand = { item?: Item; held: number; room: RoomId; until: number; healthThen: number }
+
+/** Every room is still open. */
+export const isOpening = ({ state: { open, roundRooms } }: World) => open.length === roundRooms.length
+const rulesFor = (world: World) => (isOpening(world) ? demandRules.opening : demandRules)
 
 const countOf = (nia: Intern, item: Item | undefined) => nia.carrying.filter(each => each === item).length
 
@@ -52,11 +58,10 @@ export function press(world: World, rival: Intern, mind: Mind, temperament: Temp
     const [least, most] = demandRules.comesAfterSeal
     mind.pressing = { open: open.length, at: now + least + world.random() * (most - least) }
   }
-  const isOpening = open.length === state.roundRooms.length
   // Everybody has the first stretch to find their feet, and a closing room or the last one is threat enough.
-  const isQuietTime = !state.warning && !state.pocket && (!isOpening || now >= demandRules.seeksFrom) && state.offer.state !== 'open'
+  const isQuietTime = !state.warning && !state.pocket && (!isOpening(world) || now >= demandRules.seeksFrom) && state.offer.state !== 'open'
   if (!isQuietTime || mind.hasMadeThePoint || mind.pressing.isDone || now < mind.pressing.at) return false
-  if (isOpening && focus?.id !== 'nia') return seek(world, rival, mind, focus, seconds)
+  if (isOpening(world) && focus?.id !== 'nia') return seek(world, rival, mind, focus, seconds)
   if (focus?.id !== 'nia' || focus.stance !== 'follow' || !focus.contact.isVisible || !canAct(nia)) return false
   if (distance(rival.position, focus.contact.position) > demandRules.speaksWithin)
     return goTo(world, rival, mind, focus.contact.position, 'walk', seconds, demandRules.speaksWithin * 0.9) !== 'blocked'
@@ -127,15 +132,15 @@ export function settleDemand(world: World, rival: Intern, mind: Mind): void {
     return
   }
   const contact = mind.contacts.get('nia')
-  const hasMadeThePoint = contact?.isVisible && !contact.isDown && insists.healthThen - contact.health >= demandRules.hurtsUpTo
+  const hasMadeThePoint = contact?.isVisible && !contact.isDown && insists.healthThen - contact.health >= rulesFor(world).hurtsUpTo
   if (hasMadeThePoint) {
     // A demand in the opening is a first taste, so they may come back once rooms have shut.
-    mind.hasMadeThePoint = world.state.open.length < world.state.roundRooms.length
+    mind.hasMadeThePoint = !isOpening(world)
     speak(world, rival, 'That was your warning. Stay out of my way.')
   } else if (!isPutDown(world, mind, insists) && !hasLeft(world, rival, mind, insists)) return
   mind.insists = undefined
   mind.grudges.delete('nia')
-  mind.spared.set('nia', now + demandRules.leavesAloneFor)
+  mind.spared.set('nia', now + rulesFor(world).leavesAloneFor)
 }
 
 function awaitAnswer(world: World, rival: Intern, mind: Mind, demand: Demand, focus: Focus | undefined, seconds: number): boolean {
@@ -149,7 +154,7 @@ function awaitAnswer(world: World, rival: Intern, mind: Mind, demand: Demand, fo
   const contact = mind.contacts.get('nia')
   if (hasPutItDown || hasLeft(world, rival, mind, demand)) {
     mind.demand = undefined
-    mind.spared.set('nia', now + demandRules.leavesAloneFor)
+    mind.spared.set('nia', now + rulesFor(world).leavesAloneFor)
     if (hasPutItDown) speak(world, rival, 'Smart. Now go.')
     return false
   }

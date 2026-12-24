@@ -16,7 +16,7 @@ import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
 import { takeShot, wantsArm, weaponOf } from './arms.ts'
 import { stepDealings } from './dealings.ts'
-import { press, settleDemand, showDemand } from './demands.ts'
+import { isOpening, press, settleDemand, showDemand } from './demands.ts'
 import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
 import { chooseFocus, finisherFor, isFinalStand, sparedBy, type Focus } from './stance.ts'
@@ -385,7 +385,9 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     mind.nextStrikeAt = Math.min(mind.nextStrikeAt, lastHit.at + least + world.random() * (most - least))
   }
   if (now < mind.nextStrikeAt) return true
-  const isHeavy = rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
+  // The one blow for a demand in the opening is a warning, so it is a light one.
+  const isWarning = id === 'nia' && mind.insists !== undefined && isOpening(world)
+  const isHeavy = !isWarning && rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
   if (strike(world, rival, isHeavy, { at: other, spares: sparedBy(world, rival, mind, id) })) {
     const { seconds: length } = blowOf(rival, isHeavy)
     mind.nextStrikeAt = now + length + temperament.secondsBetweenStrikes * (0.6 + world.random() * 0.8)
