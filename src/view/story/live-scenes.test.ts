@@ -4,7 +4,7 @@ import { distance, segmentTouches } from '../../simulation/points.ts'
 import { seededRandom } from '../../simulation/random.ts'
 import { startState } from '../../simulation/starts.ts'
 import type { OfferChoice } from '../../simulation/types.ts'
-import { answerScene, coverScene, offerScene, witnessScene } from '../../story/missing-file.ts'
+import { accusedScene, answerScene, coverScene, offerScene, partnerScene, witnessScene } from '../../story/missing-file.ts'
 import { filmLive, stageRound } from './live-scenes.ts'
 
 const random = seededRandom(5)
@@ -12,7 +12,7 @@ const terms = { offeredBy: 'celeste', accused: 'aaron', heardBy: [], sawAccusedL
 
 function openTalk() {
   const state = startState(1, 'normal', random)
-  Object.assign(state.offer, { state: 'open', terms })
+  Object.assign(state.offer, { state: 'open', terms, partner: 'marisol' })
   return state
 }
 
@@ -72,4 +72,22 @@ test('a scene turns people without touching the round, and films nobody when nob
   expect(state).toEqual(before)
   expect(filmLive(coverScene, state, 1.6)).toBeUndefined()
   expect(filmLive('something else', state, 1.6)).toBeUndefined()
+})
+
+test('Nia tells Aaron, and Marisol agrees to stand with Aaron', () => {
+  const state = openTalk()
+  const speakers = (scene: string) => filmLive(scene, state, 1.6)!.map(({ speaker }) => speaker)
+  expect(speakers(accusedScene)).toEqual(['Nia', 'Aaron', 'Nia', 'Aaron'])
+  expect(speakers(partnerScene)).toEqual(['Nia', 'Marisol', 'Aaron'])
+})
+
+test('from cover, whoever follows the sound walks up to where they really are', () => {
+  const state = openTalk()
+  const { nia, marisol } = state.interns
+  Object.assign(nia, { position: { x: 15, z: 19.5 } })
+  Object.assign(marisol, { position: { x: 16.5, z: 22 }, mood: 'investigating' })
+  const [passing, after] = filmLive(coverScene, state, 1.6)!
+  expect(stageRound(state, passing!, 0).interns.marisol.position).not.toEqual(marisol.position)
+  expect(distance(stageRound(state, passing!, 1).interns.marisol.position, marisol.position)).toBeCloseTo(0)
+  expect(after!.line).toBe('Marisol went after the sound. Not me.')
 })
