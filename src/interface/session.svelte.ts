@@ -1,4 +1,4 @@
-import type { Point, Notice, OfferChoice, Simulation, StartKind } from '../simulation/types.ts'
+import type { Point, OfferChoice, Simulation, StartKind } from '../simulation/types.ts'
 import { idleInput, startKinds, tickSeconds, type GameState, type InternId, type Input } from '../simulation/types.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import type { Look } from '../view/camera.ts'
@@ -12,14 +12,13 @@ import { Sound } from '../audio/sound.ts'
 import type { Loss } from './words.ts'
 import { direction, facingOf } from '../simulation/points.ts'
 import { hasOffer } from '../story/offer.ts'
-import { missingFile } from '../story/missing-file.ts'
+import { addCaption, soundSceneOf, type Caption } from './moments.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31)
 
 export type Phase = 'title' | 'opening' | 'playing' | 'paused' | 'memory' | 'ending' | 'result'
 export type Panel = 'settings' | 'help'
-export type Caption = { id: number; kind: Notice['kind']; speaker?: string; text: string; until: number }
 export type Cue = { id: number; from: Point; until: number }
 export type Result =
   | { won: true; way: 'released' | 'escaped'; beside?: InternId; parting?: Parting; minutes: string }
@@ -236,6 +235,8 @@ export class Session {
     }
     if ((command === 'back' || command === 'start') && this.phase === 'paused') return this.resume()
     if (command === 'back' && this.phase === 'opening') return this.play()
+    if (command === 'back' && this.phase === 'memory') return this.finishScene()
+    if (command === 'back' && this.phase === 'ending') return this.finishEnding()
     steerMenu(command === 'start' ? 'confirm' : command)
   }
 
@@ -247,7 +248,7 @@ export class Session {
     if (this.phase === 'playing' && !this.#isStepped) this.#advance(seconds)
     else if (this.phase === 'title' && !this.settings.lessMotion) this.controls.yaw += seconds * 0.04
     this.yaw = this.controls.yaw
-    this.sound.update(this.phase === 'memory' && this.scene !== missingFile ? 'playing' : this.phase, this.yaw, seconds)
+    this.sound.update(soundSceneOf(this.phase, this.scene), this.yaw, seconds)
     if (this.phase === 'opening' || this.phase === 'memory' || this.phase === 'ending') return
     const { yaw, pitch } = this.controls
     this.#view?.draw(this.#simulation.state, this.phase === 'paused' ? 0 : seconds, {
@@ -328,8 +329,7 @@ export class Session {
         text = `${text.replace(/\.$/, '')}, ${sideOf(degrees)}`
       }
       const speaker = named ?? (notice.kind === 'pa' ? 'PA' : undefined)
-      this.captions = [...this.captions.filter(old => old.text !== text), { id: notice.id, kind: notice.kind, speaker, text, until }]
-        .slice(-3)
+      this.captions = addCaption(this.captions, { id: notice.id, kind: notice.kind, speaker, text, until }, this.settings.captions)
     }
   }
 

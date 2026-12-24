@@ -7,6 +7,7 @@ import { isStillOrQuiet } from '../simulation/awareness.ts'
 import { canHear, canSee, hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import { seededRandom } from '../simulation/random.ts'
+import { setRegard } from '../simulation/regards.ts'
 import type { Intern, InternId, OfferChoice, Pickup, Point } from '../simulation/types.ts'
 import { activeInterns, canAct, notify, type System, type World } from '../simulation/world.ts'
 import { stepAccused } from './accused.ts'
@@ -123,9 +124,8 @@ const isStaying = ({ state }: World, { room }: Pick<Intern, 'room'>) =>
 const say = (world: World, speaker: Intern, line: string) =>
   notify(world, { kind: 'speech', text: `${nameOfIntern[speaker.id]}: ${line}`, position: { ...speaker.position } })
 
-function regard(intern: Intern, about: InternId, opinion: 'trusts' | 'blames') {
-  intern.regards = { ...intern.regards, [about]: opinion }
-}
+/** What an answer to the offer leaves behind outlasts anything the rivals tell each other. */
+const regard = (intern: Intern, about: InternId, opinion: 'trusts' | 'blames') => setRegard(intern, about, opinion, true)
 
 /** Record once who saw a heal being taken. Everything said about it later rests on this. */
 function watch(world: World, memory: Memory) {

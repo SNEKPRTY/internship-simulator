@@ -2,6 +2,7 @@ import { nameOf } from '../combat/fighters.ts'
 import { roomNames } from '../office/office.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
+import { isLastingRegard, setRegard } from '../simulation/regards.ts'
 import { pick } from '../simulation/random.ts'
 import type { Intern, InternId } from '../simulation/types.ts'
 import { activeInterns, canAct, isKnockedOut, notify, type World } from '../simulation/world.ts'
@@ -70,17 +71,12 @@ function say(world: World, speaker: Intern, line: string) {
     notify(world, { kind: 'speech', text: `${nameOf(speaker.id)}: ${line}`, position: { ...speaker.position } })
 }
 
-function regard(holder: Intern, about: InternId, opinion: 'trusts' | 'blames' | undefined) {
-  const { [about]: _old, ...rest } = holder.regards ?? {}
-  holder.regards = opinion ? { ...rest, [about]: opinion } : rest
-}
-
 // ---- Truces ----
 
 function endTruce({ state: { interns } }: World, dealings: Dealings, truce: Truce) {
   dealings.truces.splice(dealings.truces.indexOf(truce), 1)
   for (const [holder, about] of [[truce.by, truce.to], [truce.to, truce.by]] as const)
-    if (interns[holder].regards?.[about] === 'trusts') regard(interns[holder], about, undefined)
+    if (interns[holder].regards?.[about] === 'trusts') setRegard(interns[holder], about, undefined)
 }
 
 /** A truce ends at the next seal, when a partner is hit by the other, or when Celeste sees a better deal. */
@@ -124,7 +120,7 @@ function repayNia(world: World, dealings: Dealings) {
   if (dealings.hasThankedNia || offer.choice !== 'back-accusation' || !canAct(celeste)) return
   dealings.hasThankedNia = true
   say(world, celeste, 'You backed me up, Nia. I owe you until the next room shuts.')
-  regard(celeste, 'nia', 'trusts')
+  setRegard(celeste, 'nia', 'trusts')
   dealings.truces.push({ by: 'celeste', to: 'nia', roomsOpen: open.length })
 }
 
@@ -136,8 +132,8 @@ const truceLines = {
 
 /** Two interns agree to leave each other alone until the next room seals. */
 export function makeTruce(world: World, by: Intern, to: Intern) {
-  regard(by, to.id, 'trusts')
-  regard(to, by.id, 'trusts')
+  setRegard(by, to.id, 'trusts')
+  setRegard(to, by.id, 'trusts')
   dealingsOf(world).truces.push({ by: by.id, to: to.id, roomsOpen: world.state.open.length })
 }
 
@@ -187,13 +183,34 @@ function shareWarning(world: World, dealings: Dealings) {
   }
 }
 
+/** Somebody who was attacked without a reason tells whoever they meet to look out. */
+function warnAboutAggressors(world: World, dealings: Dealings) {
+  const { interns, now } = world.state
+  const rivals = activeInterns(world).filter(each => isRival(each) && canAct(each))
+  for (const teller of rivals) {
+    for (const about of mindOf(teller, now).attackedBy) {
+      if (interns[about].outcome) continue
+      for (const listener of rivals) {
+        const key = `look out ${about} ${listener.id}`
+        if (listener === teller || listener.id === about || dealings.told.has(key)) continue
+        if (!isSureOf(teller, listener, now) || !isBesideOf(world, teller, listener, dealRules.talkWithin)) continue
+        dealings.told.add(key)
+        if (mindOf(listener, now).aggressors.has(about)) continue
+        mindOf(listener, now).aggressors.add(about)
+        say(world, teller, `${nameOf(listener.id)}, look out for ${nameOf(about)}. I did nothing and got hit.`)
+      }
+    }
+  }
+}
+
 // ---- Accusations ----
 
 function blame(world: World, dealings: Dealings, holder: Intern, about: InternId, wrongAbout?: Knockout) {
+  if (isLastingRegard(holder, about)) return
   if (!isRival(holder) || holder.id === about || holder.regards?.[about] === 'blames') return
   if (holder.regards?.[about] === 'trusts' && !dealings.truces.some(({ by, to }) =>
     [by, to].includes(holder.id) && [by, to].includes(about))) return
-  regard(holder, about, 'blames')
+  setRegard(holder, about, 'blames')
   dealings.blames.push({ holder: holder.id, about, until: world.state.now + dealRules.blameSeconds, wrongAbout })
 }
 
@@ -201,7 +218,7 @@ function forgive(world: World, dealings: Dealings, isOver: (entry: Dealings['bla
   dealings.blames = dealings.blames.filter(entry => {
     if (!isOver(entry)) return true
     const holder = world.state.interns[entry.holder]
-    if (holder.regards?.[entry.about] === 'blames') regard(holder, entry.about, undefined)
+    if (holder.regards?.[entry.about] === 'blames') setRegard(holder, entry.about, undefined)
     return false
   })
 }
@@ -292,4 +309,5 @@ export function stepDealings(world: World, blows: readonly Blow[]): void {
   repayNia(world, dealings)
   offerTruces(world, dealings)
   shareWarning(world, dealings)
+  warnAboutAggressors(world, dealings)
 }

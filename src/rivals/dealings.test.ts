@@ -3,6 +3,7 @@ import mitt from 'mitt'
 import { stepCombat } from '../combat/combat.ts'
 import { distance } from '../simulation/points.ts'
 import { roomOf } from '../simulation/geometry.ts'
+import { setRegard } from '../simulation/regards.ts'
 import { seededRandom } from '../simulation/random.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type InternId, type Point } from '../simulation/types.ts'
@@ -231,6 +232,42 @@ test('somebody who wakes up tells the rival who blamed the wrong person', () => 
   })
   expect(heard(world, /Aaron: It wasn’t Nia. Celeste did this to me/)).toBe(true)
   expect(marisol.regards).toEqual({ celeste: 'blames' })
+})
+
+test('blame that the story set stays when an accusation about the same person fades', () => {
+  const world = bodyFound(false)
+  const { marisol, nia } = world.state.interns
+  run(world, 1.5)
+  expect(marisol.regards?.nia).toBe('blames')
+  setRegard(marisol, 'nia', 'blames', true)
+  nia.outcome = 'incapacitated'
+  run(world, 65)
+  expect(marisol.regards?.nia).toBe('blames')
+})
+
+const swingsAtNia = (wasAttacked: boolean) => {
+  const world = stage({ aaron: { x: 16, z: 15.5 }, celeste: { x: 16, z: 13 }, nia: { x: 25, z: 1 } }, ['G1', 'G2', 'G3', 'G4'])
+  const { aaron, celeste, nia } = world.state.interns
+  aaron.facing = Math.PI
+  run(world, tickSeconds)
+  // Celeste was not there when it happened.
+  if (wasAttacked) world.events.emit('hit', { intern: 'aaron', by: 'nia', damage: 14 })
+  run(world, 1.5, () => {
+    Object.assign(aaron, { position: { x: 16, z: 15.5 }, facing: Math.PI })
+    Object.assign(celeste, { position: { x: 16, z: 13 }, facing: 0 })
+  })
+  aaron.outcome = 'escaped'
+  Object.assign(nia, { position: { x: 16, z: 17 }, room: 'G4' })
+  run(world, 1, () => { celeste.facing = 0 })
+  let swings = 0
+  world.events.on('swing', () => { swings++ })
+  run(world, 6)
+  return swings
+}
+
+test('somebody attacked for no reason tells the next person, who then needs less of an edge to act', () => {
+  expect(swingsAtNia(false)).toBe(0)
+  expect(swingsAtNia(true)).toBeGreaterThan(0)
 })
 
 test('blame fades', () => {

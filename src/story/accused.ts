@@ -3,6 +3,7 @@ import { offerAction } from '../player/action.ts'
 import { makeTruce } from '../rivals/dealings.ts'
 import { canHear, canSee, hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
+import { setRegard } from '../simulation/regards.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { activeInterns, canAct, notify, type World } from '../simulation/world.ts'
 import { accusedScene, partnerScene } from './missing-file.ts'
@@ -56,7 +57,7 @@ export function stepAccused(world: World, play: (scene: string) => void): void {
     if (!offerAction(world, { action: 'talk', text: `Tell ${name} what ${nameOfIntern[terms.offeredBy]} says`, label: 'Talk' })) return
     offer.accused = 'told'
     followings.set(world, { until: now + accusedRules.followsFor })
-    accused.regards = { ...accused.regards, nia: 'trusts' }
+    setRegard(accused, 'nia', 'trusts', true)
     const words = accusedWords(terms, sawTheft(state, terms))
     say(world, nia, words.news)
     say(world, accused, words.reply)
