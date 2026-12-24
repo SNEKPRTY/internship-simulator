@@ -58,8 +58,8 @@ const exitsIn = ({ exit, exits }: { exit?: HiddenExit; exits?: HiddenExit[] }) =
 const copierSeconds = 6
 const passSeconds = 1.5
 /** How far the copier's light is along the glass, from 0 to 1, or nothing while it rests. */
-export function copierPass({ now, copierRanAt }: { now: number; copierRanAt?: number }): number | undefined {
-  const ran = copierRanAt === undefined ? -1 : now - copierRanAt
+export function copierPass(now: number, ranAt: number | undefined): number | undefined {
+  const ran = ranAt === undefined ? -1 : now - ranAt
   return ran >= 0 && ran < copierSeconds ? ran % passSeconds / passSeconds : undefined
 }
 
@@ -68,13 +68,15 @@ export function openClues(): ViewPart {
   const group = new THREE.Group()
   const heals = new Map<string, THREE.Group>()
   const tells = new Map<string, ReturnType<typeof makeTell>>()
-  const scan = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.02), new THREE.MeshBasicMaterial({ color: 0xd8ffe6 }))
-  const copier = new THREE.Group()
-  const [first] = copiers as [typeof copiers[number]]
-  standAt(copier, first.position)
-  copier.rotation.y = -first.turn * Math.PI / 2
-  copier.add(scan)
-  group.add(copier)
+  const scans = copiers.map(({ room, position: place, turn }) => {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.02), new THREE.MeshBasicMaterial({ color: 0xd8ffe6 }))
+    const copier = new THREE.Group()
+    standAt(copier, place)
+    copier.rotation.y = -turn * Math.PI / 2
+    copier.add(bar)
+    group.add(copier)
+    return { room, bar }
+  })
 
   const tellFor = ({ room, position }: Pick<HiddenExit, 'room' | 'position'>) => {
     const key = `${position.x},${position.z}`
@@ -114,10 +116,12 @@ export function openClues(): ViewPart {
         standAt(heal, position)
         heal.visible = true
       }
-      const pass = copierPass({ now: state.now, copierRanAt: state.copierRuns?.G4?.at })
-      scan.visible = pass !== undefined
-      // Under the front edge of the lid.
-      scan.position.set(-0.36 + (pass ?? 0) * 0.46, 0.96, -0.21)
+      for (const { room, bar } of scans) {
+        const pass = copierPass(state.now, state.copierRuns?.[room]?.at)
+        bar.visible = pass !== undefined
+        // Under the front edge of the lid.
+        bar.position.set(-0.36 + (pass ?? 0) * 0.46, 0.96, -0.21)
+      }
       for (const { panel } of tells.values()) panel.visible = false
       for (const exit of exitsIn(state)) showExit(exit)
     },

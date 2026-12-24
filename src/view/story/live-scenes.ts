@@ -41,13 +41,20 @@ function reach(state: GameState, from: Point, to: Point): Point {
   return from
 }
 
+/** Lamps and screens on the counters reach up to a face. They stand where `plans/ground.ts` puts them. */
+const onCounters: readonly Point[] = [
+  { x: 9.6, z: 5.1 }, { x: 15.8, z: 0.5 }, { x: 5.6, z: 17.1 },
+  { x: 6.6, z: 5 }, { x: 8.2, z: 5 }, { x: 3.6, z: 17 }, { x: 7.7, z: 17 },
+]
+const around = ({ x, z }: Point, half: number) => ({ minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half })
+
 /** Whether a camera here sees somebody, with no wall and nobody else in the way. */
 function isInView(state: GameState, from: Point, of: Point): boolean {
   const boxes = barriersAlong(from, of, barriersFor(state))
   if (!boxes || boxes.tall.some(box => segmentTouches(from, of, box, 0.05))) return false
+  if (onCounters.some(thing => segmentTouches(from, of, around(thing, 0.26)))) return false
   return !Object.values(state.interns).some(({ position: { x, z }, outcome }) =>
-    outcome !== 'escaped' && distance({ x, z }, of) > 0.1 &&
-    segmentTouches(from, of, { minX: x - 0.24, maxX: x + 0.24, minZ: z - 0.24, maxZ: z + 0.24 }))
+    outcome !== 'escaped' && distance({ x, z }, of) > 0.1 && segmentTouches(from, of, around({ x, z }, 0.24)))
 }
 const turned = ({ x, z }: Point, by: number): Point => ({ x: x * Math.cos(by) + z * Math.sin(by), z: z * Math.cos(by) - x * Math.sin(by) })
 

@@ -33,6 +33,8 @@ export const offerRules = {
   looksAround: 1.8,
   answerWithin: 40,
   waitsForWitness: 30,
+  /** After this long, Celeste points out that nobody has come. */
+  nobodyCameAfter: 14,
   answerAfterWitness: 25,
   witnessSpeaksWithin: 4,
   /** Time for Nia to leave after exposing Celeste. */
@@ -79,6 +81,8 @@ type Memory = {
   /** When the exposed offerer starts to blame Nia. */
   blamesAt?: number
   hasAsked: boolean
+  /** When Celeste will say that nobody came. */
+  nobodyCameAt?: number
   roomsAtFirst?: number
   hasGivenUp: boolean
   /** Where Nia was when she began to slip past somebody who follows a sound. */
@@ -310,7 +314,8 @@ function close(world: World, choice?: OfferChoice) {
   for (const intern of Object.values(interns)) intern.errand = undefined
   if (!choice) notify(world, { kind: 'status', text: 'The offer is off.' })
   if (!offer.missionActive) return
-  const text = choice === 'limited-account' ? 'You gave your own account.' : 'You have not given your own account.'
+  const text = choice === 'limited-account' ? 'You gave your own account.'
+    : choice === 'back-accusation' ? `You said what ${nameOfIntern[offererId]} wanted, not what you saw.` : 'You have not given your own account yet.'
   notify(world, { kind: 'story', text: `A Heal for Your Word: ${text}` })
 }
 
@@ -323,6 +328,7 @@ function answer(world: World, terms: OfferTerms, choice: OfferChoice, memory: Me
   const isQuiet = isSafe(world, memory)
   if (choice === 'ask-witness') {
     memory.hasAsked = true
+    memory.nobodyCameAt = now + offerRules.nobodyCameAfter
     offer.choices = choicesFor(terms, memory)
     terms.expiresAt = Math.max(terms.expiresAt, now + offerRules.waitsForWitness)
     say(world, nia, 'Did anybody else see it?')
@@ -377,6 +383,10 @@ function holdOffer(world: World, terms: OfferTerms, memory: Memory, choice?: Off
   if (choice && isFacing && state.offer.choices.includes(choice)) return answer(world, terms, choice, memory)
   offerer.errand = { ...offerer.position }
 
+  if (!terms.witnessHasSpoken && memory.nobodyCameAt !== undefined && state.now >= memory.nobodyCameAt) {
+    memory.nobodyCameAt = undefined
+    say(world, offerer, 'See? Nobody. So, what do you say?')
+  }
   const witness = terms.witness && state.interns[terms.witness]
   if (!witness || terms.witnessHasSpoken || !canAct(witness)) return
   const isBeside = distance(witness.position, offerer.position) <= offerRules.witnessSpeaksWithin && isClear(world, witness, offerer)

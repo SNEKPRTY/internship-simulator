@@ -11,7 +11,7 @@ import { idleInput, tickSeconds, type GameEvents, type Input, type InternId, typ
 import type { World } from '../simulation/world.ts'
 import { beginFinisher, combatRules, evade, finishingOf, isBusy, stepCombat, strike } from './combat.ts'
 
-const { light, heavy, evade: dodge, knockout, finishers } = combatRules
+const { light, heavy, evade: dodge, knockout, finishers, tiredPace } = combatRules
 const east: Point = { x: 1, z: 0 }
 
 /**
@@ -44,14 +44,76 @@ function faceOff(gap = 1.2) {
   return { state, world, log, run, tap, knockOut, count, said, put, nia, celeste, aaron, marisol }
 }
 
-test('a light attack hurts a rival in reach once and costs no stamina', () => {
+test('a light attack hurts a rival in reach once and costs a little stamina', () => {
   const { tap, run, nia, celeste, count } = faceOff()
   tap({ attack: true })
   expect(celeste.health).toBe(100)
   run(1)
   expect(celeste.health).toBe(100 - light.damage)
-  expect(nia.stamina).toBe(100)
+  expect(nia.stamina).toBe(100 - light.stamina)
+  expect(light.stamina).toBeLessThan(heavy.stamina)
   expect([count('swing'), count('hit')]).toEqual([1, 1])
+})
+
+test('somebody out of stamina can still make a light attack, but slowly', () => {
+  const { tap, run, nia, celeste, said } = faceOff()
+  nia.stamina = light.stamina - 1
+  tap({ attack: true })
+  expect(nia.stamina).toBe(0)
+  run(light.landsAfter + 0.05)
+  expect(celeste.health).toBe(100)
+  run(light.landsAfter * tiredPace)
+  expect(celeste.health).toBe(100 - light.damage)
+  expect(said(/too tired/i)).toBe(false)
+})
+
+test('tapping light attack without a rest ends in slow attacks', () => {
+  const { run, count, state } = faceOff(6)
+  const swingsIn = (seconds: number) => {
+    const before = count('swing')
+    const end = state.now + seconds
+    while (state.now < end) run(0.1, { attack: true })
+    return count('swing') - before
+  }
+  const fresh = swingsIn(4)
+  swingsIn(8)
+  expect(swingsIn(4)).toBeLessThan(fresh * 0.75)
+})
+
+test('a second light hit soon after the first hurts but does not stop the answer', () => {
+  const { world, run, nia, celeste } = faceOff()
+  strike(world, nia, false)
+  run(light.landsAfter + light.staggers + 0.05)
+  expect(strike(world, celeste, true)).toBe(true)
+  run(light.seconds - light.landsAfter - light.staggers)
+  strike(world, nia, false)
+  run(heavy.landsAfter)
+  expect(celeste.health).toBe(100 - 2 * light.damage)
+  expect(nia.health).toBe(100 - heavy.damage)
+})
+
+test('a heavy hit stops an answer that a light hit would not', () => {
+  const { world, run, put, nia, celeste, aaron } = faceOff()
+  put(aaron, { x: 4, z: 11.4 }, Math.PI)
+  strike(world, nia, false)
+  strike(world, aaron, true)
+  run(light.landsAfter + light.staggers + 0.05)
+  strike(world, celeste, true)
+  run(1)
+  expect(celeste.health).toBe(100 - light.damage - heavy.damage)
+  expect(nia.health).toBe(100)
+})
+
+test('a light hit always stops a heal, even right after another', () => {
+  const { world, run, nia, celeste } = faceOff()
+  nia.carrying = ['heal']
+  strike(world, celeste, false)
+  run(light.seconds)
+  run(0.1, { heal: true })
+  expect(nia.healProgress).toBeDefined()
+  strike(world, celeste, false)
+  run(light.landsAfter + 0.05)
+  expect(nia.healProgress).toBeUndefined()
 })
 
 test('a heavy attack hits harder, lands later and spends stamina even on a miss', () => {
