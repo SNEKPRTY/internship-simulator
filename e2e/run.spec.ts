@@ -1,5 +1,5 @@
 import { roomIds } from '../src/office/office.ts'
-import { expect, roundWithAFight, seedWhereNiaMustLeave, seedWhereStayingLoses, test, words } from './support/game.ts'
+import { expect, roundWithADeal, roundWithAFight, seedWhereNiaMustLeave, seedWhereStayingLoses, test, words } from './support/game.ts'
 import { findWinningRound, millisecondsFor } from './support/walking.ts'
 
 test('J1 a player starts a shift and walks in real time', async ({ page, game }) => {
@@ -109,6 +109,18 @@ test('J17 the first fight shows how to strike and evade, once', async ({ page, g
   await game.advanceTo(at)
   await expect(page.getByText('is fighting you')).toBeVisible()
   await expect(lesson).toHaveCount(0)
+})
+
+test('J19 a player can offer somebody a deal with the keyboard', async ({ page, game }) => {
+  const { seed, at } = roundWithADeal()
+  await game.startFrom('normal', seed)
+  await game.advanceTo(at)
+  await expect(page.getByText(/Ask \w+ for a truce until the next room shuts$/)).toBeVisible()
+  await game.hold(['KeyE'])
+  const { interns } = await game.advance(100)
+  await game.hold([])
+  expect(Object.values(interns).filter(({ regards }) => regards?.nia === 'trusts')).toHaveLength(1)
+  await expect(page.getByRole('region', { name: words.regions.captions })).toContainText(/You and \w+ have a truce until the next room shuts\./)
 })
 
 test('J12 the same seed and keys replay the same round', async ({ game }) => {

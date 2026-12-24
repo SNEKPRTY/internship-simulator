@@ -64,7 +64,7 @@ type Dealings = {
   lastBlows: Map<InternId, { by: InternId; seenBy: InternId[] }>
 }
 const allDealings = new WeakMap<World, Dealings>()
-function dealingsOf(world: World): Dealings {
+export function dealingsOf(world: World): Dealings {
   const known = allDealings.get(world)
   if (known) return known
   const dealings: Dealings = {
@@ -78,12 +78,12 @@ function dealingsOf(world: World): Dealings {
 const isRival = ({ id }: Intern) => id !== 'nia'
 /** Nia decides for herself, so she has no temperament. */
 const temperamentOf = ({ id }: Intern) => (id === 'nia' ? undefined : temperaments[id])
-const isBesideOf = (world: World, one: Intern, other: Intern, metres: number) =>
+export const isBesideOf = (world: World, one: Intern, other: Intern, metres: number) =>
   distance(one.position, other.position) <= metres &&
   hasClearView(one.position, { position: other.position, isQuiet: false }, world.state)
-const isSureOf = (one: Intern, other: Intern, now: number) => mindOf(one, now).contacts.get(other.id)?.isConfirmed ?? false
+export const isSureOf = (one: Intern, other: Intern, now: number) => mindOf(one, now).contacts.get(other.id)?.isConfirmed ?? false
 
-function say(world: World, speaker: Intern, line: string) {
+export function say(world: World, speaker: Intern, line: string) {
   const { nia } = world.state.interns
   if (canAct(nia) && canHear(nia, speaker, dealRules.heardByNiaWithin, world.state))
     notify(world, { kind: 'speech', text: `${nameOf(speaker.id)}: ${line}`, position: { ...speaker.position } })
@@ -92,7 +92,7 @@ function say(world: World, speaker: Intern, line: string) {
 // ---- Truces ----
 
 /** A pair has one truce at a time. A new one settles the score for whoever agreed to it, and never cuts an earlier promise short. */
-function agree(world: World, truce: Truce) {
+export function agree(world: World, truce: Truce) {
   const { truces } = dealingsOf(world)
   const { interns, now } = world.state
   const isSamePair = ({ by, to }: Truce) => [by, to].toSorted().join() === [truce.by, truce.to].toSorted().join()

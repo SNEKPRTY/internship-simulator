@@ -6,7 +6,7 @@
   let { session }: { session: Session } = $props()
   const actions = [
     ['move', 'Move'], ['look', 'Look'], ['quiet', 'Move quietly'], ['sprint', 'Sprint'], ['light', 'Strike'],
-    ['heavy', 'Heavy strike'], ['aim', 'Aim a pistol'], ['reload', 'Reload'], ['evade', 'Evade'], ['heal', 'Use a heal'], ['action', 'Take, search, use or surrender'], ['next', 'Change item in hand'], ['drop', 'Put item down'], ['place', 'Slide a radio ahead'], ['map', 'Floor plan'], ['pause', 'Pause'],
+    ['heavy', 'Heavy strike'], ['aim', 'Aim a pistol'], ['reload', 'Reload'], ['evade', 'Evade'], ['heal', 'Use a heal'], ['action', 'Take, search, use, surrender or offer a deal'], ['next', 'Change item in hand'], ['drop', 'Put item down'], ['place', 'Slide a radio ahead'], ['map', 'Floor plan'], ['pause', 'Pause'],
   ] as const
 </script>
 
@@ -19,6 +19,7 @@
     <li>Strike to knock somebody out, then stand over them to finish it. They can do the same to you. A heavy strike hurts more, but it is slow and tiring.</li>
     <li>Sprinting, heavy attacks and evading use stamina. It comes back when you stop. Without it you cannot evade or strike hard.</li>
     <li>When you are badly hurt, you can surrender to whoever just hit you. It may cost you the item in your hand, and they may refuse. Others can surrender to you.</li>
+    <li>Once the first warning sounds, stand close to somebody who has seen you to ask for a truce until the next room shuts. If they refuse, they may still take the item in your hand for it. Hit them and the truce is over.</li>
     <li>Others can hear you. Quiet steps carry two metres. Sprinting carries fourteen.</li>
     <li>You carry two items. Search shelves for more. A radio slid ahead draws others to its sound.</li>
     <li>A stapler is quick and an umbrella is long. A pistol is heard across the whole floor.</li>
