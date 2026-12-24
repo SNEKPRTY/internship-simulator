@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { roomNames, type RoomId } from '../../office/office.ts'
 import { doors, headroomOf, roomOf } from '../../simulation/geometry.ts'
-import type { GameState } from '../../simulation/types.ts'
 import { standAt } from '../place.ts'
 import type { ViewPart } from '../view.ts'
 
@@ -62,9 +61,13 @@ export function makeShutter(width: number, height: number, material: THREE.Mater
   return mesh
 }
 
-const lookOf = (between: readonly [RoomId, RoomId], { open, warning }: GameState): DoorLook =>
-  !between.every(room => open.includes(room)) ? 'sealed'
-    : between.some(room => warning?.closing.includes(room)) ? 'closing' : 'open'
+/** What the sign over a door says to somebody beside it, about the room ahead whose name it carries. */
+export function lookOf(
+  ahead: RoomId, beside: RoomId, { open, warning }: { open: readonly RoomId[]; warning?: { closing: readonly RoomId[] } },
+): DoorLook {
+  if (!open.includes(ahead) || !open.includes(beside)) return 'sealed'
+  return warning?.closing.includes(ahead) ? 'closing' : 'open'
+}
 
 /** Shutters, signs and indicator lights for every doorway. The rules decide which are shut. */
 export function openDoors(): ViewPart {
@@ -83,18 +86,19 @@ export function openDoors(): ViewPart {
     door.rotation.y = a.x === b.x ? -Math.PI / 2 : 0
     const width = Math.abs(a.x - b.x) + Math.abs(a.z - b.z)
     const shutter = makeShutter(width, doorHeight, steel)
-    const lamp = new THREE.MeshBasicMaterial()
-    const plates: THREE.Mesh[] = []
+    const sides: { ahead: RoomId; beside: RoomId; sign: THREE.Mesh; lamp: THREE.MeshBasicMaterial }[] = []
     for (const side of [1, -1]) {
       // Both signs are in use from the start, so neither has to be prepared when a room seals.
       const sign = new THREE.Mesh(plate, side > 0 ? signs.closing : signs.sealed)
       sign.position.set(0, doorHeight + 0.11, side * (wallDepth / 2 + 0.012))
       sign.rotation.y = side > 0 ? 0 : Math.PI
+      const lamp = new THREE.MeshBasicMaterial()
       const light = new THREE.Mesh(slot, lamp)
       light.position.set(width / 2 + 0.11, 1.6, side * (wallDepth / 2 + 0.018))
-      plates.push(sign)
       const reader = a.x === b.x ? { x: a.x - side, z: centre.z } : { x: centre.x, z: a.z + side }
       const ahead = between.find(room => room !== roomOf(reader))!
+      const beside = between.find(room => room !== ahead)!
+      sides.push({ ahead, beside, sign, lamp })
       const name = new THREE.Mesh(namePlate, makeNamePlate(roomNames[ahead]))
       names.push(name.material)
       // Upstairs the ceiling is lower, so a smaller plate fits between it and the sign.
@@ -106,15 +110,14 @@ export function openDoors(): ViewPart {
     }
     door.add(shutter)
     group.add(door)
-    return { between, shutter, plates, lamp, drop: undefined as number | undefined }
+    return { between, shutter, sides, drop: undefined as number | undefined }
   })
 
   return {
     group,
     update(state, seconds, { lessMotion }) {
       for (const door of all) {
-        const look = lookOf(door.between, state)
-        const goal = look === 'sealed' ? 1 : 0
+        const goal = door.between.every(room => state.open.includes(room)) ? 0 : 1
         const step = seconds / dropSeconds
         // The first frame of a round shows each door as it already is.
         door.drop = door.drop === undefined || lessMotion
@@ -122,19 +125,20 @@ export function openDoors(): ViewPart {
         door.shutter.visible = door.drop > 0
         door.shutter.position.y = (1 - door.drop) * doorHeight
         door.shutter.scale.y = Math.max(0.02, door.drop)
-        for (const sign of door.plates) {
+        for (const { ahead, beside, sign, lamp } of door.sides) {
+          const look = lookOf(ahead, beside, state)
           sign.visible = look !== 'open'
           if (look !== 'open') sign.material = signs[look]
+          const isDim = look === 'closing' && !lessMotion && state.now % 1 > 0.55
+          lamp.color.setHex(signColours[look]).multiplyScalar(isDim ? 0.25 : 1)
         }
-        const isDim = look === 'closing' && !lessMotion && state.now % 1 > 0.55
-        door.lamp.color.setHex(signColours[look]).multiplyScalar(isDim ? 0.25 : 1)
       }
     },
     dispose() {
-      for (const { shutter, lamp } of all) {
+      for (const { shutter, sides } of all) {
         shutter.geometry.dispose()
         shutter.dispose()
-        lamp.dispose()
+        for (const { lamp } of sides) lamp.dispose()
       }
       for (const sign of [...Object.values(signs), ...names]) {
         sign.map?.dispose()
