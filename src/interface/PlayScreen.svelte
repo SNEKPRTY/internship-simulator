@@ -14,7 +14,7 @@
   let { session }: { session: Session } = $props()
   const { hud, device, yaw } = $derived(session)
   const verb = $derived(session.settings.gaitButtons === 'tap' ? 'Tap' : 'Hold')
-  const missWords = { missed: 'You missed', 'out of reach': 'Out of reach', 'hands up': 'They have surrendered' }
+  const missWords = { missed: 'You missed', 'out of reach': 'Out of reach', 'hands up': 'You held back' }
   const isFighting = $derived(hud !== undefined && isInFight(hud))
   const floors = $derived(hud && session.isMapLarge ? floorsWith(hud.rooms) : [])
   const hint = $derived.by(() => {

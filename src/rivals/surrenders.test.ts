@@ -203,6 +203,23 @@ test('attackers take turns at one person, whoever that is, and still get their b
   }
 })
 
+test('somebody who arrives behind two others gets turns too', () => {
+  const swings = { yara: 0, others: 0 }
+  for (const seed of seeds.slice(0, 6)) {
+    const at = { x: 16, z: 13 }
+    const world = stage({ nia: at, celeste: { x: 16, z: 14.2 }, marisol: { x: 17.2, z: 13 }, yara: { x: 16, z: 10.7 } }, seed)
+    const { interns } = world.state
+    world.events.on('swing', ({ intern }) => { if (intern !== 'nia') swings[intern === 'yara' ? 'yara' : 'others']++ })
+    run(world, 15, () => {
+      Object.assign(interns.nia, { position: { ...at }, health: 100, knockedOutUntil: undefined })
+      for (const id of ['celeste', 'marisol', 'yara'] as const)
+        Object.assign(interns[id], { health: 100, regards: { celeste: 'trusts', marisol: 'trusts', yara: 'trusts', nia: 'blames' } })
+    })
+  }
+  // She waits for a blow or two first, and some people are quicker than others, so a third is too much to ask.
+  expect(swings.yara / (swings.yara + swings.others)).toBeGreaterThan(0.12)
+})
+
 test('whoever joins a fight against one person says so and waits before the first blow', () => {
   for (const seed of seeds.slice(0, 6)) {
     const world = stage({ nia: { x: 16, z: 13 }, celeste: { x: 16, z: 14.2 }, yara: { x: 21, z: 13 } }, seed)
@@ -227,7 +244,7 @@ test('whoever joins a fight against one person says so and waits before the firs
 })
 
 test('a rival who refuses a surrender lowers Nia’s hands, says why and gives them a moment', () => {
-  let refusals = 0
+  let [refusals, spoken] = [0, 0]
   for (const seed of seeds) {
     const world = stage({ celeste: { x: 16, z: 14.2 }, nia: { x: 16, z: 13 } }, seed)
     const { state } = world
@@ -244,7 +261,9 @@ test('a rival who refuses a surrender lowers Nia’s hands, says why and gives t
     if (refusedAt === undefined) continue
     refusals++
     expect(heardOf(world, /^Celeste refuses your surrender/)).toBe(true)
+    if (heardOf(world, /^Celeste: (That’s not enough|You have nothing I need)/)) spoken++
     if (hitAt !== undefined) expect(hitAt - refusedAt).toBeGreaterThan(1)
   }
   expect(refusals).toBeGreaterThan(2)
+  expect(spoken).toBe(refusals)
 })

@@ -1,7 +1,7 @@
 import type { Intern } from '../simulation/types.ts'
 import { canAct, isKnockedOut, type World } from '../simulation/world.ts'
 import { endFor } from '../round/contest.ts'
-import { canReach, interrupt, isBusy } from './fighters.ts'
+import { canReach, fighterOf, interrupt, isBusy } from './fighters.ts'
 import { reportFinisher, reportWokeUp } from './reports.ts'
 import { combatRules, type FinisherKind } from './rules.ts'
 
@@ -16,6 +16,8 @@ export function beginFinisher(world: World, attacker: Intern, target: Intern, ki
   if (attacker === target || !canAct(attacker) || isBusy(world, attacker) || attacker.finishing) return false
   if (!isDown(target) || !canReach(world, attacker, target, finishers.reach)) return false
   interrupt(world, attacker)
+  // Whoever was let go gives that up by going for somebody themselves.
+  fighterOf(attacker).graceUntil = undefined
   attacker.finishing = { target: target.id, kind, endsAt: world.state.now + finishers[kind].seconds }
   world.events.emit('finisher', { intern: target.id, by: attacker.id, kind, done: false })
   reportFinisher(world, attacker, target, kind, false)

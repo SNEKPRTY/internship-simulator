@@ -8,7 +8,7 @@ import { seededRandom } from '../simulation/random.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type Input, type Intern, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
-import { acceptSurrender, combatRules, isBusy, stepCombat, stepYield, strike, surrender, withdrawSurrender } from './combat.ts'
+import { acceptSurrender, beginFinisher, combatRules, isBusy, stepCombat, stepYield, strike, surrender, withdrawSurrender } from './combat.ts'
 
 const { waits, within, readFor } = combatRules.surrender
 const timeToRead = readFor + tickSeconds * 2
@@ -472,4 +472,17 @@ test('somebody who was let go keeps that moment to leave, until they strike', ()
     run(1)
     expect(nia.health < 100).toBe(strikesBack)
   }
+})
+
+test('somebody who was let go loses that moment when they go for somebody who is down', () => {
+  const { world, nia, celeste, aaron, run } = faceOff()
+  put(aaron, { x: 5.2, z: 7 }, -Math.PI / 2)
+  surrender(world, nia, celeste, 'leave')
+  run(1)
+  acceptSurrender(world, celeste, nia)
+  Object.assign(celeste, { health: 0, knockedOutUntil: world.state.now + 20 })
+  expect(beginFinisher(world, nia, celeste, 'incapacitate')).toBe(true)
+  strike(world, aaron, false, { at: nia })
+  run(1)
+  expect(nia.health).toBeLessThan(100)
 })

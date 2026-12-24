@@ -224,6 +224,8 @@ export class Session {
     this.#foughtNia.clear()
     this.#blows = []
     const { state } = this.#simulation
+    // A shot is a way to hit back too, and it leaves no attack behind to look at.
+    this.#simulation.events.on('shot', ({ intern }) => { if (intern === 'nia') this.#fightLesson.hasStruck = true })
     this.#simulation.events.on('hit', ({ intern, by }) => {
       if (intern === 'nia') this.#blows.push({ by, at: state.now, stamina: state.interns.nia.stamina })
       if (intern === 'nia' || by === 'nia') this.#foughtNia.add(intern === 'nia' ? by : intern)

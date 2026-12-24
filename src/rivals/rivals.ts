@@ -53,7 +53,7 @@ const actRules = {
   answersWithin: [0.4, 0.8],
   /** Attackers take turns: nobody strikes at a person this soon after somebody else did. */
   turnLasts: 1.2,
-  /** Whoever waits for a turn, or for raised hands, stays where they are from this close. */
+  /** Whoever waits for raised hands stays where they are from this close. */
   waitsWithin: 2.5,
   joinsWithin: 4,
   /** The pause between turning on Nia and the first blow, and the break after which it counts as a new fight. */
@@ -390,13 +390,14 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     return true
   }
   if (metres < actRules.joinsWithin && contact.isVisible) joinFight(turn, other)
+  // They come close while somebody else has a turn, or they would never get one themselves.
   const isTheirTurn = !isStruckAt(world, other, rival, actRules.turnLasts)
-  if (metres < actRules.waitsWithin && contact.isVisible && (hasGrace(world, rival, other) || !isTheirTurn)) {
+  if (metres < actRules.waitsWithin && contact.isVisible && hasGrace(world, rival, other)) {
     mind.chase = undefined
     stand(world, rival, seconds, contact.position)
     return true
   }
-  if (takeShot(world, rival, mind, { id, contact, stance: 'fight' })) {
+  if ((isTheirTurn || metres > actRules.waitsWithin) && takeShot(world, rival, mind, { id, contact, stance: 'fight' })) {
     mind.chase = undefined
     // Raising the pistol turns them already.
     stand(world, rival, seconds, rival.isAiming ? undefined : contact.position)
@@ -424,7 +425,7 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     mind.answeredAt = lastHit.at
     mind.nextStrikeAt = Math.min(mind.nextStrikeAt, lastHit.at + least + world.random() * (most - least))
   }
-  if (now < mind.nextStrikeAt) return true
+  if (now < mind.nextStrikeAt || !isTheirTurn) return true
   // The one blow for a demand in the opening is a warning, so it is a light one.
   const isWarning = id === 'nia' && mind.insists !== undefined && isOpening(world)
   const isHeavy = !isWarning && rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
@@ -650,7 +651,6 @@ function settle(turn: Turn, focus: Focus | undefined): boolean {
     say(turn, 'yields')
     return true
   }
-  const wasThinking = mind.answer !== undefined && world.state.now < mind.answer.at
   const yielding = answerSurrender(world, rival, mind, temperament)
   if (yielding) {
     stopHealing(turn)
@@ -658,7 +658,8 @@ function settle(turn: Turn, focus: Focus | undefined): boolean {
     if (!yielding.surrender) say(turn, 'mercy')
     return true
   }
-  if (wasThinking && mind.answer) say(turn, 'refuses')
+  // The answer is forgotten in the next tick, so this comes once.
+  if (mind.answer) say(turn, 'refuses')
   return false
 }
 
