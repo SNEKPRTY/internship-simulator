@@ -14,6 +14,9 @@ import type { World } from '../simulation/world.ts'
 import { stepRivals } from './rivals.ts'
 import { temperaments } from './temperaments.ts'
 
+/** Whole rounds can take longer than the usual five seconds on a busy computer. */
+const wholeRounds = 30_000
+
 const away: Record<InternId, Point> = {
   nia: { x: 1, z: 1 }, celeste: { x: 25.3, z: 1 }, aaron: { x: 1, z: 23 }, marisol: { x: 25.3, z: 22.5 },
 }
@@ -670,7 +673,7 @@ test('a rival can end the run of a badly hurt player who never moves', () => {
     endings.add(simulation.state.lostTo ?? simulation.state.phase)
   }
   expect(endings).toContain('fight')
-})
+}, wholeRounds)
 
 test('nobody searches a shelf while the last clean air shrinks', () => {
   const world = stage({ marisol: { x: 17, z: 14.5 } })

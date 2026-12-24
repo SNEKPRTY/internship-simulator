@@ -253,3 +253,14 @@ const hitsThroughDoorway = (shutDoors: string[]) => {
 test('a shut door stops a shot, and an open one does not', () => {
   expect([hitsThroughDoorway([]), hitsThroughDoorway(['G3-G1'])]).toEqual([1, 0])
 })
+
+test('the window between the lobby and the meeting suite stops a shot', () => {
+  const { world, nia, celeste, log } = armed('pistol')
+  put(nia, { x: 12.5, z: 8.3 })
+  put(celeste, { x: 15.5, z: 8.3 })
+  aim(world, nia, { x: 1, z: 0 })
+  expect(shoot(world, nia)).toBe(true)
+  expect(celeste.health).toBe(100)
+  const [, shot] = log.find(([kind]) => kind === 'shot')! as [string, GameEvents['shot']]
+  expect(shot.to.x).toBeCloseTo(13.85, 1)
+})

@@ -125,6 +125,6 @@ test('with less motion, aiming leaves the camera where it is', () => {
   const before = camera.position.clone()
   nia.isAiming = true
   for (let frame = 0; frame < 60; frame++) follow.update(state, look, 1 / 60)
-  expect(camera.position.distanceTo(before)).toBeLessThan(0.01)
   nia.isAiming = false
+  expect(camera.position.distanceTo(before)).toBeLessThan(0.01)
 })

@@ -107,10 +107,10 @@
         <div class="healing" role="status">Healing. Keep holding.<i><i style:width="{hud.healProgress * 100}%"></i></i></div>
       {:else if hud.searchProgress !== undefined}
         <div class="healing" role="status">Searching. Keep holding.<i><i style:width="{hud.searchProgress * 100}%"></i></i></div>
-      {:else if hud.exitProgress !== undefined}
-        <div class="healing" role="status">Getting out. {session.settings.gaitButtons === 'tap' ? 'Move to stop' : 'Keep holding'}.<i><i style:width="{hud.exitProgress * 100}%"></i></i></div>
       {:else if hud.pistol?.reloading !== undefined}
         <div class="healing" role="status">Reloading<i><i style:width="{hud.pistol.reloading * 100}%"></i></i></div>
+      {:else if hud.exitProgress !== undefined}
+        <div class="healing" role="status">Getting out. {session.settings.gaitButtons === 'tap' ? 'Move to stop' : 'Keep holding'}.<i><i style:width="{hud.exitProgress * 100}%"></i></i></div>
       {:else if hud.prompt}
         <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{promptText}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}
