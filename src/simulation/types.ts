@@ -44,11 +44,11 @@ export type Intern = {
   /** Who hit them last, for a cue and its direction. It stays after they recover. */
   lastHit?: { by: InternId; at: number; heavy: boolean }
   /** Their last swing that hit nobody although somebody was near. */
-  lastMiss?: { at: number; why: 'out of reach' | 'missed' }
+  lastMiss?: { at: number; why: 'out of reach' | 'missed' | 'hands up' }
   /** When a jump last took them out of the way of a blow. */
   lastEvade?: { at: number }
   /** Who ended their round, when somebody did. */
-  endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' }
+  endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' | 'shot' }
   /** Present while they stand with their hands up. They are still in the round. */
   surrender?: Surrender
   /** When an accepted surrender last ended a fight between this rival and Nia. Only a later blow starts it again. */
@@ -142,6 +142,8 @@ export type GameState = {
   warning?: Warning
   /** The next room on the player's way to safety, when their room is closing. */
   nextRoom?: RoomId
+  /** Nia's way out of a closing room, from her own room to one that stays open. */
+  wayOut?: readonly RoomId[]
   /** Doors that are shut but not sealed, by their id in the plan. Anybody in reach can open them. */
   shutDoors?: string[]
   /** When each door that opened again will shut by itself. Somebody in reach holds it. */

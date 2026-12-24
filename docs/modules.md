@@ -24,7 +24,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 ## Rules
 
-`src/simulation/simulation.ts` runs the systems in a fixed order: player, items, exits, rivals, combat, traces, story, vaults, doors, Nia's own surrender, lockout. She is offered a surrender only when nothing else wants the action button. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
+`src/simulation/simulation.ts` runs the systems in a fixed order: player, items, exits, rivals, combat, traces, story, vaults, doors, Nia's own surrender, the deals she offers, lockout. She is offered a surrender only when nothing else wants the action button, and a deal only after that. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
 
 - Use `world.random` for every choice.
 - Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.
@@ -55,9 +55,15 @@ A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what tha
 
 `surrenders.ts` decides when a rival yields, how they answer somebody who yields, and what everybody who saw it remembers. The rules of a surrender are in `src/combat/surrender.ts`.
 
-`demands.ts` is the threat in the middle of the round. After a room seals, Celeste walks up to a Nia she has been following and asks for what she holds, or for the room. Nia has a few seconds to put it down, to leave the room she was told to leave, or to stand her ground. Opening the offer, a truce or an accepted surrender ends the demand. Whoever accepts a surrender keeps `peace` in their mind, which only a new blow or the last stand ends early. If she ignores it, Celeste hurts her once or twice, stops there and does not ask again. A contact in `mind.ts` keeps how somebody looked when last seen, so `stance.ts` never reads a stranger's live health.
+`demands.ts` is the threat in the middle of the round. In the long shift Celeste also comes looking for Nia with one demand from minute three, before any room has shut. Ignoring that one costs a single light blow, and then Celeste leaves her alone for five minutes. After a room seals, Celeste walks up to a Nia she has been following and asks for what she holds, or for the room. Nia has a few seconds to put it down, to leave the room she was told to leave, or to stand her ground. Opening the offer, a truce or an accepted surrender ends the demand. Whoever accepts a surrender keeps `peace` in their mind, which only a new blow or the last stand ends early. If she ignores it, Celeste hurts her once or twice, stops there and does not ask again. A contact in `mind.ts` keeps how somebody looked when last seen, so `stance.ts` never reads a stranger's live health.
+
+Celeste's own ability is in `sellWayOut` in `dealings.ts`: she pays for a truce with a room she has been in lately. Rivals who need one ask for it, and she offers it to Nia once, after the first lockout.
+
+`nias-deals.ts` is Nia's side. From the first warning on, she can ask a calm rival within four metres, who has seen her, for a truce until the next room shuts. The answer follows their attitude, what they hold against her and whether she kept her word before. Somebody who said no may still take the item in her hand for it, if they want it and do not blame her. She asks each person once before a room shuts and has one deal of her own at a time. The truce itself is the one in `dealings.ts`, so a blow from her breaks it and the other blames her.
 
 Before the first blow of a new fight with Nia, a rival says why and waits a moment. Nobody strikes right after a scene.
+
+`reports.ts` is what two of them work out about the office. Nolan sees from a stair landing in a closing room whether the stairs still lead to a room that stays open, says so and goes at once. Ellis tells somebody beside him when a heal or a way out that they remember is gone, if he found that out himself.
 
 `arms.ts` is how they choose weapons and use the pistol. They find weapons as the player does, by seeing them. A rival takes aim in plain sight for more than a second before every shot, some shots go wide, and nobody shoots somebody dead whom they have not beaten before, until the final stand.
 
@@ -75,6 +81,8 @@ These limits are our own choices, not the design's:
 
 - `openOffice()` in `src/view/office/office-view.ts` draws rooms, doors and gas.
 - `openFigures()` in `src/view/figures/figures.ts` draws the eight interns by `InternId`.
+
+`src/view/look.ts` is how the finished picture reaches the screen and how a finished intern is drawn. A private build can put its own file there: `PRIVATE_LOOK=private/look/index.ts pnpm build`. `private/` is ignored, so nothing in it is ever committed. Mark a `Stage` that shows something to read with `isPage`.
 
 Load files with a relative address such as `office/rooms.bin`, because a preview may not sit at the root.
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { uv } from 'three/tsl'
+import { createSplatFigure } from '#look'
 import type { GameState, Intern, InternId } from '../../simulation/types.ts'
 import { liftAt } from '../../vault/vault.ts'
 import { openHeldHeal } from '../story/held-heal.ts'
@@ -11,7 +12,7 @@ import { isBehindWall } from './hidden.ts'
 import { createMotionReader } from './motion.ts'
 import { openPack, type CharacterPack, type Rig } from './pack.ts'
 import type { PoseInput } from './pose.ts'
-import { createSplatFigure, type Figure } from './splat-figure.ts'
+import type { Figure } from './splat-figure.ts'
 
 const outfits: Record<InternId, Outfit> = {
   nia: { skin: 0x8f5434, hair: 0x211d20, jacket: 0x2f6466, trousers: 0x343136, shoes: 0x262122, accent: 0xefe2cd, style: 'bun' },

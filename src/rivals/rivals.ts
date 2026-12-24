@@ -1,4 +1,4 @@
-import { beginFinisher, blowOf, combatRules, evade, finishingOf, headingOf, isBusy, lower, strike } from '../combat/combat.ts'
+import { beginFinisher, blowOf, combatRules, evade, finishingOf, hasGrace, headingOf, isBlocked, isBusy, isStruckAt, lower, strike } from '../combat/combat.ts'
 import { shutDoorAgainst } from '../doors/doors.ts'
 import { dropItem, giveItem, isWeapon, loseItem, takeItem } from '../items/inventory.ts'
 import { itemNames, itemRules } from '../items/rules.ts'
@@ -8,7 +8,7 @@ import { canNoticeExit, exitRules, workExit } from '../exits/exits.ts'
 import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
-import { exitSockets } from '../simulation/geometry.ts'
+import { exitSockets, roomOf } from '../simulation/geometry.ts'
 import { canHear, canSee, hasClearView, hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
@@ -16,8 +16,9 @@ import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
 import { takeShot, wantsArm, weaponOf } from './arms.ts'
 import { stepDealings } from './dealings.ts'
-import { press, settleDemand, showDemand } from './demands.ts'
+import { isOpening, press, settleDemand, showDemand } from './demands.ts'
 import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
+import { correctReports, readStairs, sayStairs } from './reports.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
 import { chooseFocus, finisherFor, isFinalStand, sparedBy, type Focus } from './stance.ts'
 import { answerSurrender, listenForSurrenders, rememberSurrenders, yieldTo } from './surrenders.ts'
@@ -28,19 +29,33 @@ const actRules = {
   /** An avoider moves off inside the first distance and is content beyond it. */
   keepsAway: 8,
   followsAt: 5,
+  /** The least time they run to one place before they pick another. */
+  keepsCourseFor: 1,
   /** Whoever opened the door they shut is not shut out again at once. */
   shutsDoorsEvery: 5,
   sprintsBeyond: 4,
   /** A runner who got away is left alone for this long. */
   sparesFor: 20,
+  /** How long they keep somebody in view without a reason to act, and how long they then leave them be. */
+  shadowsFor: 15,
+  staysBoredFor: 45,
+  /** Somebody they lost for longer than this is somebody new to watch. */
+  losesTrackAfter: 3,
   /** Somebody beaten once is left alone until they have woken and had time to leave. */
-  sparesBeatenFor: combatRules.knockout.seconds + 20,
+  sparesBeatenFor: combatRules.knockout.seconds + 60,
+  /** After any later knockout they get this long, counted from the knockout. */
+  pausesFor: combatRules.knockout.seconds + 15,
   /** The least and most seconds they stand over somebody before they act. */
   hesitates: [1.5, 3],
   /** A beat to see the attack coming when they close in. */
   sizesUpFor: 0.5,
   /** The least and most seconds between a blow from whoever they fight and their answer. */
   answersWithin: [0.4, 0.8],
+  /** Attackers take turns: nobody strikes at a person this soon after somebody else did. */
+  turnLasts: 1.2,
+  /** Whoever waits for raised hands stays where they are from this close. */
+  waitsWithin: 2.5,
+  joinsWithin: 4,
   /** The pause between turning on Nia and the first blow, and the break after which it counts as a new fight. */
   warnsFor: 1.2,
   isNewFightAfter: 5,
@@ -98,6 +113,16 @@ function follow(turn: Turn, at: Point, from: Lead['from']) {
   mind.lead = from === 'lost sight' || isAlreadyMoving
     ? { at, from: mind.lead?.from === 'lost sight' ? 'lost sight' : from, stage: 'go', until: Infinity }
     : { at, from, stage: 'look', until: mind.lead?.until ?? world.state.now + temperament.pause }
+}
+
+/** Whoever joins a fight against one person waits before the first blow, and Nia is told when it is against her. */
+function joinFight({ world, rival, mind }: Turn, other: Intern) {
+  const { now } = world.state
+  const isKnown = mind.joined?.id === other.id && now - mind.joined.at < actRules.isNewFightAfter
+  mind.joined = { id: other.id, at: now }
+  if (isKnown || !isStruckAt(world, other, rival, actRules.isNewFightAfter)) return
+  mind.nextStrikeAt = Math.max(mind.nextStrikeAt, now + actRules.warnsFor)
+  if (other.id === 'nia') notify(world, { kind: 'status', text: `${nameOf(rival.id)} joins the fight against you.`, position: { ...rival.position } })
 }
 
 /** Before the first blow, Nia hears why and has a moment to answer it. */
@@ -158,13 +183,25 @@ function notice(turn: Turn, before: Focus | undefined, heard: Point | undefined)
 function leave(turn: Turn, isOnlyIfUrgent: boolean): boolean {
   const { world, rival, mind, temperament, seconds } = turn
   const { warning, now } = world.state
-  if (!warning || !isExposed(world, rival)) return false
+  if (!warning) return false
+  const isStepping = mind.refuge?.issuedAt === warning.issuedAt && mind.refuge.isStepping
+  if (!isStepping && !isExposed(world, rival)) return false
+  if (mind.isLeavingFor !== warning.issuedAt) {
+    const stairs = readStairs(world, rival)
+    if (stairs) {
+      sayStairs(world, rival, stairs)
+      mind.isLeavingFor = warning.issuedAt
+      if (stairs.isOpen) mind.refuge = { issuedAt: warning.issuedAt, at: spotIn(world, stairs.room) }
+    }
+  }
   if (mind.refuge?.issuedAt !== warning.issuedAt)
     mind.refuge = {
       issuedAt: warning.issuedAt,
       at: spotIn(world, warning.routes[rival.room]?.at(-1) ?? rival.room),
     }
   const { at } = mind.refuge
+  // Whoever steps out of a doorway goes all the way, or they would turn round at its edge again and again.
+  mind.refuge.isStepping = !warning.closing.includes(rival.room) && distance(rival.position, at) > 0.5
   const left = warning.sealsAt - now
   if (isOnlyIfUrgent && mind.isLeavingFor !== warning.issuedAt) {
     // Planning a route is slow, and nobody can cross the floor this quickly, so far-off deadlines wait.
@@ -205,7 +242,8 @@ function noticeWays({ world, rival, mind }: Turn) {
 }
 
 /** The first shut room tells an opportunist that the ways out come next. They wait beside one they know, unless it stays bolted. */
-function guard({ world, rival, mind, temperament, seconds }: Turn): boolean {
+function guard(turn: Turn): boolean {
+  const { world, rival, mind, temperament, seconds } = turn
   const { exits, now, pocket } = world.state
   if (world.state.open.length === world.state.roundRooms.length || pocket || temperament.attitude !== 'opportunist' || now < (mind.guardsAgainAt ?? 0)) return false
   const open = walkable(world, rival)
@@ -226,10 +264,15 @@ function guard({ world, rival, mind, temperament, seconds }: Turn): boolean {
     return false
   }
   post.since ??= now
-  if (now - post.since > actRules.guardsFor) {
+  // One guard is enough. Whoever comes second finds something else to do.
+  const isTaken = [...mind.contacts].some(([id, { isConfirmed, isDown, position }]) =>
+    isConfirmed && !isDown && id !== 'nia' && temperaments[id].attitude === 'opportunist' && distance(position, at) < distance(rival.position, at))
+  if (isTaken || now - post.since > actRules.guardsFor) {
     mind.guard = undefined
     mind.guardsAgainAt = now + actRules.guardsAgainAfter
+    return false
   }
+  glance(turn)
   return true
 }
 
@@ -248,6 +291,8 @@ function escape({ world, rival, mind, temperament, seconds }: Turn): boolean {
       stand(world, rival, seconds, position)
       if (workExit(world, rival, seconds) !== 'impossible') return true
     }
+    if (step === 'there' && world.state.exits?.find(each => each.room === room)?.state !== 'live')
+      mind.gone.set(`exit ${room}`, { what: 'way out', room })
     mind.exits.delete(room)
   }
   return false
@@ -294,6 +339,7 @@ function takeStock({ world, rival, mind, temperament }: Turn, knockouts: readonl
       mind.spared.delete(victim)
     }
     if (!mind.beaten.has(victim)) mind.spared.set(victim, world.state.now + actRules.sparesBeatenFor)
+    else mind.pauses.set(victim, world.state.now + actRules.pausesFor)
     mind.beaten.add(victim)
   }
 }
@@ -343,13 +389,24 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     beginFinisher(world, rival, other, finisherFor(world, rival, mind, id))
     return true
   }
-  if (takeShot(world, rival, mind, { id, contact, stance: 'fight' })) {
+  if (metres < actRules.joinsWithin && contact.isVisible) joinFight(turn, other)
+  // They come close while somebody else has a turn, or they would never get one themselves.
+  const isTheirTurn = !isStruckAt(world, other, rival, actRules.turnLasts)
+  if (metres < actRules.waitsWithin && contact.isVisible && hasGrace(world, rival, other)) {
+    mind.chase = undefined
+    stand(world, rival, seconds, contact.position)
+    return true
+  }
+  // The one blow for a demand in the opening is a warning, so it is a light one and never a shot.
+  const isWarning = id === 'nia' && mind.insists !== undefined && isOpening(world)
+  if (!isWarning && (isTheirTurn || metres > actRules.waitsWithin) && takeShot(world, rival, mind, { id, contact, stance: 'fight' })) {
     mind.chase = undefined
     // Raising the pistol turns them already.
     stand(world, rival, seconds, rival.isAiming ? undefined : contact.position)
     return true
   }
-  if (metres > blowOf(rival, false).reach * 0.8) {
+  // Somebody in the way would stop the blow, so they step around them.
+  if (metres > blowOf(rival, false).reach * 0.8 || (metres > 0.7 && isBlocked(world, rival, other))) {
     if (mind.chase?.id !== id) mind.chase = { id, since: now }
     if (now - mind.chase.since > temperament.chaseSeconds) {
       mind.chase = undefined
@@ -370,8 +427,8 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     mind.answeredAt = lastHit.at
     mind.nextStrikeAt = Math.min(mind.nextStrikeAt, lastHit.at + least + world.random() * (most - least))
   }
-  if (now < mind.nextStrikeAt) return true
-  const isHeavy = rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
+  if (now < mind.nextStrikeAt || !isTheirTurn) return true
+  const isHeavy = !isWarning && rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
   if (strike(world, rival, isHeavy, { at: other, spares: sparedBy(world, rival, mind, id) })) {
     const { seconds: length } = blowOf(rival, isHeavy)
     mind.nextStrikeAt = now + length + temperament.secondsBetweenStrikes * (0.6 + world.random() * 0.8)
@@ -390,7 +447,10 @@ function avoid(turn: Turn, focus: Focus | undefined): boolean {
     // Between two people, they pick a place away from both, or they would run back and forth.
     const others = [...mind.contacts].filter(([id, { isConfirmed }]) => isConfirmed && rival.regards?.[id] !== 'trusts').map(([, { position }]) => position)
     const clearance = (spot: Point) => Math.min(...[threat, ...others].map(each => distance(spot, each)))
-    if (!mind.retreat || clearance(mind.retreat) < actRules.keepsAway / 3) {
+    // Cornered, no place is good, and a new pick every tick would only turn them round and round.
+    const hasSettled = now - (mind.retreatsSince ?? -Infinity) > actRules.keepsCourseFor
+    if (!mind.retreat || (hasSettled && clearance(mind.retreat) < actRules.keepsAway / 3)) {
+      mind.retreatsSince = now
       const spots = walkable(world, rival).flatMap(room => [spotIn(world, room), spotIn(world, room)])
       const start = direction(rival.position, threat)
       const score = (spot: Point) => {
@@ -413,7 +473,9 @@ function noticeSupplies({ world, rival, mind }: Turn) {
     if (item === 'radio' || distance(rival.position, position) > actRules.seesSuppliesWithin) continue
     if (!canSee(rival.position, headingOf(rival.facing), { position, isQuiet: true }, world.state)) continue
     const known = item === 'heal' ? mind.heals : mind.arms
-    if (takenBy) known.delete(id)
+    if (takenBy) {
+      if (known.delete(id) && item === 'heal') mind.gone.set(id, { what: 'heal', room: roomOf(position) })
+    }
     else known.set(id, position)
   }
 }
@@ -441,6 +503,7 @@ function fetchSupplies(turn: Turn): boolean {
     const old = weaponOf(rival)
     if (old && isWeapon(pickup.item)) dropItem(world, rival, old)
     takeItem(world, rival, pickup)
+    if (pickup.item === 'heal') mind.gone.set(id, { what: 'heal', room: roomOf(position) })
     const { nia } = state.interns
     if (canAct(nia) && canSee(nia.position, headingOf(nia.facing), { position: rival.position, isQuiet: false }, state))
       notify(world, { kind: 'status', text: `${nameOf(rival.id)} took the ${itemNames[pickup.item]}.`, position: { ...position } })
@@ -512,6 +575,9 @@ function runErrand({ world, rival, mind, seconds }: Turn): boolean {
 /** Whoever waits for Nia's answer does not wander off after a noise. */
 const isMakingOffer = ({ world: { state: { offer } }, rival }: Turn) => offer.state === 'open' && offer.terms?.offeredBy === rival.id
 
+/** Whoever said they would follow Nia does that before they keep clear of anybody else. */
+const isFollowingNia = ({ world: { state: { offer } }, rival }: Turn) => offer.accused === 'told' && offer.terms?.accused === rival.id
+
 /** How they move when nothing is urgent. */
 const unhurried = ({ temperament }: Turn) => (temperament.sneaks ? 'quiet' : 'walk')
 
@@ -525,9 +591,19 @@ function glance({ world, rival, mind, seconds }: Turn) {
   stand(world, rival, seconds, { x: rival.position.x + towards.x, z: rival.position.z + towards.z })
 }
 
-/** Keep somebody in view from a few steps away. */
-function shadow(turn: Turn, { contact }: Focus): boolean {
+/** Keep somebody in view from a few steps away, for a while. Two people who only watch each other would never move again. */
+function shadow(turn: Turn, { id, contact }: Focus): boolean {
   const { world, rival, mind, seconds } = turn
+  const { now } = world.state
+  if (now < (mind.boredBy.get(id) ?? -1)) return false
+  if (mind.shadowing?.id !== id || now > mind.shadowing.until) mind.shadowing = { id, since: now, until: now }
+  mind.shadowing.until = now + actRules.losesTrackAfter
+  if (now - mind.shadowing.since > actRules.shadowsFor) {
+    mind.shadowing = undefined
+    // Everybody else here is old news too, or they would watch a whole group one by one.
+    for (const [each, { isConfirmed }] of mind.contacts) if (isConfirmed) mind.boredBy.set(each, now + actRules.staysBoredFor)
+    return false
+  }
   if (distance(rival.position, contact.position) > actRules.followsAt)
     return goTo(world, rival, mind, contact.position, unhurried(turn), seconds, actRules.followsAt) !== 'blocked'
   stand(world, rival, seconds, contact.position)
@@ -575,7 +651,6 @@ function settle(turn: Turn, focus: Focus | undefined): boolean {
     say(turn, 'yields')
     return true
   }
-  const wasThinking = mind.answer !== undefined && world.state.now < mind.answer.at
   const yielding = answerSurrender(world, rival, mind, temperament)
   if (yielding) {
     stopHealing(turn)
@@ -583,7 +658,8 @@ function settle(turn: Turn, focus: Focus | undefined): boolean {
     if (!yielding.surrender) say(turn, 'mercy')
     return true
   }
-  if (wasThinking && mind.answer) say(turn, 'refuses')
+  // The answer is forgotten in the next tick, so this comes once.
+  if (mind.answer) say(turn, 'refuses')
   return false
 }
 
@@ -603,6 +679,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (escape(turn)) return
   if (turn.mind.lead?.isUrgent && turn.mind.lead.stage === 'go' && checkLead(turn)) return
   if (focus?.stance === 'fight' && !isElsewhere(turn, focus) && fight(turn, focus)) return
+  if (isFollowingNia(turn) && runErrand(turn)) return
   if (avoid(turn, focus)) return
   if (isMakingOffer(turn) && runErrand(turn)) return
   if (press(world, rival, turn.mind, turn.temperament, focus, seconds)) return
@@ -660,5 +737,6 @@ export const stepRivals: System = (world, _input, seconds) => {
     if (mind.shelf && searched !== undefined && rival.searchProgress === searched) stopSearch(world, rival, mind.shelf)
   }
   showDemand(world, internsOf(world).filter(each => each.id !== 'nia' && !each.outcome).map(each => [each, mindOf(each, world.state.now)]))
+  correctReports(world)
   stepDealings(world, blows, yieldings)
 }

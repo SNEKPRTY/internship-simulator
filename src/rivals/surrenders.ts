@@ -1,4 +1,4 @@
-import { acceptSurrender, surrender } from '../combat/combat.ts'
+import { acceptSurrender, surrender, turnDown } from '../combat/combat.ts'
 import { movementRules } from '../interns/movement.ts'
 import { distance } from '../simulation/points.ts'
 import type { GameEvents, Intern, InternId } from '../simulation/types.ts'
@@ -66,7 +66,10 @@ export function answerSurrender(world: World, rival: Intern, mind: Mind, tempera
     mind.answer = { id: yielding.id, since, at: now + least + world.random() * (most - least), isYes: world.random() < share }
   }
   if (now < mind.answer.at) return yielding
-  if (!mind.answer.isYes) return undefined
+  if (!mind.answer.isYes) {
+    turnDown(world, rival, yielding)
+    return undefined
+  }
   if (acceptSurrender(world, rival, yielding)) {
     mind.peace.set(yielding.id, now + dealRules.mercySeconds)
     settleScore(mind, yielding.id)

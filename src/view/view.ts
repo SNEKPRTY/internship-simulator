@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { openFinish, type Finish } from '#look'
 import type { GameState } from '../simulation/types.ts'
 import { openFollowCamera, playFov, type Look } from './camera.ts'
 import { openFigures } from './figures/figures.ts'
@@ -22,6 +23,8 @@ export type View = {
 export type Stage = {
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
+  /** Whether the picture is a page to read, which a finish must keep sharp. */
+  readonly isPage?: boolean
   update(seconds: number): void
   resize(aspect: number): void
   dispose(): void
@@ -37,7 +40,7 @@ export type ViewPart = {
  * Compile everything a round can show, hidden or not, while the title is up. Otherwise the first gas, shutter or
  * sign would stop the picture for a moment just as a room seals.
  */
-async function prepareAll(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+async function prepareAll(renderer: THREE.WebGPURenderer, finish: Finish, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
   const hidden: THREE.Object3D[] = []
   const culled: THREE.Object3D[] = []
   scene.traverse(each => {
@@ -46,13 +49,15 @@ async function prepareAll(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
   })
   for (const each of hidden) each.visible = true
   for (const each of culled) each.frustumCulled = false
+  // The finish may draw into a picture of its own, which needs programs of its own.
+  renderer.setRenderTarget(finish.target)
   await renderer.compileAsync(scene, camera)
   // Drawing once, too small to see, also sends every picture and shape to the graphics card.
-  const target = new THREE.RenderTarget(4, 4)
-  renderer.setRenderTarget(target)
+  const target = finish.target ? undefined : new THREE.RenderTarget(4, 4)
+  renderer.setRenderTarget(finish.target ?? target!)
   renderer.render(scene, camera)
   renderer.setRenderTarget(null)
-  target.dispose()
+  target?.dispose()
   for (const each of hidden) each.visible = false
   for (const each of culled) each.frustumCulled = true
 }
@@ -68,13 +73,14 @@ function onFloorOf({ interns }: GameState, shot: Shot): Shot {
 export async function openView(canvas: HTMLCanvasElement): Promise<View> {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
   await renderer.init()
+  const finish = openFinish(renderer)
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(playFov, 1, 0.05, 80)
   const follow = openFollowCamera(camera)
   const parts: ViewPart[] = await Promise.all([openOffice(), openFigures(), openItems(), openTraces(), openDoorLeaves()])
   for (const part of parts) scene.add(part.group)
   scene.background = new THREE.Color(0x070a09)
-  await prepareAll(renderer, scene, camera)
+  await prepareAll(renderer, finish, scene, camera)
   let stageBefore: Stage | undefined
 
   return {
@@ -88,7 +94,7 @@ export async function openView(canvas: HTMLCanvasElement): Promise<View> {
         if (camera.view) camera.clearViewOffset()
         follow.update(state, look, seconds)
       }
-      renderer.render(scene, camera)
+      finish.paint(scene, camera, look.shot?.fits)
     },
     drawStage(stage, seconds) {
       if (stage !== stageBefore) {
@@ -96,19 +102,21 @@ export async function openView(canvas: HTMLCanvasElement): Promise<View> {
         stageBefore = stage
       }
       stage.update(seconds)
-      renderer.render(stage.scene, stage.camera)
+      finish.paint(stage.scene, stage.camera, stage.isPage)
     },
     resize() {
       const { clientWidth: width, clientHeight: height } = canvas
       if (!width || !height) return
       renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
       renderer.setSize(width, height, false)
+      finish.resize()
       camera.aspect = width / height
       camera.updateProjectionMatrix()
       stageBefore?.resize(camera.aspect)
     },
     dispose() {
       for (const part of parts) part.dispose()
+      finish.dispose()
       renderer.dispose()
     },
   }

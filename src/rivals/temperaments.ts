@@ -50,6 +50,10 @@ export type Temperament = {
   warns: boolean
   /** Believes an accusation from somebody else. The others want to have seen it. */
   believesClaims: boolean
+  /** Sees from a stair landing whether the stairs still lead anywhere, and goes at once. */
+  readsStairs: boolean
+  /** Tells people when something they remember is gone. */
+  corrects: boolean
   /** Speaks up when somebody else is blamed for their knockout. */
   ownsUp: boolean
   /** How likely they put their hands up when they are badly hurt and hit again. */
@@ -59,7 +63,7 @@ export type Temperament = {
   lines: Record<Line, readonly string[]>
 }
 
-const plain = { makesDemands: false, edgeWanted: 0.25, sneaks: false, offersTruces: false, betraysAt: Infinity, warns: false, believesClaims: true, ownsUp: false } as const
+const plain = { makesDemands: false, edgeWanted: 0.25, sneaks: false, offersTruces: false, betraysAt: Infinity, warns: false, believesClaims: true, ownsUp: false, readsStairs: false, corrects: false } as const
 
 export const temperaments: Record<RivalId, Temperament> = {
   // Ruthless. She looks for leverage, takes supplies first and strikes when the odds suit her.
@@ -140,7 +144,7 @@ export const temperaments: Record<RivalId, Temperament> = {
   },
   // Ruthless. He stalks people quietly, plans his way out early and puts his name to what he does.
   nolan: {
-    ...plain, sneaks: true, ownsUp: true, edgeWanted: 0.3,
+    ...plain, sneaks: true, ownsUp: true, readsStairs: true, edgeWanted: 0.3,
     attitude: 'opportunist', ear: 1.1, noticesIn: 0.55, pause: 0.8, investigates: true, searchSeconds: 8,
     lingers: [3, 7], leavesWith: 18, wantsHealBelow: 70, usesHealBelow: 50, retreatsBelow: 35,
     secondsBetweenStrikes: 2, chaseSeconds: 4, heavyShare: 0.5, evadeShare: 0.45, finishesEarly: true, weapons: ['pistol', 'stapler'], yieldShare: 0.3, mercyShare: 0.5, temptedShare: 0.35, leavesBelow: 45,
@@ -178,7 +182,7 @@ export const temperaments: Record<RivalId, Temperament> = {
   },
   // Ruthless. He checks everything himself and buys safety with facts instead of blows.
   ellis: {
-    ...plain, offersTruces: true, edgeWanted: 0.5, believesClaims: false,
+    ...plain, offersTruces: true, edgeWanted: 0.5, believesClaims: false, corrects: true,
     attitude: 'opportunist', ear: 1.05, noticesIn: 0.65, pause: 1, investigates: true, searchSeconds: 10,
     lingers: [2, 5], leavesWith: 13, wantsHealBelow: 85, usesHealBelow: 50, retreatsBelow: 35,
     secondsBetweenStrikes: 1.9, chaseSeconds: 4, heavyShare: 0.25, evadeShare: 0.4, finishesEarly: false, weapons: ['pistol', 'umbrella'], yieldShare: 0.5, mercyShare: 0.55, temptedShare: 0.3, leavesBelow: 45,

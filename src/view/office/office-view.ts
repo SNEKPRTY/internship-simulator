@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { makeRoomMaterials } from '#look'
 import type { RoomId } from '../../office/office.ts'
 import { flights, levelAt, placeInBuilding, rooms, windows } from '../../simulation/geometry.ts'
 import type { GameState, Point } from '../../simulation/types.ts'
@@ -7,7 +8,6 @@ import { openBeyond } from './beyond.ts'
 import { openClues } from './clues.ts'
 import { openDoors } from './doors.ts'
 import { openGas } from './gas.ts'
-import { makeRoomMaterials } from './room-materials.ts'
 import { readRooms, splitByRoom } from './rooms-file.ts'
 import { openStairShutters } from './stair-shutters.ts'
 

@@ -46,7 +46,7 @@ export type Hud = {
   /** What a rival wants Nia to do, how long is left, and how much of the time has passed. */
   demand?: { by: InternId; item?: string; isInHand: boolean; isGiven: boolean; seconds: number; passed: number }
   /** Why Nia's last swing hit nobody, for a moment after it. */
-  missed?: 'out of reach' | 'missed'
+  missed?: NonNullable<Intern['lastMiss']>['why']
   prompt?: Prompt
   /** From 0 to 1, how much of the wait for an answer to Nia's surrender has passed. */
   handsUp?: number
@@ -122,7 +122,7 @@ export function readHud(state: GameState): Hud {
   const { nia } = state.interns
   const { warning, pocket } = state
   const isClosing = (room: RoomId) => warning?.closing.includes(room) ?? false
-  const route = [...(warning?.routes[nia.room] ?? [])]
+  const route = [...(state.wayOut ?? warning?.routes[nia.room] ?? [])]
   const next = state.nextRoom ?? route[1]
   const final = route.at(-1)
   const interns: Intern[] = Object.values(state.interns)
@@ -179,6 +179,9 @@ export function readHud(state: GameState): Hud {
     offer: describeOffer(state),
   }
 }
+
+/** During a fight only what helps in the fight shows. */
+export const isInFight = (hud: Hud) => Boolean(hud.hitBy || hud.struck || hud.watcher?.manner === 'attacks')
 
 /** Degrees clockwise from where the camera looks. Zero is straight ahead. */
 export function bearing(from: Point, to: Point, yaw: number): number {

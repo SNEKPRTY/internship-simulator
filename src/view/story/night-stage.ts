@@ -229,6 +229,7 @@ export function openNightStage(story: NightStory = 'file'): Stage & {
   return {
     scene, camera,
     get shots() { return shots },
+    get isPage() { return isReading },
     film(shot) {
       placeCamera(camera, shot)
       camera.updateMatrixWorld()

@@ -8,6 +8,7 @@ import { seededRandom } from '../simulation/random.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type InternId, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
+import { makeTruce } from './dealings.ts'
 import { mindOf } from './mind.ts'
 import { stepRivals } from './rivals.ts'
 
@@ -59,6 +60,23 @@ test('two rivals who meet under pressure sometimes agree on a truce, out loud', 
     return [heard(world, /Celeste: .*truce/i) ? 'asked' : 'silent', ...trust(world)].join()
   })
   expect(new Set(results)).toEqual(new Set(['asked,trusts,trusts', 'asked,,', 'silent,,']))
+})
+
+/** In how many rounds Celeste and Aaron agree, when Aaron may already have promised June the same. */
+const countTruces = (open: World['state']['open'], hasPartner: boolean) => seeds.filter(seed => {
+  const world = meeting(seed, open)
+  if (hasPartner) {
+    Object.assign(world.state.interns.june, { outcome: undefined, knockedOutUntil: 999, position: { x: 25, z: 1 }, room: 'G2' })
+    makeTruce(world, world.state.interns.june, world.state.interns.aaron)
+  }
+  run(world, 2)
+  return trust(world).includes('trusts')
+}).length
+
+test('once half of the rooms are shut, nobody who has a partner makes a second promise', () => {
+  expect(countTruces(['G2', 'G3', 'G4'], true)).toBeGreaterThan(0)
+  expect(countTruces(['G2', 'G4'], false)).toBeGreaterThan(0)
+  expect(countTruces(['G2', 'G4'], true)).toBe(0)
 })
 
 test('nobody offers a truce before the first warning', () => {
@@ -161,12 +179,13 @@ test('a warned rival leaves earlier than they would have', () => {
 })
 
 /** Aaron is hurt in a closing room, and Celeste stands in front of him with a heal. */
-const hurtInClosingRoom = (hasCheckedTheWay: boolean, health = 45, prepare: (world: World) => void = () => undefined) => {
+const hurtInClosingRoom = (hasCheckedTheWay: boolean, health = 45, { knowsTheWay = false, prepare = () => undefined }: { knowsTheWay?: boolean; prepare?: (world: World) => void } = {}) => {
   const world = stage({ celeste: { x: 16, z: 13 }, aaron: { x: 16, z: 15.5 }, nia: { x: 19.5, z: 13.5 } }, ['G1', 'G2', 'G3', 'G4'])
   const { celeste, aaron } = world.state.interns
   Object.assign(aaron, { facing: Math.PI, health })
   celeste.carrying = ['heal']
   world.state.warning = { closing: ['G4'], retained: ['G1', 'G2', 'G3'], routes: { G4: ['G4', 'G2'] }, issuedAt: 0, sealsAt: 60 }
+  if (knowsTheWay) mindOf(aaron, 0).visitedAt.set('G2', 0)
   if (hasCheckedTheWay) mindOf(celeste, 0).visitedAt.set('G2', 0)
   prepare(world)
   run(world, 1.5, () => {
@@ -184,12 +203,30 @@ test('Celeste buys a truce with a way out she checked, and keeps her heal', () =
   expect(world.state.interns.celeste.carrying).toEqual(['heal'])
 })
 
-test('Celeste does not sell a way out that she has not seen, or one that nobody asked for', () => {
+test('Celeste does not sell a way out that she has not seen, or one that nobody needs', () => {
   const unseen = hurtInClosingRoom(false)
   expect(heard(unseen, /Aaron: .*need a way out/)).toBe(true)
   expect(heard(unseen, /I checked/)).toBe(false)
-  const unasked = hurtInClosingRoom(true, 100)
-  expect(heard(unasked, /need a way out|I checked/)).toBe(false)
+  const unneeded = hurtInClosingRoom(true, 100, { knowsTheWay: true })
+  expect(heard(unneeded, /need a way out|which way|I checked/)).toBe(false)
+})
+
+test('somebody who has never been through the way out needs it too', () => {
+  const world = hurtInClosingRoom(true, 100)
+  expect(heard(world, /Aaron: .*which way/)).toBe(true)
+  expect(heard(world, /Celeste: Aaron, .*I checked/)).toBe(true)
+})
+
+test('Celeste sells a way out to Nia, and leaves her alone until the room shuts', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 15.5 } }, ['G1', 'G2', 'G4'])
+  const { celeste, nia } = world.state.interns
+  Object.assign(celeste, { facing: 0 })
+  world.state.warning = { closing: ['G4'], retained: ['G1', 'G2'], routes: { G4: ['G4', 'G2'] }, issuedAt: 0, sealsAt: 60 }
+  mindOf(celeste, 0).visitedAt.set('G2', 0)
+  run(world, 5, () => Object.assign(celeste, { position: { x: 16, z: 13 }, facing: 0 }))
+  expect(heard(world, /Celeste: Nia, Client meeting suite is clear. I checked/)).toBe(true)
+  expect(celeste.regards?.nia).toBe('trusts')
+  expect(nia.health).toBe(100)
 })
 
 // ---- Accusations ----
@@ -305,6 +342,21 @@ const swingsAtNia = (wasAttacked: boolean) => {
 test('somebody attacked for no reason tells the next person, who then needs less of an edge to act', () => {
   expect(swingsAtNia(false)).toBe(0)
   expect(swingsAtNia(true)).toBeGreaterThan(0)
+})
+
+test('people pass on the same warning in different words', () => {
+  const world = stage({ aaron: { x: 16, z: 15.5 }, celeste: { x: 16, z: 13 }, ellis: { x: 14.8, z: 14.2 }, nia: { x: 19.5, z: 13.5 } }, ['G1', 'G2', 'G3', 'G4'])
+  const { aaron, celeste, ellis } = world.state.interns
+  run(world, tickSeconds)
+  world.events.emit('hit', { intern: 'aaron', by: 'nia', damage: 14 })
+  const lines = new Set<string>()
+  run(world, 4, () => {
+    Object.assign(aaron, { position: { x: 16, z: 15.5 }, facing: Math.PI })
+    Object.assign(celeste, { position: { x: 16, z: 13 }, facing: 0 })
+    Object.assign(ellis, { position: { x: 14.8, z: 14.2 }, facing: Math.PI / 2 })
+    for (const { kind, text } of world.state.notices) if (kind === 'speech' && text.includes('Nia')) lines.add(text.replace(/Celeste|Ellis/, 'you'))
+  })
+  expect(lines.size).toBe(2)
 })
 
 test('blame fades', () => {
@@ -425,10 +477,10 @@ test('a new deal is kept for its full time, whatever was promised before it', ()
 })
 
 test('buying a truce with a way out settles an older score', () => {
-  const world = hurtInClosingRoom(true, 45, ({ state: { interns } }) => {
+  const world = hurtInClosingRoom(true, 45, { prepare: ({ state: { interns } }) => {
     mindOf(interns.celeste, 0).grudges.set('aaron', 60)
     mindOf(interns.aaron, 0).grudges.set('celeste', 60)
-  })
+  } })
   expect(heard(world, /I checked/)).toBe(true)
   const { celeste, aaron } = world.state.interns
   expect([celeste, aaron].map(each => mindOf(each, world.state.now).grudges.size)).toEqual([0, 0])

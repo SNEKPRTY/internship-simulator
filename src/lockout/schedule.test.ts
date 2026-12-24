@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
-import { roomIds, routeTo, type RoomId } from '../office/office.ts'
+import { neighbours, roomIds, routeTo, type RoomId } from '../office/office.ts'
+import { crossingBetween, flights, onMapOf } from '../simulation/geometry.ts'
+import { createSimulation } from '../simulation/simulation.ts'
 import { reserveAfter } from './walk-out.ts'
 import { createStillRound } from './still-round.ts'
 import { idleInput, tickSeconds, type Point, type Simulation } from '../simulation/types.ts'
@@ -53,7 +55,45 @@ test('the first warning comes on time and its rooms stay fixed while people move
   Object.assign(state.interns.nia, { position: middleOf(issued.closing[0]!), room: issued.closing[0]! })
   run(simulation, 5)
   expect(state.warning).toBe(issued)
-  expect(state.nextRoom).toBe(issued.routes[issued.closing[0]!]![1])
+  expect(issued.retained).toContain(state.nextRoom!)
+})
+
+test('the arrow points to the nearest way out, and does not flicker between two', () => {
+  const simulation = createStillRound(5, 'normal')
+  const { state } = simulation
+  run(simulation, contractions[0].at + 0.5)
+  const [closing] = state.warning!.closing
+  const doors = neighbours(closing!, new Set(ground)).map(next => ({ next, at: crossingBetween(closing!, next)!.near }))
+  const stand = (position: Point) => {
+    Object.assign(state.interns.nia, { position: { ...position }, room: closing })
+    run(simulation, tickSeconds)
+    return state.nextRoom
+  }
+  const [one, other] = doors as [typeof doors[number], typeof doors[number]]
+  expect(stand(one.at)).toBe(one.next)
+  expect(stand(other.at)).toBe(other.next)
+  // Just past halfway between the two, it keeps to the one it showed.
+  const towardsOne = { x: other.at.x + (one.at.x - other.at.x) * 0.52, z: other.at.z + (one.at.z - other.at.z) * 0.52 }
+  expect(stand(towardsOne)).toBe(other.next)
+})
+
+test.each(flights.flatMap(({ between: [lower, upper] }) => [[lower, upper], [upper, lower]] as const))('on the stairs from %s to %s, the arrow does not turn back', (from, to) => {
+  const simulation = createSimulation(5, 'whole-office')
+  const { state } = simulation
+  const beside = neighbours(from, new Set(roomIds))
+  const closing = state.open.filter(room => !beside.includes(room))
+  state.warning = { closing, retained: beside, routes: { [from]: [from, to] }, issuedAt: state.now, sealsAt: state.now + 60 }
+  const { near, far, metres } = crossingBetween(from, to)!
+  const end = onMapOf(near, far)
+  let isChosen = false
+  for (let share = 0; share < 0.5; share += 0.02) {
+    const position = { x: near.x + (end.x - near.x) * share, z: near.z }
+    Object.assign(state.interns.nia, { position, room: from })
+    run(simulation, tickSeconds)
+    // At the first steps another way out can still be the nearest one.
+    if (isChosen) expect({ metres: Math.round(share * metres), next: state.nextRoom }).toEqual({ metres: Math.round(share * metres), next: to })
+    isChosen = state.nextRoom === to
+  }
 })
 
 test('a final call comes once, and the seal is announced', () => {

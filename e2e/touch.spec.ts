@@ -1,4 +1,4 @@
-import { expect, test } from './support/game.ts'
+import { expect, roundWithAFight, test, words } from './support/game.ts'
 
 test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
 
@@ -17,4 +17,24 @@ test('J15 a thumb can put down what Nia carries', async ({ game, page }) => {
   await page.touchscreen.tap(500, 120)
   await page.getByRole('button', { name: 'Put down' }).tap({ timeout: 10_000 })
   expect((await game.advance(100)).interns.nia.carrying).toEqual([])
+})
+
+test('J18 the fighting lesson leaves room for what a player must know, and ends by itself', async ({ game, page }) => {
+  const { seed, at } = roundWithAFight({ untilTired: true })
+  const lesson = page.getByRole('status').filter({ hasText: /Strike to hit back.*Evade to dodge/ })
+  await game.startFrom('normal', seed)
+  await page.touchscreen.tap(500, 120)
+  await game.advanceTo(at)
+  await expect(lesson).toBeVisible()
+  const tired = page.getByRole('region', { name: words.regions.captions }).getByText('You are too tired to evade.')
+  // oxlint-disable no-await-in-loop -- Each press depends on the one before it.
+  for (let taps = 0; taps < 30 && !(await tired.isVisible()); taps++) {
+    await page.getByRole('button', { name: 'Evade' }).tap()
+    await game.advance(200)
+  }
+  // oxlint-enable no-await-in-loop
+  await expect(tired).toBeVisible()
+  await expect(lesson).toBeVisible()
+  await game.advance(10_000)
+  await expect(lesson).toHaveCount(0)
 })

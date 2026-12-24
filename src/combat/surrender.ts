@@ -5,7 +5,7 @@ import { offerAction } from '../player/action.ts'
 import { direction, distance, facingOf, length } from '../simulation/points.ts'
 import type { GameEvents, Input, Intern, InternId, Surrender } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
-import { canReach, interrupt, isBusy, nameOf } from './fighters.ts'
+import { canReach, fighterOf, interrupt, isBusy, nameOf } from './fighters.ts'
 import { combatRules } from './rules.ts'
 
 /** Whether a strike that began at `struckAt` was already on its way, or as good as, when the other one yielded. */
@@ -48,14 +48,13 @@ const niasWords: Partial<Record<Stage, (other: string) => string>> = {
   withdrawn: () => 'You lower your hands.',
 }
 
-function end(world: World, intern: Intern, stage: Stage) {
+function end(world: World, intern: Intern, stage: Stage, told = niasWords[stage]?.(intern.surrender ? nameOf(intern.surrender.to) : '')) {
   if (!intern.surrender) return
   const { to, offers } = intern.surrender
   intern.surrender = undefined
   endedAt.set(intern, world.state.now)
   world.events.emit('surrender', { intern: intern.id, to, offers, stage })
-  const words = niasWords[stage]
-  if (intern.id === 'nia' && words) notify(world, { kind: 'status', text: words(nameOf(to)) })
+  if (intern.id === 'nia' && told) notify(world, { kind: 'status', text: told })
 }
 
 /** Take what was offered and let them go. What either does next is their own choice. */
@@ -67,8 +66,20 @@ export function acceptSurrender(world: World, by: Intern, intern: Intern): boole
     notify(world, { kind: 'status', text: `Your pockets are full, so the ${itemNames[offers]} lies on the floor.` })
   if (by.id === 'nia') intern.madeUpWithNiaAt = world.state.now
   if (intern.id === 'nia') by.madeUpWithNiaAt = world.state.now
+  fighterOf(intern).graceUntil = world.state.now + rules.grace
   end(world, intern, 'accepted')
   return true
+}
+
+/** Say no without a blow. They get a moment to lower their hands, and Nia hears why. */
+export function turnDown(world: World, by: Intern, intern: Intern): void {
+  if (intern.surrender?.to !== by.id) return
+  const { offers } = intern.surrender
+  const { pocket, now } = world.state
+  const isLastStand = pocket !== undefined && now >= pocket.shrinksAt
+  fighterOf(intern).graceUntil = now + rules.graceAfterNo
+  const why = isLastStand ? ' Nobody can step aside any more.' : offers === 'leave' ? ' You had nothing to hand over.' : ''
+  end(world, intern, 'refused', `${nameOf(by.id)} refuses your surrender.${why}`)
 }
 
 /** Break it off or change their mind. */

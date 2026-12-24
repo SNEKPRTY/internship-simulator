@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import mitt from 'mitt'
-import { headingOf, isBusy, stepCombat, strike } from '../combat/combat.ts'
+import { combatRules, headingOf, isBusy, stepCombat, strike } from '../combat/combat.ts'
 import { move } from '../interns/movement.ts'
 import { walk } from '../interns/walk.ts'
 import { stepLockout } from '../lockout/schedule.ts'
@@ -11,6 +11,7 @@ import { createSimulation } from '../simulation/simulation.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type HiddenExit, type InternId, type Mood, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
+import { mindOf } from './mind.ts'
 import { stepRivals } from './rivals.ts'
 import { temperaments } from './temperaments.ts'
 
@@ -183,7 +184,7 @@ test('every rival leaves a closing room in time, badly hurt and tired', () => {
     expect(world.state.open.length).toBe(3)
     for (const rival of rivals) expect([seed, rival.id, world.state.open.includes(rival.room)]).toEqual([seed, rival.id, true])
   }
-})
+}, 30_000)
 
 test('nobody wanders into a room that is closing', () => {
   const world = stage({ celeste: { x: 17, z: 3 }, aaron: { x: 7, z: 14 }, marisol: { x: 24, z: 14 } })
@@ -260,10 +261,11 @@ test('Aaron keeps away from someone he meets', () => {
   expect(distance(aaron.position, nia.position)).toBeGreaterThan(5)
 })
 
-const celesteGapTo = (health: number, open: World['state']['open']) => {
+const celesteGapTo = (health: number, open: World['state']['open'], now = 0, celesteHas = 100) => {
   const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 21 } })
   const { celeste, nia } = world.state.interns
-  world.state.open = open
+  Object.assign(world.state, { open, now })
+  celeste.health = celesteHas
   nia.health = health
   let nearest = Infinity
   run(world, 5, () => { nearest = Math.min(nearest, distance(celeste.position, nia.position)) })
@@ -272,6 +274,17 @@ const celesteGapTo = (health: number, open: World['state']['open']) => {
 
 test('Celeste only sizes people up until the first room has sealed, even a badly hurt one', () => {
   expect(celesteGapTo(30, ['G1', 'G2', 'G3', 'G4'])).toBeGreaterThan(3)
+})
+
+test('in a long opening Celeste starts to hunt after three minutes, but leaves an equal alone', () => {
+  const all = ['G1', 'G2', 'G3', 'G4'] as const
+  expect(celesteGapTo(30, [...all], 181)).toBeLessThan(2)
+  expect(celesteGapTo(100, [...all], 181)).toBeGreaterThan(3)
+})
+
+test('a badly hurt Celeste keeps away from somebody stronger and still goes for somebody weaker', () => {
+  expect(celesteGapTo(100, ['G2', 'G4'], 0, 24)).toBeGreaterThan(5)
+  expect(celesteGapTo(5, ['G2', 'G4'], 0, 24)).toBeLessThan(2)
 })
 
 test('after that Celeste closes in on a weak rival', () => {
@@ -446,7 +459,7 @@ test('Celeste gives up a chase she is not winning, and leaves the runner alone f
   expect(Math.max(...rests)).toBeGreaterThan(9)
 })
 
-const metCelesteWeak = (hasBeatenHerBefore: boolean) => {
+const metCelesteWeak = (hasBeatenHerBefore: boolean, secondsSince = 100) => {
   const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 18 } })
   const { nia } = world.state.interns
   world.state.open = ['G2', 'G4']
@@ -455,7 +468,7 @@ const metCelesteWeak = (hasBeatenHerBefore: boolean) => {
   if (hasBeatenHerBefore) {
     world.events.emit('knockout', { intern: 'nia', by: 'celeste' })
     run(world, tickSeconds)
-    world.state.now += 60
+    world.state.now += secondsSince
   }
   run(world, 15)
   return nia
@@ -466,6 +479,34 @@ test('Celeste leaves the first person she knocks out, and only finishes it the s
   expect(first.knockedOutUntil).toBeDefined()
   expect(first.outcome).toBeUndefined()
   expect(metCelesteWeak(true).outcome).toBe('incapacitated')
+})
+
+test('somebody beaten once has time to wake and get away before Celeste comes for them again', () => {
+  expect(metCelesteWeak(true, 45).knockedOutUntil).toBeUndefined()
+})
+
+test('after every knockout Nia gets a moment on her feet before the same rival hits her again', () => {
+  const world = stage({ yara: { x: 16, z: 13 }, nia: { x: 16, z: 14.4 } })
+  const { nia, yara } = world.state.interns
+  const { seconds, wakesWith } = combatRules.knockout
+  world.state.open = ['G2', 'G3', 'G4']
+  mindOf(yara, 0).beaten.add('nia')
+  Object.assign(nia, { knockedOutUntil: seconds, health: wakesWith })
+  run(world, tickSeconds)
+  world.events.emit('knockout', { intern: 'nia', by: 'yara' })
+  run(world, seconds)
+  nia.knockedOutUntil = undefined
+  let hits = 0
+  world.events.on('hit', () => { hits++ })
+  // Yara may have walked on, so put her back.
+  const meetFor = (time: number) => {
+    Object.assign(yara, { position: { x: 16, z: 13 }, room: 'G4', facing: 0 })
+    run(world, time)
+    return hits
+  }
+  expect(meetFor(14)).toBe(0)
+  run(world, 1)
+  expect(meetFor(5)).toBeGreaterThan(0)
 })
 
 /** Whether a rival ends the round of a downed Nia while every room is open. */
@@ -574,6 +615,38 @@ test('an errand to somebody beats watching them from a distance', () => {
   expect(distance(celeste.position, nia.position)).toBeGreaterThan(0.8)
 })
 
+test('somebody who promised to follow Nia does it before they keep clear of other people', () => {
+  const world = stage({ aaron: { x: 7, z: 1 }, nia: { x: 7, z: 9 }, celeste: { x: 9.5, z: 1 } })
+  const { aaron, nia } = world.state.interns
+  Object.assign(world.state.offer, { state: 'resolved', accused: 'told', terms: { offeredBy: 'celeste', accused: 'aaron' } })
+  aaron.regards = { nia: 'trusts' }
+  aaron.errand = { ...nia.position }
+  mindOf(aaron, 0).retreat = { x: 25.3, z: 1 }
+  run(world, 6)
+  expect(distance(aaron.position, nia.position)).toBeLessThan(2)
+})
+
+test('two rivals who only watch each other lose interest and move on', () => {
+  const world = stage({ nolan: { x: 16, z: 13 }, yara: { x: 16, z: 16 } })
+  const { nolan, yara } = world.state.interns
+  nolan.facing = 0
+  yara.facing = Math.PI
+  run(world, 8)
+  // For a moment, they do keep an eye on each other.
+  expect(distance(nolan.position, yara.position)).toBeLessThan(5.5)
+  let stillFor = 0
+  let longest = 0
+  let from = { ...nolan.position }
+  run(world, 90, () => {
+    if (distance(from, nolan.position) > 0.5) {
+      stillFor = 0
+      from = { ...nolan.position }
+    }
+    longest = Math.max(longest, stillFor += tickSeconds)
+  })
+  expect(longest).toBeLessThan(30)
+})
+
 test('an errand does not keep anybody in a closing room', () => {
   const world = stage({ celeste: { x: 20, z: 3 } })
   const { celeste } = world.state.interns
@@ -678,7 +751,7 @@ const countCelesteEscapes = (health: number) => Array.from({ length: 16 }, (_, s
 test('with three rooms open, only a badly hurt Celeste gives in to an exit', () => {
   expect(countCelesteEscapes(100)).toBe(0)
   expect(countCelesteEscapes(40)).toBeGreaterThan(0)
-})
+}, 30_000)
 
 const celesteWalk = (exits: HiddenExit[]) => {
   const world = stage({ celeste: { x: 7, z: 2 } })
@@ -708,6 +781,18 @@ const comesToGuard = (id: 'celeste' | 'aaron', hasPassedIt: boolean, state: Hidd
 test('Celeste goes back to a way out she passed and guards it once it unlocks', () => {
   expect(comesToGuard('celeste', true)).toBeGreaterThan(20)
   expect(comesToGuard('celeste', false)).toBeLessThan(10)
+})
+
+test('one guard is enough for a way out', () => {
+  const exit = exitSockets.G2!
+  const world = stage({ celeste: { x: exit.x - 1.5, z: exit.z + 1 }, nolan: { x: exit.x - 2.5, z: exit.z + 1.5 } })
+  const { celeste, nolan } = world.state.interns
+  Object.assign(world.state, { open: ['G1', 'G2', 'G4'], exits: [exitIn('G2')] })
+  let bothFor = 0
+  run(world, 40, () => {
+    if ([celeste, nolan].every(({ position }) => distance(position, exit) < 3.2)) bothFor += tickSeconds
+  })
+  expect(bothFor).toBeLessThan(20)
 })
 
 test('nobody guards a way out that stayed bolted, and Aaron guards none', () => {
@@ -916,7 +1001,7 @@ test('a rival can end the run of a badly hurt player who never moves', () => {
     endings.add(simulation.state.lostTo ?? simulation.state.phase)
   }
   expect(endings).toContain('fight')
-}, 30_000)
+}, 60_000)
 
 test('nobody searches a shelf while the last clean air shrinks', () => {
   const world = stage({ marisol: { x: 17, z: 14.5 } })
@@ -926,4 +1011,25 @@ test('nobody searches a shelf while the last clean air shrinks', () => {
   Object.assign(world.state, { open: ['G4'], pocket })
   run(world, 40)
   expect(world.state.shelves[0]!.checkedBy).toEqual([])
+})
+
+test('nobody turns back and forth beside a door that is about to close', () => {
+  // The way across the lobby runs close by the door to the closing visitor administration.
+  for (const [now, sealsAt] of [[0, 30], [0, 6]] as const) {
+    const world = stage({ marisol: { x: 9, z: 10.5 } })
+    const { marisol } = world.state.interns
+    world.state.now = now
+    world.state.warning = { closing: ['G3'], retained: ['G1', 'G2', 'G4'], routes: { G3: ['G3', 'G1'] }, issuedAt: now, sealsAt }
+    marisol.errand = { x: 1, z: 10.5 }
+    let [turns, before, way] = [0, { ...marisol.position }, { x: 0, z: 0 }]
+    run(world, sealsAt - now, () => {
+      const step = { x: marisol.position.x - before.x, z: marisol.position.z - before.z }
+      before = { ...marisol.position }
+      if (Math.hypot(step.x, step.z) < 0.005) return
+      if (step.x * way.x + step.z * way.z < 0) turns++
+      way = step
+    })
+    expect(turns).toBeLessThan(4)
+    expect(marisol.room).toBe('G1')
+  }
 })

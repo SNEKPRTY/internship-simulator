@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test'
+import { isInFight, readHud } from '../../src/interface/hud.ts'
 import type { TestHook } from '../../src/interface/test-hook.ts'
 import { roomIds, roomNames, type RoomId } from '../../src/office/office.ts'
 import { direction, distance } from '../../src/simulation/points.ts'
@@ -41,6 +42,58 @@ export function seedWhereNiaMustLeave(kind: StartKind): number {
     if (state.warning?.closing.includes(state.interns.nia.room)) return seed
   }
   throw new Error(`Nia's room never closes first from ${kind}.`)
+}
+
+/** Now and then, a Nia who never moves outlasts everybody. Find the first round that she loses that way. */
+export function seedWhereStayingLoses(kind: StartKind): number {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { state, step } = createSimulation(seed, kind)
+    while (state.phase === 'playing') step({ ...idleInput, sceneFinished: true })
+    if (state.phase === 'lost') return seed
+  }
+  throw new Error(`Nia never loses by staying from ${kind}.`)
+}
+
+/** Evade every fifth of a second until she is too tired to. Returns whether somebody is still fighting her then. */
+function isFoughtUntilTired({ state, step }: ReturnType<typeof createSimulation>): boolean {
+  for (let taps = 0; taps < 30; taps++) {
+    for (let tick = 0; tick < 12; tick++) step({ ...idleInput, evade: tick === 0 })
+    if (state.notices.some(({ text }) => text.startsWith('You are too tired to evade.'))) return isInFight(readHud(state))
+  }
+  return false
+}
+
+/** Find a round in which somebody fights a Nia who stands still, before any scene plays. It can go on until evading has tired her. */
+export function roundWithAFight({ untilTired = false } = {}): { seed: number; at: number } {
+  for (let seed = 1; seed <= 100; seed++) {
+    const round = createSimulation(seed, 'normal')
+    const { state, step } = round
+    while (state.phase === 'playing' && !state.scenes.playing && state.now < 120) {
+      step(idleInput)
+      const hud = readHud(state)
+      if (!isInFight(hud) || hud.demand || hud.offer || hud.knockedOutFor) continue
+      const at = state.now
+      if (!untilTired || isFoughtUntilTired(round)) return { seed, at }
+      break
+    }
+  }
+  throw new Error('Nobody fights a Nia who stands still.')
+}
+
+/** Find a round in which Nia stands still, can offer somebody a deal, and is told yes. */
+export function roundWithADeal(): { seed: number; at: number } {
+  for (let seed = 1; seed <= 100; seed++) {
+    const { state, step } = createSimulation(seed, 'normal')
+    for (let shownFor = 0; state.phase === 'playing' && !state.scenes.playing && shownFor < 30;) {
+      step(idleInput)
+      shownFor = state.prompt?.label === 'Deal' ? shownFor + 1 : 0
+    }
+    if (state.prompt?.label !== 'Deal' || state.phase !== 'playing' || state.scenes.playing) continue
+    const at = state.now
+    for (let tick = 0; tick < 6; tick++) step({ ...idleInput, action: true })
+    if (state.notices.some(({ text }) => text.startsWith('You and ') && text.includes('have a truce'))) return { seed, at }
+  }
+  throw new Error('Nobody agrees to a deal with a Nia who stands still.')
 }
 
 /** Plays through the real keys and buttons. The hook only reads the state, steps time and picks a start. */

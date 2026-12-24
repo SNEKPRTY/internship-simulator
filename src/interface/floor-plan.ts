@@ -33,20 +33,24 @@ export const floorPlans = levels.map(({ id, x: aside }, level) => {
 
 export const floorOf = (point: Point) => floorPlans[Math.max(0, levelAt(point))]!
 
-/** The part of a way through the building that lies on the floor somebody is on, as an SVG path. */
-export function routeOn(start: Point, route: readonly RoomId[]): string {
-  const { aside, rooms: here } = floorOf(start)
-  const level = levelAt(start)
+/** The floors that a round uses, the highest first, as they lie in the building. */
+export const floorsWith = (used: readonly { id: RoomId }[]) =>
+  floorPlans.filter(floor => floor.rooms.some(({ id }) => used.some(room => room.id === id))).toReversed()
+
+/** The part of a way through the building that lies on one floor, as an SVG path. */
+export function routeOn(floor: (typeof floorPlans)[number], start: Point, route: readonly RoomId[]): string {
   const stops = [start]
   for (const [index, room] of route.slice(1).entries()) {
     const crossing = crossingBetween(route[index]!, room)
     if (crossing) stops.push(crossing.near)
-    const next = here.find(({ id }) => id === room)
-    // The rest of the way is on another floor's map.
-    if (!next) break
-    const { x, z } = middleOf(next.bounds)
+    if (crossing && !crossing.door) stops.push(crossing.far)
+    const { bounds, aside } = floorPlans.flatMap(each => each.rooms.map(here => ({ ...here, aside: each.aside }))).find(({ id }) => id === room)!
+    const { x, z } = middleOf(bounds)
     stops.push({ x: x + aside, z })
   }
-  const shown = stops.filter(stop => levelAt(stop) === level)
-  return shown.length < 2 ? '' : shown.map(({ x, z }, index) => `${index ? 'L' : 'M'}${(x - aside).toFixed(2)} ${z.toFixed(2)}`).join('')
+  const isHere = (stop: Point | undefined) => stop !== undefined && floorOf(stop) === floor
+  // A way that leaves this floor and comes back starts a new line where it returns.
+  const path = stops.flatMap((stop, index) =>
+    isHere(stop) ? `${isHere(stops[index - 1]) ? 'L' : 'M'}${(stop.x - floor.aside).toFixed(2)} ${stop.z.toFixed(2)}` : [])
+  return path.length < 2 ? '' : path.join('')
 }

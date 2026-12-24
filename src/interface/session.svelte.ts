@@ -1,10 +1,10 @@
 import type { Point, OfferChoice, Simulation, StartKind } from '../simulation/types.ts'
-import { idleInput, startKinds, tickSeconds, type GameState, type InternId, type Input } from '../simulation/types.ts'
+import { idleInput, startKinds, tickSeconds, type GameState, type Intern, type InternId, type Input } from '../simulation/types.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import type { Look } from '../view/camera.ts'
 import { openView, type Stage, type View } from '../view/view.ts'
 import { Controls, type Device, type MenuCommand } from './controls.ts'
-import { bearing, readHud, sideOf, type Hud } from './hud.ts'
+import { bearing, isInFight, readHud, sideOf, type Hud } from './hud.ts'
 import { steerMenu } from './menus.ts'
 import { settingsStore } from './settings.ts'
 import { exposeTestHook } from './test-hook.ts'
@@ -14,6 +14,7 @@ import { direction, facingOf } from '../simulation/points.ts'
 import { hasOffer } from '../story/offer.ts'
 import { guardBack } from './back-guard.ts'
 import { addCaption, soundSceneOf, splitSpeaker, type Caption } from './moments.ts'
+import { lastFightOf } from './last-fight.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31)
@@ -26,6 +27,7 @@ export type Result =
   | { won: false; loss: Loss; minutes: string }
 
 const mostTicksPerFrame = 6
+const lessonSeconds = 10
 
 export class Session {
   phase = $state<Phase>('title')
@@ -44,6 +46,8 @@ export class Session {
   /** What the player has done, so that each hint leaves once it is learned. */
   learned = $state({ moved: false, quiet: false, radio: false, aimed: false })
   playedFor = $state(0)
+  /** Whether the fighting keys are on the screen. They show once, as the first fight begins. */
+  teachesFighting = $state(false)
   readonly controls: Controls
   readonly sound = new Sound()
   /** Changes with every new round, so that a restarted screen starts clean. */
@@ -54,6 +58,8 @@ export class Session {
   #simulation?: Simulation
   #startKind: StartKind = 'normal'
   #fixedSeed?: number
+  /** How long the fighting keys still show, and what the player has already used of them. */
+  #fightLesson = { seconds: lessonSeconds, hasStruck: false, hasEvaded: false }
   #owed = 0
   #before = 0
   #seenNotice = -1
@@ -62,6 +68,8 @@ export class Session {
   #played = new Set<StartKind>()
   /** Everyone who traded a blow with Nia this round. */
   #foughtNia = new Set<InternId>()
+  /** The blows she took this round. */
+  #blows: Parameters<typeof lastFightOf>[0][number][] = []
   #clock = 0
   #guardBack = () => {}
   /** Set once the browser suite steps the time itself. */
@@ -106,6 +114,11 @@ export class Session {
       this.sound.dispose()
       this.#view?.dispose()
     }
+  }
+
+  /** Width over height of the picture, which a private look may make smaller than the window. */
+  get pictureShape() {
+    return this.#canvas.clientWidth / this.#canvas.clientHeight
   }
 
   start(kind: StartKind) {
@@ -214,7 +227,12 @@ export class Session {
     this.#simulation = createSimulation(seed, kind)
     this.sound.connect(this.#simulation)
     this.#foughtNia.clear()
+    this.#blows = []
+    const { state } = this.#simulation
+    // A shot is a way to hit back too, and it leaves no attack behind to look at.
+    this.#simulation.events.on('shot', ({ intern }) => { if (intern === 'nia') this.#fightLesson.hasStruck = true })
     this.#simulation.events.on('hit', ({ intern, by }) => {
+      if (intern === 'nia') this.#blows.push({ by, at: state.now, stamina: state.interns.nia.stamina })
       if (intern === 'nia' || by === 'nia') this.#foughtNia.add(intern === 'nia' ? by : intern)
     })
     this.#owed = 0
@@ -289,6 +307,7 @@ export class Session {
     simulation.step({ ...input, action: input.action || isForcing, sceneFinished: this.#sceneFinished })
     this.#sceneFinished = false
     const { state } = simulation
+    if (this.teachesFighting) this.#continueLesson(state.interns.nia)
     if (Math.hypot(input.move.x, input.move.z) > 0.3) this.learned.moved = true
     if (input.quiet) this.learned.quiet = true
     if (input.place) this.learned.radio = true
@@ -301,6 +320,16 @@ export class Session {
       this.captions = this.captions.filter(({ kind }) => kind !== 'speech')
       this.#stopFor('memory')
     }
+  }
+
+  /** The lesson ends once the player has struck and evaded, or has had time to read it. */
+  #continueLesson({ attack, evadingUntil }: Intern) {
+    const lesson = this.#fightLesson
+    lesson.seconds -= tickSeconds
+    // A press that did nothing, because she was too tired, teaches nothing.
+    lesson.hasStruck ||= attack !== undefined
+    lesson.hasEvaded ||= evadingUntil !== undefined
+    if (lesson.hasStruck && lesson.hasEvaded) lesson.seconds = 0
   }
 
   #stopFor(phase: Phase) {
@@ -321,13 +350,15 @@ export class Session {
       return
     }
     const placesWentTo = Object.values(state.interns).filter(({ outcome }) => outcome === 'released' || outcome === 'escaped').map(({ id }) => id)
-    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo, wasInLastRoom: state.open.includes(state.interns.nia.room) }, minutes }
+    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo, wasInLastRoom: state.open.includes(state.interns.nia.room), fight: lastFightOf(this.#blows) }, minutes }
     this.#stopFor('result')
   }
 
   #refresh() {
     const hadOffer = this.hud?.offer !== undefined
     this.hud = readHud(this.#simulation!.state)
+    const { offer, demand, knockedOutFor } = this.hud
+    this.teachesFighting = this.#fightLesson.seconds > 0 && isInFight(this.hud) && !offer && !demand && knockedOutFor === undefined
     // The large plan would cover the answers.
     if (this.hud.offer && !hadOffer) this.isMapLarge = false
     this.controls.isChoosing = this.hud.offer !== undefined

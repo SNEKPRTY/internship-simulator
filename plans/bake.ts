@@ -38,6 +38,10 @@ const minus = (to: Vector, from: Vector): Vector => [to[0] - from[0], to[1] - fr
 const cross = (u: Vector, v: Vector): Vector => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 const cornerOf = (list: Float32Array, index: number): Vector => [list[index * 3]!, list[index * 3 + 1]!, list[index * 3 + 2]!]
 
+/** How far a point is above the slope that runs through the steps of a flight, between their tops and their underside. */
+const aboveSteps = ({ x0, x1, lower, higher }: typeof flights[number], [x, y]: Vector) =>
+  y - lower.floor - (x - x0) / (x1 - x0) * (higher.floor - lower.floor) + 0.1
+
 /** The room a triangle is seen from, so the game can hide a room that nobody can see. */
 function roomAt(corners: Vector[], normals: Vector[]): string {
   // A little in front of its face, because two rooms can share the plane of one wall.
@@ -46,8 +50,12 @@ function roomAt(corners: Vector[], normals: Vector[]): string {
   if (z < 0 && y > 0 && y < corridor.ceiling + 0.3 && isEast) return corridor.room
   if (z > 24.2) return sameRoom.room
   // The upper half of a flight is seen from the room above, and stays when the floor below is not even loaded.
-  const flight = flights.find(({ x0, x1, z0, z1, lower, higher }) => x > (x0 + x1) / 2 - 0.1 && x < x1 && z > z0 && z < z1
-    && y > (lower.floor + higher.floor) / 2 - 0.35 && y < higher.floor + 0.03)
+  // What is under its steps is seen from the room below, and stays when the floor above is not loaded.
+  const flight = flights.find(each => {
+    const { x0, x1, z0, z1, lower, higher } = each
+    return x > (x0 + x1) / 2 - 0.1 && x < x1 && z > z0 && z < z1
+      && y > (lower.floor + higher.floor) / 2 - 0.35 && y < higher.floor + 0.03 && aboveSteps(each, [x, y, z]) > 0
+  })
   if (flight) return flight.higher.id
   if (y < sectorOf('B1').ceiling + 0.6) return isEast ? isSouth ? 'B4' : 'B2' : isSouth ? 'B3' : 'B1'
   // The space over the lobby is part of it.
@@ -57,6 +65,15 @@ function roomAt(corners: Vector[], normals: Vector[]): string {
 
 /** The lines between the rooms of every floor: an axis, and where it is crossed. */
 const roomSeams = [[0, 14], [2, 12]] as const
+type Seam = { side: (corner: Vector) => number, settle?: (corner: Vector) => void }
+const seams: Seam[] = roomSeams.map(([axis, at]) => ({ side: corner => corner[axis] - at, settle: corner => { corner[axis] = at } }))
+/** The walls beside a flight change rooms along its steps. */
+function seamsOf(corners: Vector[], normals: Vector[]): Seam[] {
+  if (!normals.every(normal => Math.abs(normal[2]) > 0.999)) return seams
+  const beside = flights.filter(({ x0, x1, z0, z1, lower, higher }) => corners.every(([x, y, z]) =>
+    x > x0 - longestEdge && x < x1 + longestEdge && z > z0 - 0.02 && z < z1 + 0.02 && y > lower.floor - 0.01 && y < higher.floor + 0.01))
+  return [...seams, ...beside.map(flight => ({ side: (corner: Vector) => aboveSteps(flight, corner) }))]
+}
 
 /** Collects triangles, splitting long ones so light can change along them. */
 class Shape {
@@ -79,8 +96,8 @@ class Shape {
 
   add(look: string, corners: Vector[], normals: Vector[], tint: number, strength: number, edge = longestEdge) {
     // Cut whatever runs from one room into the next, such as a door frame. Otherwise it frays when one of the rooms is hidden.
-    for (const [axis, at] of roomSeams) {
-      const sides = corners.map(corner => corner[axis] - at)
+    for (const { side: sideOf, settle } of seamsOf(corners, normals)) {
+      const sides = corners.map(sideOf)
       if (Math.min(...sides) > -0.002 || Math.max(...sides) < 0.002) continue
       for (const side of [1, -1]) {
         const piece = corners.flatMap((corner, i): { corner: Vector, normal: Vector }[] => {
@@ -90,7 +107,7 @@ class Shape {
           const along = here / (here - there)
           const between = (from: Vector, to: Vector) => from.map((v, each) => v + (to[each]! - v) * along) as Vector
           const cut = between(corner, corners[next]!)
-          cut[axis] = at
+          settle?.(cut)
           return [...kept, { corner: cut, normal: between(normals[i]!, normals[next]!) }]
         })
         for (let next = 1; next + 1 < piece.length; next++) {

@@ -1,5 +1,5 @@
 import { roomIds } from '../src/office/office.ts'
-import { expect, seedWhereNiaMustLeave, test, words } from './support/game.ts'
+import { expect, roundWithADeal, roundWithAFight, seedWhereNiaMustLeave, seedWhereStayingLoses, test, words } from './support/game.ts'
 import { findWinningRound, millisecondsFor } from './support/walking.ts'
 
 test('J1 a player starts a shift and walks in real time', async ({ page, game }) => {
@@ -51,7 +51,7 @@ test('J11 a defeat gives its cause, and the keyboard alone restarts the round', 
 })
 
 test('J11b the long shift plays the whole building, and so does its next try', async ({ page, game }) => {
-  await game.open()
+  await game.open(seedWhereStayingLoses('whole-office'))
   await expect(page.getByRole('button', { name: words.start })).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('button', { name: words.startLong })).toBeFocused()
@@ -72,6 +72,55 @@ test('J11b the long shift plays the whole building, and so does its next try', a
   await expect(page.getByRole('heading', { name: words.defeat })).toBeVisible()
   await game.pressAll([words.tryAgain])
   expect(await game.snapshot()).toMatchObject({ screen: 'playing', now: 0, roundRooms: roomIds })
+})
+
+test('J16 the large plan shows every floor on a long shift, and one floor on a short one', async ({ page, game }) => {
+  const floors = page.getByRole('region', { name: 'Floor plan' }).getByRole('img')
+  await game.startFrom('whole-office')
+  await page.keyboard.press('KeyM')
+  await expect(floors).toHaveCount(3)
+  await expect(page.getByRole('img', { name: /^Ground floor plan, where you are/ })).toBeVisible()
+  await game.load('normal')
+  await page.keyboard.press('KeyM')
+  await expect(floors).toHaveCount(1)
+})
+
+test('J17 the first fight shows how to strike and evade, once', async ({ page, game }) => {
+  const { seed, at } = roundWithAFight()
+  const lesson = page.getByRole('status').filter({ hasText: /Strike.*Evade/ })
+  await game.startFrom('normal', seed)
+  await expect(lesson).toHaveCount(0)
+  await game.advanceTo(at)
+  await expect(lesson).toBeVisible()
+  // It stays until she has really done both. A press while she reels from a blow does nothing.
+  await game.hold(['KeyJ'])
+  await game.advanceUntil(({ interns }) => interns.nia.attack !== undefined, 3)
+  await expect(lesson).toBeVisible()
+  await game.hold([])
+  // oxlint-disable no-await-in-loop -- Each press depends on the one before it.
+  for (let presses = 0; presses < 12 && (await game.snapshot()).interns.nia.evadingUntil === undefined; presses++) {
+    await page.keyboard.press('Space')
+    await game.advance(200)
+  }
+  // oxlint-enable no-await-in-loop
+  await expect(lesson).toHaveCount(0)
+
+  await game.load('normal')
+  await game.advanceTo(at)
+  await expect(page.getByText('is fighting you')).toBeVisible()
+  await expect(lesson).toHaveCount(0)
+})
+
+test('J19 a player can offer somebody a deal with the keyboard', async ({ page, game }) => {
+  const { seed, at } = roundWithADeal()
+  await game.startFrom('normal', seed)
+  await game.advanceTo(at)
+  await expect(page.getByText(/Ask \w+ for a truce until the next room shuts$/)).toBeVisible()
+  await game.hold(['KeyE'])
+  const { interns } = await game.advance(100)
+  await game.hold([])
+  expect(Object.values(interns).filter(({ regards }) => regards?.nia === 'trusts')).toHaveLength(1)
+  await expect(page.getByRole('region', { name: words.regions.captions })).toContainText(/You and \w+ have a truce until the next room shuts\./)
 })
 
 test('J12 the same seed and keys replay the same round', async ({ game }) => {

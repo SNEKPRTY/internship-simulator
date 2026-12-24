@@ -660,7 +660,7 @@ test('a swing meant for one person passes somebody the attacker spares, even whe
   for (const heavySwing of [false, true]) {
     const { world, run, put, nia, celeste, aaron } = faceOff()
     put(celeste, { x: 4, z: 10.4 }, Math.PI)
-    put(nia, { x: 4.1, z: 9.7 }, 0)
+    put(nia, { x: 4.4, z: 9.7 }, 0)
     put(aaron, { x: 4, z: 9 }, 0)
     expect(strike(world, celeste, heavySwing, { at: aaron, spares: ({ id }) => id === 'nia' })).toBe(true)
     run(1.2)
@@ -730,4 +730,60 @@ test('a swing at somebody Nia can see further ahead says that they are out of re
   strike(world, nia, false)
   run(light.seconds)
   expect(nia.lastMiss?.why).toBe('out of reach')
+})
+
+test('a strike at somebody who touches the attacker lands on any side, and never turns from somebody in front', () => {
+  for (const angle of [0, 1, 2, Math.PI]) {
+    const { world, run, put, nia, celeste } = faceOff()
+    put(nia, { x: 4, z: 9 }, 0)
+    put(celeste, { x: 4 + Math.sin(angle) * 0.6, z: 9 + Math.cos(angle) * 0.6 }, 0)
+    strike(world, nia, false)
+    run(1)
+    expect(celeste.health).toBe(100 - light.damage)
+  }
+  const { world, run, put, nia, celeste, aaron } = faceOff()
+  put(aaron, { x: 4, z: 8.4 }, 0)
+  strike(world, nia, false)
+  run(1)
+  expect([aaron.health, celeste.health]).toEqual([100, 100 - light.damage])
+})
+
+test('a target who shuffles aside at touching distance is still hit, but not one who evades', () => {
+  for (const evades of [false, true]) {
+    const { world, run, put, nia, celeste } = faceOff(0.6)
+    strike(world, nia, false)
+    run(light.landsAfter - 0.1)
+    put(celeste, { x: 4.6, z: 9 }, 0)
+    if (evades) celeste.evadingUntil = world.state.now + 0.3
+    run(0.3)
+    expect(celeste.health).toBe(evades ? 100 : 100 - light.damage)
+  }
+})
+
+test('Nia strikes at whoever the camera looks at, whichever way she stands', () => {
+  const { run, put, nia, celeste, aaron } = faceOff()
+  put(nia, { x: 4, z: 9 }, 0)
+  put(celeste, { x: 4.7, z: 9.7 }, 0)
+  put(aaron, { x: 4, z: 7.8 }, 0)
+  // The camera looks back at Aaron while the body faces Celeste.
+  run(tickSeconds, { attack: true, look: { x: 0, z: -1 } })
+  run(1, { look: { x: 0, z: -1 } })
+  expect([aaron.health, celeste.health]).toEqual([100 - light.damage, 100])
+  // With nobody in the middle of the view, the strike goes to whoever is in front of the body.
+  put(nia, { x: 4, z: 9 }, 0)
+  run(tickSeconds, { attack: true, look: { x: -1, z: 0 } })
+  run(1)
+  expect(celeste.health).toBe(100 - light.damage)
+})
+
+test('a strike stops at somebody who stands between, and never passes through them', () => {
+  const { world, run, put, nia, celeste, aaron } = faceOff(1.4)
+  put(aaron, { x: 4, z: 9.7 }, 0)
+  strike(world, celeste, true, { at: nia })
+  run(1.2)
+  expect([nia.health, aaron.health]).toEqual([100, 100 - heavy.damage])
+  aaron.health = 100
+  strike(world, celeste, false, { at: nia, spares: ({ id }) => id === 'aaron' })
+  run(1.2)
+  expect([nia.health, aaron.health]).toEqual([100, 100])
 })

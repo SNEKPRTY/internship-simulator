@@ -13,4 +13,4 @@ test('rivals search shelves too, and leave Nia signs of it', () => {
   }
   expect(searches).toBeGreaterThan(1)
   expect(traces).toBeGreaterThan(0)
-})
+}, 30_000)

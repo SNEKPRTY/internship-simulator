@@ -10,7 +10,7 @@
   let next = $state.raw(() => {})
 
   onMount(() => {
-    const direct = () => filmLive(session.scene ?? '', session.state, innerWidth / innerHeight)
+    const direct = () => filmLive(session.scene ?? '', session.state, session.pictureShape)
     const beats = direct()
     // A scene that cannot be filmed must not leave the clock frozen.
     if (!beats) return session.finishScene()

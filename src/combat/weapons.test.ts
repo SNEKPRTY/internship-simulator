@@ -110,7 +110,7 @@ test('a shot that takes the last health kills, with no knockout', () => {
   celeste.health = 40
   tap({ aim: north, attack: true })
   expect(celeste.outcome).toBe('dead')
-  expect(celeste.endedBy).toEqual({ by: 'nia', kind: 'kill' })
+  expect(celeste.endedBy).toEqual({ by: 'nia', kind: 'shot' })
   expect(count('knockout')).toBe(0)
   expect(said(/Celeste is dead/)).toBe(true)
 })
@@ -301,4 +301,32 @@ test('Nia holds fire at whoever just put their hands up, and can still shoot som
   expect(nia.reloadingUntil).toBeUndefined()
   tap({ aim: { x: 1, z: 0 }, attack: true })
   expect([count('shot'), aaron.health]).toEqual([1, 100 - pistol.damage])
+})
+
+test('a shot pressed in the same moment as raising the pistol is fired', () => {
+  const { nia, tap, count } = armed('pistol')
+  // One button raises the pistol and counts as a heavy attack too.
+  tap({ aim: north, heavy: true, attack: true })
+  expect([count('shot'), nia.loaded]).toEqual([1, 1])
+})
+
+test('a shot pressed while Nia reels from a heavy blow is fired as soon as the pistol is up', () => {
+  const { world, nia, celeste, run, tap, count } = armed('pistol', 1.2)
+  strike(world, celeste, true)
+  while (!nia.lastHit) run(tickSeconds)
+  tap({ aim: north, heavy: true, attack: true })
+  expect(count('shot')).toBe(0)
+  run(combatRules.heavy.staggers + 0.1, { aim: north })
+  expect(count('shot')).toBe(1)
+})
+
+test('nobody shoots somebody who has just put their hands up for another person', () => {
+  const { world, state, nia, celeste, aaron, tap, count } = armed('pistol', 3)
+  put(aaron, { x: celeste.position.x, z: celeste.position.z + 1.5 })
+  surrender(world, celeste, aaron, 'leave')
+  tap({ aim: north, attack: true })
+  expect([count('shot'), nia.loaded, nia.lastMiss?.why]).toEqual([0, 2, 'hands up'])
+  state.now += combatRules.surrender.grace
+  tap({ aim: north, attack: true })
+  expect(count('shot')).toBe(1)
 })

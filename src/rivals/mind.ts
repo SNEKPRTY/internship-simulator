@@ -37,13 +37,21 @@ export type Lead = {
 /** With `vaults`, the path ends beside a low obstacle, and that is the way over it. */
 export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; open: string; vaults?: Point }
 
+export type Gone = { what: 'heal' | 'way out'; room: RoomId }
+
 /** What a rival remembers. It is separate from the shared state, so nobody can read what only they know. */
 export type Mind = {
   contacts: Map<InternId, Contact>
   grudges: Map<InternId, number>
   /** Whom they gave up chasing, and until when. */
   spared: Map<InternId, number>
+  /** Whom they knocked out again, and until when those get to stand up and move. It does not protect them while down. */
+  pauses: Map<InternId, number>
   chase?: { id: InternId; since: number }
+  /** Whom they keep in view now, and since when. */
+  shadowing?: { id: InternId; since: number; until: number }
+  /** Whom they watched for long enough, and until when they take no more interest. */
+  boredBy: Map<InternId, number>
   lead?: Lead
   walk?: Walk
   /** A shut door they are about to open. */
@@ -51,7 +59,10 @@ export type Mind = {
   /** When they will next think of shutting a door behind them. */
   nextShutAt?: number
   retreat?: Point
-  refuge?: { issuedAt: number; at: Point }
+  /** When they picked that place. */
+  retreatsSince?: number
+  /** `isStepping` lasts from the doorway of a closing room until they reach the place. */
+  refuge?: { issuedAt: number; at: Point; isStepping?: boolean }
   isLeavingFor?: number
   stroll?: { at: Point; staysUntil?: number }
   /** A shelf they mean to look through. */
@@ -63,6 +74,8 @@ export type Mind = {
   arms: Map<string, Point>
   /** Whom they hold in their sights, the last moment they did, when they fire and how far beside them it goes. */
   aim?: { id: InternId; at: number; firesAt: number; stray: number }
+  /** What they remembered and then found gone, under its id. */
+  gone: Map<string, Gone>
   /** Hidden exits they noticed themselves. */
   exits: Map<RoomId, Point>
   isTempted: boolean
@@ -80,6 +93,8 @@ export type Mind = {
   /** The last moment they were fighting Nia. */
   foughtNiaAt?: number
   hasMadeThePoint?: boolean
+  /** Where they look for Nia to ask her, when they next hear where she is, and when they give up. */
+  seeks?: { at: Point; asksAt: number; until: number }
   pressing?: { open: number; at: number; isDone?: boolean }
   isFetching: boolean
   healthBefore: number
@@ -112,6 +127,8 @@ export type Mind = {
   /** Everybody they had to stop at a way out, and those of them they have now beaten twice. */
   caught: Set<InternId>
   unforgiven: Set<InternId>
+  /** Whom they fought last from close by, and when they were still at it. */
+  joined?: { id: InternId; at: number }
   nextLineAt: Partial<Record<Line, number>>
   lastLine?: string
 }
@@ -126,7 +143,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), spared: new Map(), peace: new Map(), beaten: new Set(), caught: new Set(), unforgiven: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), arms: new Map(), exits: new Map(), ways: new Map(), isTempted: false,
+    contacts: new Map(), grudges: new Map(), spared: new Map(), pauses: new Map(), boredBy: new Map(), peace: new Map(), beaten: new Set(), caught: new Set(), unforgiven: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), arms: new Map(), gone: new Map(), exits: new Map(), ways: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: now + startsCalmFor, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },

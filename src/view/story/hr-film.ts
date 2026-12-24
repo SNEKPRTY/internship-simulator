@@ -84,6 +84,7 @@ export function openHrFilm(beside: InternId | undefined, parting: Parting | unde
 
   const stage: Stage = {
     scene: room.scene, camera,
+    get isPage() { return film.beat.cue === 'envelope' || film.beat.cue === 'letter' },
     update(seconds) {
       const isCalling = film.beat.cue === 'call'
       if (isCalling && !phone.visible) callHome()

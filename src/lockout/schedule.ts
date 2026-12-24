@@ -1,7 +1,9 @@
 import { advanceContest } from '../round/contest.ts'
-import { roomNames, type RoomId } from '../office/office.ts'
+import { neighbours, roomNames, type RoomId } from '../office/office.ts'
+import { crossingBetween, metresThrough } from '../simulation/geometry.ts'
+import type { Intern } from '../simulation/types.ts'
 import { activeInterns, notify, type System } from '../simulation/world.ts'
-import { issueWarning } from './lockout.ts'
+import { issueWarning, type Warning } from './lockout.ts'
 import { pacingFor } from './pacing.ts'
 import { stepPocket } from './pocket.ts'
 
@@ -18,6 +20,19 @@ export const warningRules = {
 
 const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })
 const namesOf = (closing: readonly RoomId[]) => listed.format(closing.map(room => roomNames[room]))
+
+/** Another door must be this many metres nearer before the arrow turns to it, or it would flicker halfway between two. */
+const turnsAfter = 2
+
+/** The planned way out, or a nearer door when several lead straight to a room that stays open. */
+function wayOutOf({ room, position }: Intern, { routes, retained }: Warning, before: readonly RoomId[] | undefined): readonly RoomId[] | undefined {
+  const planned = routes[room]
+  if (planned?.length !== 2) return planned
+  const metresTo = (next: RoomId) => metresThrough(position, crossingBetween(room, next)!)
+  const current = before?.length === 2 && before[0] === room && retained.includes(before[1]!) ? before[1]! : planned[1]!
+  const [nearest] = neighbours(room, new Set([room, ...retained])).toSorted((left, right) => metresTo(left) - metresTo(right))
+  return [room, nearest && metresTo(nearest) < metresTo(current) - turnsAfter ? nearest : current]
+}
 
 /** Warn, seal and shrink, at the times that fit the size of the office this round began with. */
 export const stepLockout: System = (world, _input, seconds) => {
@@ -41,6 +56,6 @@ export const stepLockout: System = (world, _input, seconds) => {
     if (!state.warning)
       notify(world, { kind: 'pa', text: `Now closed: ${namesOf(warning.closing)}. Thank you for being a team player.` })
   }
-  const route = state.warning?.routes[state.interns.nia.room]
-  state.nextRoom = route?.[1]
+  state.wayOut = state.warning && wayOutOf(state.interns.nia, state.warning, state.wayOut)
+  state.nextRoom = state.wayOut?.[1]
 }

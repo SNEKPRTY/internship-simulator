@@ -10,6 +10,7 @@ import { createSimulation } from '../simulation/simulation.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type Input, type InternId, type OfferChoice, type GameEvents, type GameState, type Point, type StartKind } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
+import { accusedRules } from './accused.ts'
 import { accusedScene, answerScene, coverScene, handoffScene, isClockPaused, missingFile, offerScene, partnerScene, saturdayScene, witnessScene } from './missing-file.ts'
 import { hasOffer, offerRules, stepScene, stepStory } from './offer.ts'
 import { describeOffer } from './words.ts'
@@ -501,6 +502,32 @@ test('Nia can tell Aaron about the offer, which completes the mission, and then 
   expect(interns.aaron.regards?.marisol).toBe('trusts')
   expect(interns.marisol.regards?.aaron).toBe('trusts')
   expect(simulation.state.scenes.played).toContain(partnerScene)
+})
+
+test('Aaron keeps the promise to follow Nia, also when she walks past out of view, and says when it ends', () => {
+  const simulation = besideAaron('walk-away')
+  const { interns } = simulation.state
+  interns.aaron.facing = Math.PI * 1.5
+  press(simulation)
+  expect(interns.aaron.errand).toEqual(interns.nia.position)
+  put(simulation, 'nia', { x: 12, z: 6 })
+  throughScenes(simulation, 0.1)
+  expect(interns.aaron.errand).toEqual({ x: 12, z: 6 })
+  // Out of earshot and view, Aaron only knows where she was.
+  put(simulation, 'nia', { x: 25, z: 20 })
+  throughScenes(simulation, 0.1)
+  expect(interns.aaron.errand).toEqual({ x: 12, z: 6 })
+  throughScenes(simulation, accusedRules.followsFor)
+  expect(interns.aaron.errand).toBeUndefined()
+  expect(texts(simulation)).toContain('Aaron stops following you.')
+})
+
+test('nobody warns Aaron about Celeste once she is dead', () => {
+  const simulation = besideAaron('walk-away')
+  expect(simulation.state.prompt?.text).toBe('Tell Aaron what Celeste says')
+  simulation.state.interns.celeste.outcome = 'dead'
+  throughScenes(simulation, 0.1)
+  expect(simulation.state.prompt?.text).not.toBe('Tell Aaron what Celeste says')
 })
 
 test('after a lie there is nothing to tell Aaron', () => {

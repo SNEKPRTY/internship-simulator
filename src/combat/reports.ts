@@ -9,7 +9,7 @@ const secondsBetweenSounds = 6
 const lastSounds = new WeakMap<World['state'], number>()
 
 /** Nia knows what happened when she took part or saw it. */
-function isKnownToNia({ state }: World, ...involved: Intern[]): boolean {
+export function isKnownToNia({ state }: World, ...involved: Intern[]): boolean {
   const { nia } = state.interns
   if (involved.includes(nia)) return true
   return canAct(nia) && involved.some(({ position }) =>
