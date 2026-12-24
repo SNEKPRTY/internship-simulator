@@ -48,6 +48,7 @@ export const CUES = {
   healDone: cue('heal-done', 0.35, { reach: 2 }),
   cough: cue('cough', 0.4, { voices: 3 }),
   exitRattle: cue('exit-rattle', 0.4, { reach: 2 }),
+  exitDraught: cue('exit-draught', 0.4, { reach: 2 }),
   exitOpen: cue('exit-open', 0.65, { reach: 4 }),
   paChime: cue('pa-chime', 0.42, announcement),
   paWarning: cue('pa-warning', 0.5, announcement),

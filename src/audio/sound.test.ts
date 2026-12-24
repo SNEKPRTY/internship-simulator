@@ -8,14 +8,14 @@ import { loopLevels, type Moment, type Scene } from './mix.ts'
 import { Sound } from './sound.ts'
 
 let played: { name: CueName; options?: PlayOptions }[] = []
-let stopped: CueName[] = []
+let stopped: string[] = []
 let levels: Partial<Record<LoopName, number>> = {}
 let isReady = true
 const engine: AudioEngine = {
   unlock: () => Promise.resolve(),
   isReady: () => isReady,
   play: (name, options) => void played.push({ name, options }),
-  stop: name => void stopped.push(name),
+  stop: (name, by) => void stopped.push(`${name} by ${by}`),
   setLoop: (name, level) => void (levels[name] = level),
   setListener: () => {},
   setVolume: () => {},
@@ -62,7 +62,7 @@ test("Nia's steps are centred, and a rival behind a wall is placed and dulled", 
   events.emit('step', { intern: 'nia', gait: 'walk', position: { x: 7, z: 9 } })
   events.emit('step', { intern: 'celeste', gait: 'walk', position: { x: 20, z: 10 } })
   events.emit('step', { intern: 'aaron', gait: 'walk', position: { x: 7, z: 11 } })
-  expect(played[0]).toEqual({ name: 'stepHard', options: { gain: 0.8 } })
+  expect(played[0]).toEqual({ name: 'stepHard', options: { gain: 0.8, by: 'nia' } })
   expect(played[1]).toMatchObject({ name: 'stepCarpet', options: { at: { x: 20, z: 10 } } })
   expect(played[1]!.options!.muffle).toBeGreaterThan(0)
   expect(played[2]!.options!.muffle).toBe(0)
@@ -99,12 +99,27 @@ test('a PA line without a sound of its own gets the chime', () => {
   expect(names()).toEqual(['paChime'])
 })
 
+test('a hidden exit is heard when its clue is given, and other notices stay silent', () => {
+  const { simulation, frame } = follow()
+  const { state } = simulation
+  state.exits = [
+    { room: 'G3', position: { x: 0.8, z: 22.8 }, state: 'live' },
+    { room: 'G4', position: { x: 14.8, z: 23.2 }, state: 'live' },
+  ]
+  const last = state.notices.at(-1)?.id ?? 0
+  for (const [index, position] of [...state.exits.map(exit => exit.position), { x: 7, z: 7 }].entries())
+    state.notices.push({ id: last + index + 1, at: 0, kind: 'sound', text: 'A clue.', position })
+  frame()
+  frame()
+  expect(names()).toEqual(['exitDraught', 'exitRattle'])
+})
+
 test('letting go of a heal cuts its sound', () => {
   const { simulation } = follow()
   simulation.events.emit('heal', { intern: 'nia', stage: 'started' })
   simulation.events.emit('heal', { intern: 'nia', stage: 'stopped' })
   expect(names()).toEqual(['healUse'])
-  expect(stopped).toEqual(['healUse'])
+  expect(stopped).toEqual(['healUse by nia'])
 })
 
 test('scenes play their stingers once', () => {

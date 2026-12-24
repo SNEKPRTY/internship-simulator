@@ -110,7 +110,7 @@ export class Sound {
       },
       heal: ({ intern, stage }) => {
         if (stage === 'started') from('healUse', intern)
-        else this.#engine.stop('healUse')
+        else this.#engine.stop('healUse', intern)
         if (stage === 'finished') from('healDone', intern)
       },
       pickup: ({ intern }) => from('pickup', intern),
@@ -126,7 +126,7 @@ export class Sound {
           this.#announce('paSlot')
         } else if (outcome === 'released') {
           if (intern === 'nia') this.#announce('paRelease')
-        } else if (intern !== 'nia') from('bodyFall', intern, 0.8)
+        } else if (intern !== 'nia' && state.interns[intern].knockedOutUntil === undefined) from('bodyFall', intern, 0.8)
       },
     }
     const stops = Object.entries(listeners).map(([name, listener]) => {
@@ -140,8 +140,8 @@ export class Sound {
 
   /** Nia's own sounds stay centred. Everyone else's come from where they are, dulled by walls. */
   #playAt(cue: CueName, position: Point, gain = 1, intern?: InternId) {
-    if (intern === 'nia') return this.#engine.play(cue, { gain })
-    this.#engine.play(cue, { gain, at: { ...position }, muffle: this.#isBlocked(position) ? behindWall : 0 })
+    if (intern === 'nia') return this.#engine.play(cue, { gain, by: intern })
+    this.#engine.play(cue, { gain, by: intern, at: { ...position }, muffle: this.#isBlocked(position) ? behindWall : 0 })
   }
 
   #isBlocked(position: Point) {
@@ -191,8 +191,8 @@ export class Sound {
       this.#seenNotice = id
       if (kind === 'pa' && !this.#hasAnnounced) this.#engine.play('paChime')
       // Other sounds the player can notice have events of their own.
-      if (kind === 'sound' && position && state.exit && distance(position, state.exit.position) < 1)
-        this.#playAt('exitRattle', position)
+      const exit = kind === 'sound' && position && state.exits?.find(each => distance(position, each.position) < 1)
+      if (exit) this.#playAt(exit.room === 'G4' ? 'exitRattle' : 'exitDraught', exit.position)
     }
     this.#hasAnnounced = false
   }

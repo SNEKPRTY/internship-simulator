@@ -6,6 +6,8 @@ export interface PlayOptions {
   /** World position. Leave out for sounds in the player's own head. */
   readonly at?: Point
   readonly gain?: number
+  /** Who made it, so that one intern's copy can be stopped. */
+  readonly by?: string
   /** 0 is a clear path; 1 is behind a wall or closed door. */
   readonly muffle?: number
 }
@@ -16,8 +18,8 @@ export interface AudioEngine {
   /** Whether effects can play yet. */
   isReady(): boolean
   play(name: CueName, options?: PlayOptions): void
-  /** Cuts off every copy of one sound, such as a heal that was interrupted. */
-  stop(name: CueName): void
+  /** Cuts off one sound that somebody was making, such as an interrupted heal. */
+  stop(name: CueName, by: string): void
   /** Fades a loop towards a level from 0 to 1. */
   setLoop(name: LoopName, level: number, fadeSeconds?: number): void
   /** Yaw is in radians, measured like an intern's facing. */
@@ -50,6 +52,7 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
 }
 
 interface Voice {
+  readonly by: string | undefined
   readonly source: AudioBufferSourceNode
   readonly gain: GainNode
 }
@@ -185,7 +188,7 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
 
     isReady: () => ready,
 
-    play(name, { at, gain = 1, muffle = 0 } = {}) {
+    play(name, { at, by, gain = 1, muffle = 0 } = {}) {
       if (!graph || disposed) return
       const { context, buses } = graph
       const cue: Cue = CUES[name]
@@ -221,7 +224,7 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
       for (const node of nodes) tail = tail.connect(node)
       tail.connect(buses[cue.bus])
 
-      const voice: Voice = { source, gain: level }
+      const voice: Voice = { by, source, gain: level }
       active.push(voice)
       source.addEventListener('ended', () => {
         const index = active.indexOf(voice)
@@ -238,8 +241,8 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
       fade(name, fadeSeconds)
     },
 
-    stop(name) {
-      for (const voice of voices.get(name)?.splice(0) ?? []) silence(voice)
+    stop(name, by) {
+      for (const voice of voices.get(name) ?? []) if (voice.by === by) silence(voice)
     },
 
     setListener(position, yaw) {
