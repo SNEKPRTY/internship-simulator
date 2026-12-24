@@ -98,13 +98,10 @@ function swing(t: number, lands: number, release: number) {
   return { back: ease(t / (lands * release * 0.7)) * (1 - go), through: go * (1 - ease((t - lands - 0.15) / (0.85 - lands))) }
 }
 
-/** A steady stance for aiming on the spot. Walking keeps the steps. */
-const aimStance: Pose = { thigh_l: [-0.22, 0, 0], calf_l: [0.3, 0, 0], thigh_r: [0.12, 0, 0] }
-
 function action(motion: Motion, t: number, time: number, lands: number): Pose {
   switch (motion) {
     case 'aim': return { spine_04: [0.04, 0.12, 0], upperarm_r: [-1.42, -0.12, 0.1], lowerarm_r: [-0.08, 0, 0],
-      upperarm_l: [-1.2, -0.5, -0.05], lowerarm_l: [-0.55, 0, 0] }
+      upperarm_l: [-1.2, -0.5, -0.05], lowerarm_l: [-0.55, 0, 0], thigh_l: [-0.22, 0, 0], calf_l: [0.3, 0, 0], thigh_r: [0.12, 0, 0] }
     case 'use': return { spine_03: [0.24, 0, 0], head: [0.2, 0, 0], upperarm_r: [-0.85 + 0.06 * sin(time * 7), -0.15, 0.1],
       lowerarm_r: [-0.75, 0, 0], upperarm_l: [-0.7, 0.15, -0.1], lowerarm_l: [-0.95 + 0.06 * sin(time * 7), 0, 0] }
     // A wide hook. The arm swings out past the body, so it shows from behind as well.
@@ -242,7 +239,6 @@ export class PoseSolver {
     const acting = !length || this.elapsed < length
     const lands = length && input.landsAfter ? min(0.8, max(0.1, input.landsAfter / length)) : LANDS[motion] ?? 0.4
     if (acting) this.write(action(motion, length ? this.elapsed / length : 1, this.time, lands))
-    if (motion === 'aim' && !moving) this.write(aimStance)
     if (injured && !isDown) this.limp(moving)
     if (input.pose) this.write(input.pose)
 

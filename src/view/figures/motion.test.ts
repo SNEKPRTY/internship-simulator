@@ -62,12 +62,6 @@ test('a blow, severe injury and first aid all show', () => {
   expect(read(nia({ health: 30, healProgress: 0.2 }), 6, frame).motion).toBe('use')
 })
 
-test('aiming and reloading show, on the move too', () => {
-  const read = createMotionReader()
-  expect(read(nia({ isAiming: true, gait: 'quiet' }), 5, frame).motion).toBe('aim')
-  expect(read(nia({ isAiming: true, reloadingUntil: 6 }), 5, frame).motion).toBe('use')
-})
-
 test('each finisher has its own motion', () => {
   const read = createMotionReader()
   expect(read(nia({ finishing: { target: 'aaron', kind: 'incapacitate', endsAt: 10 } }), 5, frame).motion).toBe('restrain')

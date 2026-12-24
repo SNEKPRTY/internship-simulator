@@ -1,10 +1,8 @@
-import { handOf } from '../items/inventory.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance, dot } from '../simulation/points.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
 import { canAct, isKnockedOut, type World } from '../simulation/world.ts'
-import { combatRules } from './rules.ts'
 
 /** What the rules keep about one fighter beside the shared state. */
 export type Fighter = {
@@ -36,8 +34,6 @@ export function isBusy({ state: { now } }: World, intern: Intern): boolean {
 export function interrupt(world: World, intern: Intern): void {
   const fighter = fighterOf(intern)
   if (intern.healProgress !== undefined) world.events.emit('heal', { intern: intern.id, stage: 'stopped' })
-  if (intern.reloadingUntil !== undefined) world.events.emit('reload', { intern: intern.id, stage: 'stopped' })
-  intern.reloadingUntil = intern.isAiming = undefined
   fighter.isBlowDue = fighter.dash = fighter.evadedFrom = undefined
   intern.attack = intern.finishing = intern.attackingUntil = intern.evadingUntil = intern.healProgress = undefined
 }
@@ -49,15 +45,6 @@ export function stagger(world: World, intern: Intern, seconds: number): void {
     world.state.now + seconds, fighter.staggeredUntil ?? 0, intern.attackingUntil ?? 0, intern.evadingUntil ?? 0)
   interrupt(world, intern)
   fighter.staggeredUntil = until
-}
-
-type Blow = Record<'damage' | 'stamina' | 'reach' | 'landsAfter' | 'seconds' | 'staggers', number>
-/** The numbers of an attack with whatever is in the hand. Anything that is not a melee weapon counts as a bare hand. */
-export function blowOf(intern: Intern, heavy: boolean): Blow {
-  const hand = handOf(intern)
-  const kind = heavy ? 'heavy' : 'light'
-  const weapon = hand === 'stapler' || hand === 'umbrella' ? combatRules.weapons[hand][kind] : undefined
-  return { ...combatRules[kind], ...weapon }
 }
 
 const rounded = (value: number) => Math.round(value * 1e6) / 1e6

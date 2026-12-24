@@ -37,7 +37,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 `src/items/` holds one shared pool of slots, shelves to search and the radio. Gain or lose an item only with `takeItem`, `loseItem`, `dropItem` or `giveItem`, so the slot limit and the hand stay right. `Pickup` can hold any item, so check `item`. For something on the action button, call `offerAction` in `src/player/action.ts`. It needs a new press of what the screen already showed.
 
-`src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Sight and hearing take the whole state, so shut doors count. Pass it to `barriersFor` too: a bare `state.open` still works there, for routes, and ignores shut doors. Routes use `state.open`, because a rival opens the doors on its way.
+`src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Pass the whole state, not `state.open`, to `barriersFor`, `canSee`, `canHear` and `hasClearView`, or shut doors are ignored. Routes use `state.open`, because a rival opens the doors on its way.
 
 `src/vault/` carries anybody over the obstacles listed in `vaultables`. Start one with `beginVault`. The landing always finishes and is loud.
 

@@ -15,16 +15,14 @@ const packWith = (rig: Rig): CharacterPack => ({
 const settle = () => new Promise(resolve => { setTimeout(resolve, 5) })
 const look = { yaw: 0, pitch: 0, lessMotion: false }
 
-const hasMannequin = (actor: THREE.Object3D) => actor.children.some(child => child instanceof THREE.Group && child.name !== 'held weapon')
-
 test('an intern whose finished figure cannot be built keeps their mannequin', async () => {
   const warn = spyOn(console, 'warn').mockImplementation(() => {})
   const broken = { ...mannequinRig, joints: mannequinRig.joints.filter(({ name }) => name !== 'ball_l') }
   const figures = await openFigures(async () => packWith(broken))
   await settle()
   const [nia, , aaron] = figures.group.children
-  expect(hasMannequin(nia!)).toBe(true)
-  expect(hasMannequin(aaron!)).toBe(false)
+  expect(nia!.children.some(child => child instanceof THREE.Group && child.children.length > 0)).toBe(true)
+  expect(aaron!.children.some(child => child instanceof THREE.Group)).toBe(false)
   figures.update(createSimulation(1, 'normal').state, 1 / 60, look)
   expect(warn).toHaveBeenCalledTimes(1)
   warn.mockRestore()

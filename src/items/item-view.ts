@@ -2,7 +2,6 @@ import * as THREE from 'three/webgpu'
 import { distance } from '../simulation/points.ts'
 import type { GameState, Item, Point, Radio } from '../simulation/types.ts'
 import type { ViewPart } from '../view/view.ts'
-import { makeLyingWeapon } from './weapon-models.ts'
 
 const slideSeconds = 0.7
 const shelfSeenWithin = 4
@@ -38,10 +37,7 @@ function makeRadio() {
 }
 
 /** Models for things that lie on the floor. The heal is drawn with the office's other clues. */
-const models: Partial<Record<Item, () => THREE.Group>> = {
-  radio: makeRadio,
-  ...Object.fromEntries((['stapler', 'umbrella', 'pistol', 'ammo'] as const).map(item => [item, () => makeLyingWeapon(item)!])),
-}
+const models: Partial<Record<Item, () => THREE.Group>> = { radio: makeRadio }
 
 const flat = (inner: number, outer: number, colour: number, opacity: number) => {
   const mesh = new THREE.Mesh(

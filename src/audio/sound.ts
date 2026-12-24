@@ -1,5 +1,4 @@
 import { isSeverelyInjured, type Gait } from '../interns/movement.ts'
-import { handOf } from '../items/inventory.ts'
 import { isInGas } from '../lockout/pocket.ts'
 import type { RoomId } from '../office/office.ts'
 import { isNiaWatched, noticesSearch, stepsHeardWithin } from '../simulation/awareness.ts'
@@ -122,18 +121,7 @@ export class Sound {
         this.#playAt(cue, position, stepGain[gait], intern, stepsHeardWithin({ ...walker, gait }))
       },
       swing: ({ intern, heavy }) => from(heavy ? 'swingHeavy' : 'swingLight', intern),
-      hit: ({ intern, by, damage }) => {
-        const weapon = handOf(state.interns[by])
-        if (weapon === 'stapler') from('hitStapler', intern)
-        else if (weapon === 'umbrella') from('hitUmbrella', intern)
-        else from(damage >= 20 ? 'hitHeavy' : 'hitLight', intern)
-      },
-      shot: ({ intern }) => from('gunshot', intern),
-      empty: ({ intern }) => from('gunEmpty', intern),
-      reload: ({ intern, stage }) => {
-        if (stage === 'started') from('gunReload', intern)
-        if (stage === 'stopped') this.#engine.stop('gunReload', intern)
-      },
+      hit: ({ intern, damage }) => from(damage >= 20 ? 'hitHeavy' : 'hitLight', intern),
       evade: ({ intern }) => from('evade', intern),
       finisher: ({ intern, kind, done }) => {
         // The quiet way sounds while it happens. The loud way sounds when it lands.

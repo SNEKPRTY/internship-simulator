@@ -55,12 +55,6 @@ export function reportFinisher(world: World, attacker: Intern, target: Intern, k
     })
 }
 
-export function reportShot(world: World, shooter: Intern, target?: Intern): void {
-  if (!isKnownToNia(world, shooter, ...(target ? [target] : [])))
-    return reportSound(world, shooter, combatRules.pistol.heardWithin, 'You hear a gunshot.', true)
-  if (target?.outcome === 'dead' && target.id !== 'nia') notify(world, { kind: 'status', text: `${nameOf(target.id)} is dead.` })
-}
-
 export function reportWokeUp(world: World, attacker: Intern, target: Intern): void {
   if (attacker.id === 'nia') notify(world, { kind: 'status', text: `${nameOf(target.id)} woke up.` })
 }

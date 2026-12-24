@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import { PerspectiveCamera, Vector3 } from 'three/webgpu'
-import { combatRules } from '../combat/rules.ts'
 import { barriersFor, keepClear, solids, walls } from '../simulation/geometry.ts'
 import { pick, seededRandom } from '../simulation/random.ts'
 import { createSimulation } from '../simulation/simulation.ts'
@@ -95,36 +94,4 @@ test('Nia stays in the picture on long walks through every room, and the camera 
   expect(total.lost / total.frames).toBeLessThan(0.002)
   // Six minutes of play. A corner that passes between Nia and the camera still pulls it in at once.
   expect(total.jumps).toBeLessThan(45)
-})
-
-test('aiming brings the camera in smoothly, beside the shoulder that shots leave from', () => {
-  nia.position = { x: 8, z: 21 }
-  const camera = new PerspectiveCamera()
-  const follow = openFollowCamera(camera)
-  const look = { yaw: Math.PI / 2, pitch: 0, lessMotion: false }
-  const back = () => nia.position.x - camera.position.x
-  follow.update(state, look, 1 / 60)
-  const far = back()
-  nia.isAiming = true
-  follow.update(state, look, 1 / 60)
-  expect(back()).toBeGreaterThan(far * 0.8)
-  for (let frame = 0; frame < 90; frame++) follow.update(state, look, 1 / 60)
-  expect(back()).toBeLessThan(1.7)
-  expect(camera.position.z - nia.position.z).toBeCloseTo(combatRules.pistol.shoulder)
-  nia.isAiming = false
-  for (let frame = 0; frame < 90; frame++) follow.update(state, look, 1 / 60)
-  expect(back()).toBeCloseTo(far, 1)
-})
-
-test('with less motion, aiming leaves the camera where it is', () => {
-  nia.position = { x: 8, z: 21 }
-  const camera = new PerspectiveCamera()
-  const follow = openFollowCamera(camera)
-  const look = { yaw: Math.PI / 2, pitch: 0, lessMotion: true }
-  follow.update(state, look, 1 / 60)
-  const before = camera.position.clone()
-  nia.isAiming = true
-  for (let frame = 0; frame < 60; frame++) follow.update(state, look, 1 / 60)
-  nia.isAiming = false
-  expect(camera.position.distanceTo(before)).toBeLessThan(0.01)
 })

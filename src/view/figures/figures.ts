@@ -1,14 +1,13 @@
 import * as THREE from 'three/webgpu'
 import { uv } from 'three/tsl'
-import type { GameState, Intern, InternId } from '../../simulation/types.ts'
+import type { GameState, InternId } from '../../simulation/types.ts'
 import { liftAt } from '../../vault/vault.ts'
 import { openHeldHeal } from '../story/held-heal.ts'
 import type { ViewPart } from '../view.ts'
-import { createHeldWeapon } from './held.ts'
-import { createMannequin, mannequinRig, type Outfit } from './mannequin.ts'
+import { createMannequin, type Outfit } from './mannequin.ts'
 import { isBehindWall } from './hidden.ts'
 import { createMotionReader } from './motion.ts'
-import { openPack, type CharacterPack, type Rig } from './pack.ts'
+import { openPack, type CharacterPack } from './pack.ts'
 import type { PoseInput } from './pose.ts'
 import { createSplatFigure, type Figure } from './splat-figure.ts'
 
@@ -26,6 +25,7 @@ function createShadeMaterial() {
   return material
 }
 
+const shadeHeight = 0.012
 type LoadPack = () => Promise<CharacterPack | null>
 let sharedPack: ReturnType<LoadPack> | undefined
 /** The round and every scene read the pack once between them. */
@@ -35,8 +35,6 @@ export type Actor = {
   /** Stands on the floor at its own origin and faces +Z. */
   readonly object: THREE.Group
   update(seconds: number, input: PoseInput): void
-  /** Show the weapon in this intern's hand, or nothing. Call it after `update`. */
-  hold(intern: Intern | undefined, seconds: number): void
   /** Where a joint is, in the space the object stands in. */
   jointAt(name: string, into: THREE.Vector3): THREE.Vector3
   dispose(): void
@@ -50,8 +48,6 @@ export type Actor = {
 export function openActor(id: InternId, isInRound = false, load = loadOnce): Actor {
   const object = new THREE.Group()
   let figure: Figure = createMannequin(outfits[id])
-  let rig: Rig = mannequinRig
-  const held = createHeldWeapon()
   object.add(figure.object)
   let isOpen = true
 
@@ -63,7 +59,6 @@ export function openActor(id: InternId, isInRound = false, load = loadOnce): Act
     const finished = createSplatFigure(actor.rig, cloud, isInRound ? isBehindWall : undefined)
     figure.dispose()
     figure = finished
-    rig = actor.rig
     object.add(figure.object)
   }
   // Waiting here would hold up the round, and a missing or damaged pack must not stop it.
@@ -72,10 +67,6 @@ export function openActor(id: InternId, isInRound = false, load = loadOnce): Act
   return {
     object,
     update: (seconds, input) => figure.update(seconds, input),
-    hold(intern, seconds) {
-      held.update(intern, rig, figure.pose, seconds)
-      if (held.object.visible) object.add(held.object)
-    },
     jointAt(name, into) {
       object.updateMatrix()
       return into.fromArray(figure.pose.positions, figure.pose.joint(name) * 3).applyMatrix4(object.matrix)
@@ -83,12 +74,9 @@ export function openActor(id: InternId, isInRound = false, load = loadOnce): Act
     dispose() {
       isOpen = false
       figure.dispose()
-      held.dispose()
     },
   }
 }
-
-const shadeHeight = 0.012
 
 export async function openFigures(load?: LoadPack): Promise<ViewPart> {
   const group = new THREE.Group()
@@ -117,8 +105,6 @@ export async function openFigures(load?: LoadPack): Promise<ViewPart> {
         actor.object.rotation.y = intern.facing
         const motion = read(intern, now, seconds, intern.lastHit && interns[intern.lastHit.by].position)
         actor.update(seconds, poses?.[id] ? { ...motion, pose: poses[id] } : motion)
-        // A scene decides what the hands do.
-        actor.hold(poses?.[id] ? undefined : intern, seconds)
         if (id === healHeldBy) heal.holdBy(actor)
       }
     },
