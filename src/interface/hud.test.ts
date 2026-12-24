@@ -61,7 +61,7 @@ test('a blow shows who struck for a moment, in both directions', () => {
 test('only somebody who is looking at the player counts as watching', () => {
   const state = roundAt(1)
   const { nia, aaron } = state.interns
-  aaron.position = { x: nia.position.x, z: nia.position.z - 4 }
+  aaron.position = { x: nia.position.x, z: nia.position.z - 1.8 }
   Object.assign(aaron, { mood: 'confirmed', facing: 0 })
   expect(readHud(state).watcher?.id).toBe('aaron')
   aaron.facing = Math.PI
