@@ -3,6 +3,7 @@ import { uv } from 'three/tsl'
 import type { GameState, InternId } from '../../simulation/types.ts'
 import type { ViewPart } from '../view.ts'
 import { createMannequin, type Outfit } from './mannequin.ts'
+import { isBehindWall } from './hidden.ts'
 import { createMotionReader } from './motion.ts'
 import { openPack, type CharacterPack } from './pack.ts'
 import { createSplatFigure, type Figure } from './splat-figure.ts'
@@ -25,7 +26,7 @@ function createShadeMaterial() {
  * The finished interns are a private pack at `characters/`, which only protected previews serve.
  * Everyone starts as a mannequin, and each finished figure replaces its mannequin once it has loaded.
  */
-export async function openFigures(): Promise<ViewPart> {
+export async function openFigures(load: () => Promise<CharacterPack | null> = () => openPack('characters/')): Promise<ViewPart> {
   const group = new THREE.Group()
   const shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24).rotateX(-Math.PI / 2), createShadeMaterial())
   shade.position.y = 0.012
@@ -42,15 +43,20 @@ export async function openFigures(): Promise<ViewPart> {
     await Promise.all(figures.map(async slot => {
       const actor = pack.actors.get(slot.id)
       if (!actor) return
-      const cloud = await pack.load(slot.id)
-      if (!isOpen) return
-      slot.figure.dispose()
-      slot.figure = createSplatFigure(actor.rig, cloud)
-      slot.holder.add(slot.figure.object)
+      try {
+        const cloud = await pack.load(slot.id)
+        if (!isOpen) return
+        const finished = createSplatFigure(actor.rig, cloud, isBehindWall)
+        slot.figure.dispose()
+        slot.figure = finished
+        slot.holder.add(finished.object)
+      } catch (error) {
+        console.warn(`Keeping the stand-in for ${slot.id}.`, error)
+      }
     }))
   }
   // Waiting here would hold up the round, and a missing or damaged pack must not stop it.
-  openPack('characters/').then(pack => pack && finish(pack))
+  load().then(pack => pack && finish(pack))
     .catch((error: unknown) => console.warn('Keeping the stand-in interns.', error))
 
   return {

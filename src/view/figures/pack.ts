@@ -29,6 +29,20 @@ export type CharacterPack = {
 export const FLOATS_PER_SPLAT = 16
 const BYTES_PER_SPLAT = 57
 
+/** The same order every time, so a figure never flickers between visits. */
+function shuffled(count: number): Uint32Array {
+  const order = Uint32Array.from({ length: count }, (_, i) => i)
+  let seed = 1
+  for (let i = count - 1; i > 0; i--) {
+    seed = Math.imul(seed, 1_664_525) + 1_013_904_223 >>> 0
+    const other = Math.floor(seed / 2 ** 32 * (i + 1))
+    const kept = order[i]!
+    order[i] = order[other]!
+    order[other] = kept
+  }
+  return order
+}
+
 export function decodeCloud(bytes: ArrayBuffer, resource: Resource): SplatCloud {
   const { count, jointCount } = resource
   if (bytes.byteLength !== count * BYTES_PER_SPLAT) {
@@ -40,20 +54,28 @@ export function decodeCloud(bytes: ArrayBuffer, resource: Resource): SplatCloud 
   const colors = new Uint8Array(bytes, count * 28, count * 4)
   const joints = new Uint16Array(bytes, count * 32, count * 4)
   const weights = new Float32Array(bytes, count * 40, count * 4)
+  const damaged = (what: string) => new Error(`Character ${resource.id} has ${what}`)
+  for (const values of [positions, normals, radii, weights])
+    if (!values.every(Number.isFinite)) throw damaged('a value that is not a number')
   const data = new Float32Array(count * FLOATS_PER_SPLAT)
+  const order = shuffled(count)
   for (let i = 0; i < count; i++) {
-    const o = i * FLOATS_PER_SPLAT
+    // Any first part of the shuffled splats covers the whole body, so a distant figure can draw fewer.
+    const o = order[i]! * FLOATS_PER_SPLAT
     data.set(positions.subarray(i * 3, i * 3 + 3), o)
     data[o + 3] = radii[i]!
     data.set(normals.subarray(i * 3, i * 3 + 3), o + 4)
     // 24-bit integers are exact in a 32-bit float.
     data[o + 7] = colors[i * 4]! * 65536 + colors[i * 4 + 1]! * 256 + colors[i * 4 + 2]!
+    let total = 0
     for (let k = 0; k < 4; k++) {
       const joint = joints[i * 4 + k]!
       if (joint >= jointCount) throw new Error(`Character ${resource.id} uses a missing joint`)
       data[o + 8 + k] = joint
       data[o + 12 + k] = weights[i * 4 + k]!
+      total += weights[i * 4 + k]!
     }
+    if (Math.abs(total - 1) > 0.01) throw damaged('weights that do not add up')
   }
   return { count, data }
 }
@@ -72,8 +94,10 @@ export async function openPack(baseUrl: string, fetcher: (url: string) => Promis
   const actors = new Map(castShape.parse(cast).actors.map(actor => [actor.id, actor]))
   const clouds = new Map<string, Promise<SplatCloud>>()
   async function read(id: string) {
-    const resource = resources.get(actors.get(id)?.resource ?? '')
-    if (!resource) throw new Error(`Unknown character ${id}`)
+    const actor = actors.get(id)
+    const resource = resources.get(actor?.resource ?? '')
+    if (!actor || !resource) throw new Error(`Unknown character ${id}`)
+    if (resource.jointCount !== actor.rig.joints.length) throw new Error(`Character ${id} does not fit its rig`)
     const response = await fetcher(baseUrl + resource.file)
     if (!response.ok) throw new Error(`Character ${id} failed to load (${response.status})`)
     return decodeCloud(await response.arrayBuffer(), resource)

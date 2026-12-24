@@ -31,7 +31,7 @@ test('an action keeps its first length, and the next one starts again', () => {
   expect(first.motion).toBe('light')
   const later = read(nia({ attackingUntil: 5.35 }), 5.2, frame)
   expect([later.length, later.action]).toEqual([first.length, first.action])
-  const next = read(nia({ attackingUntil: 6.1 }), 5.35, frame)
+  const next = read(nia({ attackingUntil: 6.5 }), 5.35, frame)
   expect(next.motion).toBe('heavy')
   expect(next.action).not.toBe(first.action)
   expect(read(nia({ evadingUntil: 7.4 }), 7, frame).motion).toBe('evade')
@@ -40,7 +40,8 @@ test('an action keeps its first length, and the next one starts again', () => {
 test('someone who is down stays down, whatever else is happening', () => {
   const read = createMotionReader()
   expect(read(nia({ knockedOutUntil: 9, attackingUntil: 9 }), 5, frame).motion).toBe('knockedOut')
-  expect(read(nia({ outcome: 'dead' }), 5, frame).motion).toBe('knockedOut')
+  expect(read(nia({ outcome: 'dead', knockedOutUntil: 9 }), 5, frame).motion).toBe('dead')
+  expect(read(nia({ outcome: 'incapacitated', knockedOutUntil: 9 }), 5, frame).motion).toBe('incapacitated')
 })
 
 test('a blow, severe injury and first aid all show', () => {

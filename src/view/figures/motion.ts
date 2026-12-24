@@ -2,7 +2,8 @@ import type { Intern } from '../../simulation/types.ts'
 import type { Motion, PoseInput } from './pose.ts'
 
 const severeHealth = 35
-const heavySeconds = 0.5
+/** Between the lengths of a light and a heavy attack. */
+const heavySeconds = 0.8
 
 /** Turns what the rules say about an intern into what their body should be doing. It only reads the state. */
 export function createMotionReader() {
@@ -25,9 +26,11 @@ export function createMotionReader() {
     health = intern.health
 
     const injured = intern.health < severeHealth
-    if (knockedOutUntil !== undefined || outcome === 'dead' || outcome === 'incapacitated') {
+    const down = outcome === 'dead' || outcome === 'incapacitated' ? outcome
+      : knockedOutUntil !== undefined ? 'knockedOut' : undefined
+    if (down) {
       action = undefined
-      return { motion: 'knockedOut', speed: 0, injured }
+      return { motion: down, speed: 0, injured }
     }
     const until = Math.max(evadingUntil, attackingUntil)
     if (until > now) {
