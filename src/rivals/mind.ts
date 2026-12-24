@@ -1,7 +1,7 @@
 import { headingOf } from '../combat/combat.ts'
 import type { RoomId } from '../office/office.ts'
 import type { Line } from './temperaments.ts'
-import type { Intern, InternId, Point } from '../simulation/types.ts'
+import type { Intern, InternId, Point, Shelf } from '../simulation/types.ts'
 
 /** What a rival knows about one other intern. It goes stale the moment they lose sight. */
 export type Contact = {
@@ -27,7 +27,8 @@ export type Lead = {
   isUrgent?: boolean
 }
 
-export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; open: string }
+/** With `vaults`, the path ends beside a low obstacle, and that is the way over it. */
+export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; open: string; vaults?: Point }
 
 /** What a rival remembers. It is separate from the shared state, so nobody can read what only they know. */
 export type Mind = {
@@ -38,10 +39,16 @@ export type Mind = {
   chase?: { id: InternId; since: number }
   lead?: Lead
   walk?: Walk
+  /** A shut door they are about to open. */
+  door?: { id: string; opensAt: number }
+  /** When they will next think of shutting a door behind them. */
+  nextShutAt?: number
   retreat?: Point
   refuge?: { issuedAt: number; at: Point }
   isLeavingFor?: number
   stroll?: { at: Point; staysUntil?: number }
+  /** A shelf they mean to look through. */
+  shelf?: Shelf
   glance?: { towards: Point; until: number }
   visitedAt: Map<RoomId, number>
   heals: Map<string, Point>
@@ -53,6 +60,25 @@ export type Mind = {
   nextStrikeAt: number
   /** Whom they stand over, and when they make up their mind. */
   standsOver?: { id: InternId; decidesAt: number }
+  /** When they saw who hit whom, as `by>victim`. */
+  seenBlows: Map<string, number>
+  /** Everybody they saw hit somebody who had not hit them first. */
+  aggressors: Set<InternId>
+  /** Whoever did that to them. */
+  attackedBy: Set<InternId>
+  /** Everybody they know let somebody go. */
+  merciful: Set<InternId>
+  /** What they will say to somebody who yields to them. */
+  answer?: { id: InternId; since: number; at: number; isYes: boolean }
+  /** One blow gives one chance to yield. */
+  lastBlowConsidered?: number
+  yieldsAgainAt?: number
+  /** Nobody yields twice to somebody who hit them with their hands up. */
+  refusedBy: Set<InternId>
+  /** Everybody they have seen swing at somebody. */
+  dangers: Set<InternId>
+  /** Who knocked them out, and until when they keep clear of them. */
+  beatenBy: Map<InternId, number>
   /** Everybody they have knocked out themselves. */
   beaten: Set<InternId>
   nextLineAt: Partial<Record<Line, number>>
@@ -66,7 +92,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
+    contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
@@ -78,6 +104,6 @@ export function mindOf(intern: Intern, now: number): Mind {
 /** A knockout wipes what they were doing. They keep grudges, rooms and the supplies they saw. */
 export function loseTrack(mind: Mind) {
   mind.contacts.clear()
-  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'retreat', 'stroll', 'glance'] as const) mind[key] = undefined
+  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'door', 'retreat', 'stroll', 'glance', 'shelf'] as const) mind[key] = undefined
   mind.isFetching = false
 }

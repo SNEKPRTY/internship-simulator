@@ -143,7 +143,7 @@ test('forcing an exit is heard again and again, and says who made the noise', ()
   run(simulation, 0.1)
   run(simulation, exitRules.holdSeconds - 0.5, hold)
   expect(noises.length).toBe(Math.ceil((exitRules.holdSeconds - 0.5) / exitRules.noiseEvery))
-  expect(noises[0]).toEqual({ position: exit.position, by: 'nia' })
+  expect(noises[0]).toEqual({ position: exit.position, by: 'nia', from: 'exit' })
 })
 
 test('Nia hears a rival forcing an exit close by', () => {

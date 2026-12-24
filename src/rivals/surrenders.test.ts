@@ -1,0 +1,120 @@
+import { expect, test } from 'bun:test'
+import mitt from 'mitt'
+import { stepCombat, surrender } from '../combat/combat.ts'
+import { distance } from '../simulation/points.ts'
+import { roomOf } from '../simulation/geometry.ts'
+import { seededRandom } from '../simulation/random.ts'
+import { startState } from '../simulation/starts.ts'
+import { idleInput, tickSeconds, type GameEvents, type InternId, type Point } from '../simulation/types.ts'
+import type { World } from '../simulation/world.ts'
+import { mindOf } from './mind.ts'
+import { stepRivals } from './rivals.ts'
+
+const seeds = Array.from({ length: 16 }, (_, index) => index + 1)
+
+function stage(places: Partial<Record<InternId, Point>>, seed: number): World {
+  const random = seededRandom(seed)
+  const state = startState(seed, 'normal', random)
+  Object.assign(state, { pickups: [], shelves: [], open: ['G2', 'G3', 'G4'] })
+  for (const intern of Object.values(state.interns)) {
+    const place = places[intern.id]
+    if (!place) intern.outcome = 'incapacitated'
+    intern.position = { ...(place ?? { x: 1, z: 1 }) }
+    intern.room = roomOf(intern.position)
+  }
+  return { state, random, events: mitt<GameEvents>() }
+}
+function run(world: World, seconds: number, each: () => void = () => undefined) {
+  for (let tick = 0; tick < Math.round(seconds / tickSeconds); tick++) {
+    each()
+    stepRivals(world, idleInput, tickSeconds)
+    stepCombat(world, idleInput, tickSeconds)
+    world.state.now += tickSeconds
+  }
+}
+const heard = ({ state }: World, words: RegExp) => state.notices.some(({ kind, text }) => kind === 'speech' && words.test(text))
+const facing = { north: Math.PI, south: 0 }
+
+/** Nia has just hit a rival who is badly hurt and stands in front of her. */
+const cornered = (id: 'celeste' | 'aaron' | 'marisol', seed: number, health = 20, carrying: 'heal'[] = []) => {
+  const world = stage({ [id]: { x: 16, z: 13 }, nia: { x: 16, z: 14.5 } }, seed)
+  const { [id]: rival } = world.state.interns
+  rival.facing = facing.south
+  run(world, 1, () => Object.assign(rival, { position: { x: 16, z: 13 }, facing: facing.south }))
+  Object.assign(rival, { health, carrying: [...carrying], lastHit: { by: 'nia', at: world.state.now, heavy: false } })
+  world.events.emit('hit', { intern: id, by: 'nia', damage: 14 })
+  run(world, 0.2)
+  return world
+}
+const yieldsOf = (id: 'celeste' | 'aaron' | 'marisol') =>
+  seeds.filter(seed => cornered(id, seed).state.interns[id].surrender?.to === 'nia').length
+
+test('Aaron yields far more often than Celeste, who sometimes does', () => {
+  expect(yieldsOf('aaron')).toBeGreaterThan(yieldsOf('celeste') + 3)
+  expect(yieldsOf('celeste')).toBeGreaterThan(0)
+})
+
+test('nobody yields while they are in good health', () => {
+  expect(seeds.every(seed => !cornered('aaron', seed, 80).state.interns.aaron.surrender)).toBe(true)
+})
+
+test('somebody who yields says so and offers the heal they really carry', () => {
+  const world = seeds.map(seed => cornered('aaron', seed, 20, ['heal'])).find(({ state }) => state.interns.aaron.surrender)!
+  expect(world.state.interns.aaron.surrender?.offers).toBe('heal')
+  expect(heard(world, /^Aaron: /)).toBe(true)
+})
+
+/** Nia yields to a rival while somebody watches. */
+const niaYields = (id: 'celeste' | 'marisol', seed: number, carrying: 'heal'[] = []) => {
+  const world = stage({ [id]: { x: 16, z: 14.5 }, nia: { x: 16, z: 13 }, aaron: { x: 16, z: 18 } }, seed)
+  const { nia, aaron, [id]: rival } = world.state.interns
+  const hold = () => {
+    Object.assign(rival, { position: { x: 16, z: 14.5 }, facing: facing.north })
+    Object.assign(aaron, { position: { x: 17, z: 18 }, facing: facing.north })
+  }
+  run(world, 1, hold)
+  Object.assign(nia, { health: 20, carrying: [...carrying] })
+  expect(surrender(world, nia, rival, carrying[0] ?? 'leave')).toBe(true)
+  const stages: string[] = []
+  world.events.on('surrender', event => stages.push(event.stage))
+  run(world, 2.5, hold)
+  return { world, isAccepted: stages.includes('accepted') }
+}
+
+test('Celeste mostly takes a heal and lets Nia go, but is hard to move with nothing', () => {
+  const count = (carrying: 'heal'[]) => seeds.filter(seed => niaYields('celeste', seed, carrying).isAccepted).length
+  expect(count(['heal'])).toBeGreaterThan(seeds.length * 0.6)
+  expect(count([])).toBeLessThan(seeds.length * 0.7)
+})
+
+test('a rival who accepted takes the item and leaves Nia alone for a while', () => {
+  const { world } = seeds.map(seed => niaYields('celeste', seed, ['heal'])).find(({ isAccepted }) => isAccepted)!
+  const { nia, celeste } = world.state.interns
+  expect([nia.carrying, celeste.carrying]).toEqual([[], ['heal']])
+  run(world, 10)
+  expect(nia.health).toBe(20)
+})
+
+test('a witness trusts the next truce from somebody who showed mercy', () => {
+  const { world } = seeds.map(seed => niaYields('marisol', seed)).find(({ isAccepted }) => isAccepted)!
+  expect(mindOf(world.state.interns.aaron, world.state.now).merciful.has('marisol')).toBe(true)
+})
+
+test('hitting somebody with their hands up makes a threat of Nia in the eyes of whoever saw it', () => {
+  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 16, z: 14.5 }, celeste: { x: 17, z: 18 } }, 1)
+  const { celeste } = world.state.interns
+  const hold = () => Object.assign(celeste, { position: { x: 17, z: 18 }, facing: facing.north })
+  run(world, 1, hold)
+  world.events.emit('surrender', { intern: 'marisol', to: 'nia', offers: 'leave', stage: 'refused' })
+  run(world, tickSeconds, hold)
+  expect(mindOf(celeste, world.state.now).aggressors.has('nia')).toBe(true)
+})
+
+test('somebody who was let go gets away from the other', () => {
+  const world = seeds.map(seed => cornered('marisol', seed)).find(({ state }) => state.interns.marisol.surrender)!
+  const { marisol, nia } = world.state.interns
+  marisol.surrender = undefined
+  world.events.emit('surrender', { intern: 'marisol', to: 'nia', offers: 'leave', stage: 'accepted' })
+  run(world, 5)
+  expect(distance(marisol.position, nia.position)).toBeGreaterThan(5)
+})

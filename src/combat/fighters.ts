@@ -3,14 +3,16 @@ import { hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance, dot } from '../simulation/points.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
 import { canAct, isKnockedOut, type World } from '../simulation/world.ts'
-import type { FinisherKind } from './rules.ts'
 
-/** What one intern is in the middle of. The shared state only shows the end times that others need. */
+/** What the rules keep about one fighter beside the shared state. */
 export type Fighter = {
-  blow?: { heavy: boolean; landsAt: number }
+  /** Whether the blow of the current attack is still to come. */
+  isBlowDue?: boolean
   dash?: Point
+  /** Who stood close when the evade began. */
+  evadedFrom?: Intern
+  /** The end of a stagger, or of the recovery after an evade. */
   staggeredUntil?: number
-  finisher?: { target: Intern; kind: FinisherKind; startedAt: number }
 }
 const fighters = new WeakMap<Intern, Fighter>()
 
@@ -22,9 +24,10 @@ export function fighterOf(intern: Intern): Fighter {
   return fighter
 }
 
-/** Whether an attack, an evade or a stagger holds someone. They cannot walk or start anything else. */
+/** Whether an attack, an evade, a vault, a stagger or a surrender holds someone. They cannot walk or start anything else. */
 export function isBusy({ state: { now } }: World, intern: Intern): boolean {
-  const ends = [intern.attackingUntil, intern.evadingUntil, fighterOf(intern).staggeredUntil]
+  if (intern.surrender) return true
+  const ends = [intern.attackingUntil, intern.evadingUntil, intern.vault?.endsAt, fighterOf(intern).staggeredUntil]
   return ends.some(end => end !== undefined && end > now)
 }
 
@@ -32,8 +35,17 @@ export function isBusy({ state: { now } }: World, intern: Intern): boolean {
 export function interrupt(world: World, intern: Intern): void {
   const fighter = fighterOf(intern)
   if (intern.healProgress !== undefined) world.events.emit('heal', { intern: intern.id, stage: 'stopped' })
-  fighter.blow = fighter.dash = fighter.finisher = undefined
-  intern.attackingUntil = intern.evadingUntil = intern.healProgress = undefined
+  fighter.isBlowDue = fighter.dash = fighter.evadedFrom = undefined
+  intern.attack = intern.finishing = intern.attackingUntil = intern.evadingUntil = intern.healProgress = undefined
+}
+
+/** Stop somebody with a hit. It never frees them sooner than what they had started, or an earlier hit, would have. */
+export function stagger(world: World, intern: Intern, seconds: number): void {
+  const fighter = fighterOf(intern)
+  const until = Math.max(
+    world.state.now + seconds, fighter.staggeredUntil ?? 0, intern.attackingUntil ?? 0, intern.evadingUntil ?? 0)
+  interrupt(world, intern)
+  fighter.staggeredUntil = until
 }
 
 const rounded = (value: number) => Math.round(value * 1e6) / 1e6
@@ -43,7 +55,7 @@ export const headingOf = (facing: number): Point => ({ x: rounded(Math.sin(facin
 /** Low furniture does not stop an arm. Walls, glass, shut doors and tall furniture do. */
 export const canReach = ({ state }: World, from: Intern, to: Intern, metres: number) =>
   distance(from.position, to.position) <= metres
-  && hasOpenWay(from.position, to.position, state.open)
+  && hasOpenWay(from.position, to.position, state)
 
 const nearest = (from: Intern, choices: Intern[]): Intern | undefined =>
   choices.toSorted((left, right) => distance(from.position, left.position) - distance(from.position, right.position))[0]

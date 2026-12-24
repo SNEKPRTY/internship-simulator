@@ -13,14 +13,14 @@ function isKnownToNia({ state }: World, ...involved: Intern[]): boolean {
   const { nia } = state.interns
   if (involved.includes(nia)) return true
   return canAct(nia) && involved.some(({ position }) =>
-    canSee(nia.position, headingOf(nia.facing), { position, isQuiet: false }, state.open))
+    canSee(nia.position, headingOf(nia.facing), { position, isQuiet: false }, state))
 }
 
 /** A sound gives a place and never a name. */
 function reportSound(world: World, from: Intern, heardWithin: number, text: string, isUrgent = false) {
   const { state } = world
   const { nia } = state.interns
-  if (!canAct(nia) || !canHear(placeOf(nia), placeOf(from), heardWithin, state.open)) return
+  if (!canAct(nia) || !canHear(placeOf(nia), placeOf(from), heardWithin, state)) return
   if (!isUrgent && state.now - (lastSounds.get(state) ?? -Infinity) < secondsBetweenSounds) return
   lastSounds.set(state, state.now)
   notify(world, { kind: 'sound', text, position: { ...from.position } })
@@ -40,11 +40,16 @@ export function reportKnockout(world: World, attacker: Intern, target: Intern): 
 }
 
 export function reportFinisher(world: World, attacker: Intern, target: Intern, kind: FinisherKind, done: boolean): void {
+  if (target.id === 'nia') {
+    const text = kind === 'kill' ? 'is about to kill you' : 'is putting you out of the round'
+    if (!done) notify(world, { kind: 'status', text: `${nameOf(attacker.id)} ${text}.` })
+    return
+  }
   if (!isKnownToNia(world, attacker, target)) {
     const text = kind === 'kill' ? 'You hear a loud blow.' : 'You hear a quiet scuffle.'
     return reportSound(world, target, combatRules.finishers[kind].heardWithin, text, kind === 'kill' && done)
   }
-  if (done && target.id !== 'nia')
+  if (done)
     notify(world, {
       kind: 'status', text: `${nameOf(target.id)} is ${kind === 'kill' ? 'dead' : 'alive, but out of the round'}.`,
     })

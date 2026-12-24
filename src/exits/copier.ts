@@ -31,8 +31,8 @@ export function runCopier(world: World, intern: Intern): boolean {
   const { nia } = state.interns
   const position = { ...copier.position }
   state.copierRuns = { ...state.copierRuns, [copier.room]: { at: state.now, by: intern.id } }
-  events.emit('diversion', { position, by: intern.id })
-  if (canAct(nia) && canHear(nia, { position, room: copier.room }, copierRules.heardWithin, state.open))
+  events.emit('diversion', { position, by: intern.id, from: 'copier' })
+  if (canAct(nia) && canHear(nia, { position, room: copier.room }, copierRules.heardWithin, state))
     notify(world, { kind: 'sound', text: 'The copier runs loudly.', position })
   return true
 }

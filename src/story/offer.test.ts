@@ -1,29 +1,35 @@
 import { expect, test } from 'bun:test'
 import mitt from 'mitt'
+import { startActions } from '../player/action.ts'
 import { stepLockout } from '../lockout/schedule.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { findPath } from '../simulation/navigation.ts'
 import { add, direction, distance, scale } from '../simulation/points.ts'
 import { seededRandom } from '../simulation/random.ts'
+import { createSimulation } from '../simulation/simulation.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type Input, type InternId, type OfferChoice, type GameEvents, type GameState, type Point, type StartKind } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
-import { isClockPaused, missingFile } from './missing-file.ts'
-import { offerRules, stepScene, stepStory } from './offer.ts'
+import { accusedScene, answerScene, coverScene, handoffScene, isClockPaused, missingFile, offerScene, partnerScene, saturdayScene, witnessScene } from './missing-file.ts'
+import { hasOffer, offerRules, stepScene, stepStory } from './offer.ts'
 import { describeOffer } from './words.ts'
 
 type Simulation = { state: GameState; step(input: Input): void }
 
 /** The story and the round clock alone, so that what rivals and fights decide cannot change these tests. */
-function openStory(start: StartKind): Simulation {
-  const random = seededRandom(7)
-  const world: World = { state: startState(7, start, random), random, events: mitt<GameEvents>() }
+function openStory(start: StartKind, seed = 7): Simulation {
+  const random = seededRandom(seed)
+  const world: World = { state: startState(seed, start, random), random, events: mitt<GameEvents>() }
   return {
     state: world.state,
-    step(input) {
+    step(given) {
+      // The short scenes are skipped at once, so these tests only wait for the memory they are about.
+      const { playing } = world.state.scenes
+      const input = playing && playing !== missingFile ? { ...given, sceneFinished: true } : given
       stepScene(world, input, tickSeconds)
       if (isClockPaused(world.state.scenes)) return
       world.state.prompt = undefined
+      startActions(world, input)
       stepStory(world, input, tickSeconds)
       stepLockout(world, input, tickSeconds)
     },
@@ -78,10 +84,10 @@ test.each([['through the mission', throughMission, true], ['without the mission'
     expect(simulation.state.offer.terms).toMatchObject({ offeredBy: 'celeste', accused: 'aaron', sawAccusedLeave: false })
     runUntil(simulation, isPlaying(simulation))
     finishMemory(simulation)
-    expect(simulation.state.scenes.played).toEqual([missingFile])
+    expect(simulation.state.scenes.played).toEqual([offerScene, missingFile])
     choose(simulation, 'walk-away')
     wait(simulation, 8)
-    expect(simulation.state.scenes).toEqual({ waiting: [], played: [missingFile] })
+    expect(simulation.state.scenes).toEqual({ waiting: [], played: [offerScene, missingFile, answerScene] })
   },
 )
 
@@ -99,9 +105,14 @@ test('the round stops while the memory plays, and the offer still stands after i
 
 test('during a warning the memory waits, the round runs on, and an answer given meanwhile stays', () => {
   const simulation = nearOffer()
-  // The first warning comes at 60 seconds, before the offer has been said in full.
-  simulation.state.now = 58
+  // The first warning comes at 60 seconds, just after the offer.
+  simulation.state.now = 59
+  const { aaron } = simulation.state.interns
+  Object.assign(aaron, { mood: 'confirmed', regards: { nia: 'blames' } })
   runUntil(simulation, isOpen(simulation), { action: true })
+  expect(simulation.state.warning).toBeUndefined()
+  runUntil(simulation, () => simulation.state.warning !== undefined)
+  Object.assign(aaron, { mood: 'unaware', regards: undefined })
   wait(simulation, offerRules.sceneAfter + 1)
   expect(simulation.state.warning).toBeDefined()
   expect(simulation.state.scenes.waiting).toEqual([missingFile])
@@ -148,10 +159,10 @@ test('an accused who is out of earshot only learns about the lie by coming close
   const { aaron } = simulation.state.interns
   put(simulation, 'aaron', { x: 25, z: 23 })
   choose(simulation, 'back-accusation')
-  wait(simulation, 1)
+  throughScenes(simulation, 1)
   expect(aaron.regards).toBeUndefined()
   put(simulation, 'aaron', { x: 4, z: 13.5 })
-  simulation.step(idleInput)
+  throughScenes(simulation, 0.1)
   expect(aaron.regards?.nia).toBe('blames')
 })
 
@@ -233,7 +244,12 @@ test('in an ordinary round Celeste goes for the heal, and only real witnesses ar
   const simulation = openStory('normal')
   const { state } = simulation
   const [heal] = state.pickups
+  // Celeste looks for one, and only goes to it once she has seen it.
   runUntil(simulation, () => state.interns.celeste.errand !== undefined)
+  expect(state.interns.celeste.errand).not.toEqual(heal!.position)
+  put(simulation, 'celeste', { x: 9.5, z: 18.5 })
+  state.interns.celeste.facing = Math.PI
+  step(simulation)
   expect(state.interns.celeste.errand).toEqual(heal!.position)
   // Marisol looks at the heal from two metres away. Aaron is behind a wall.
   expect(heal!.position).toEqual({ x: 9.5, z: 14 })
@@ -276,6 +292,8 @@ test('no heal changes hands through a wall', () => {
   const simulation = throughMission()
   put(simulation, 'nia', { x: 7, z: 13 })
   choose(simulation, 'back-accusation')
+  expect(simulation.state.interns.nia.carrying).toEqual([])
+  throughScenes(simulation, offerRules.losesSightFor + 0.1)
   expect(simulation.state.offer.choice).toBe('walk-away')
   expect(simulation.state.interns.nia.carrying).toEqual([])
 })
@@ -288,4 +306,193 @@ test('Celeste does not call when nobody is left to blame', () => {
   wait(simulation, 3)
   expect(texts(simulation).some(text => text.startsWith('Celeste:'))).toBe(false)
   expect(simulation.state.prompt).toBeUndefined()
+})
+
+/** Which scenes played, in order, when each is skipped at once. */
+function throughScenes(simulation: Simulation, seconds: number, input: Partial<Input> = {}) {
+  for (let tick = 0; tick < seconds / tickSeconds; tick++)
+    step(simulation, { ...input, sceneFinished: simulation.state.scenes.playing !== undefined })
+  return simulation.state.scenes.played
+}
+
+test('a danger nearby keeps the live scenes away, but not the offer', () => {
+  const simulation = nearOffer()
+  simulation.state.interns.aaron.regards = { nia: 'blames' }
+  simulation.state.interns.aaron.mood = 'confirmed'
+  runUntil(simulation, isOpen(simulation), { action: true })
+  choose(simulation, 'walk-away')
+  expect(simulation.state.offer.choice).toBe('walk-away')
+  expect(throughScenes(simulation, 1)).toEqual([])
+})
+
+test('a witness who came because Nia asked brings the Saturday memory, once the offer is settled', () => {
+  const simulation = throughMission()
+  choose(simulation, 'ask-witness')
+  throughScenes(simulation, 20)
+  expect(simulation.state.scenes.played).toEqual([offerScene, missingFile, witnessScene])
+  choose(simulation, 'limited-account')
+  expect(throughScenes(simulation, offerRules.restsBetween - 1)).not.toContain(saturdayScene)
+  expect(throughScenes(simulation, 2)).toEqual([offerScene, missingFile, witnessScene, answerScene, saturdayScene])
+})
+
+test('the copier brings the messy handoff once, and only when Nia is there to see it', () => {
+  for (const [place, played] of [[{ x: 19, z: 21 }, [handoffScene]], [{ x: 4, z: 9 }, []]] as const) {
+    const simulation = openStory('normal')
+    put(simulation, 'nia', place)
+    simulation.state.copierRuns = { G4: { at: 0, by: 'nia' } }
+    expect(throughScenes(simulation, offerRules.learnsAfter + 3)).toEqual([...played])
+  }
+})
+
+test('slipping past somebody who follows a sound is filmed, unless they found her', () => {
+  for (const [mood, played] of [['investigating', [coverScene]], ['confirmed', []]] as const) {
+    const simulation = openStory('normal')
+    const { nia, marisol } = simulation.state.interns
+    put(simulation, 'nia', { x: 15, z: 19.5 })
+    put(simulation, 'marisol', { x: 16.5, z: 22.8 })
+    Object.assign(nia, { gait: 'quiet', facing: 0 })
+    marisol.mood = mood
+    for (let moved = 0; moved < 2.6; moved += 0.05) {
+      put(simulation, 'nia', { x: 15 + moved, z: 19.5 })
+      throughScenes(simulation, tickSeconds)
+    }
+    expect(throughScenes(simulation, 0.1)).toEqual([...played])
+  }
+})
+
+test('an offer that runs out says so', () => {
+  const simulation = throughMission()
+  throughScenes(simulation, offerRules.answerWithin + 2)
+  expect(texts(simulation)).toContain('You gave no answer. Celeste keeps the heal.')
+})
+
+test('Celeste goes to where she last saw Nia, never to where Nia really is', () => {
+  const simulation = nearOffer()
+  const { celeste } = simulation.state.interns
+  simulation.step(idleInput)
+  put(simulation, 'nia', { x: 25, z: 22 })
+  runUntil(simulation, () => {
+    expect(celeste.errand).not.toEqual({ x: 25, z: 22 })
+    return simulation.state.now > offerRules.waitsAfterCalling + 5
+  })
+  expect(celeste.errand).toBeDefined()
+})
+
+test.each([['still', false], ['quiet', false], ['walk', true]] as const)(
+  'behind the reception desk with the gait %s, whether Celeste learns where Nia is: %s', (gait, isFound) => {
+    const simulation = nearOffer()
+    const { nia, celeste } = simulation.state.interns
+    put(simulation, 'nia', { x: 7, z: 3 })
+    put(simulation, 'celeste', { x: 7, z: 11.2 })
+    nia.gait = gait
+    celeste.facing = Math.PI
+    simulation.step(idleInput)
+    expect(celeste.errand?.x === nia.position.x && celeste.errand.z === nia.position.z).toBe(isFound)
+  })
+
+test('a witness too far away to hear the question does not come', () => {
+  const simulation = throughMission()
+  put(simulation, 'marisol', { x: 25, z: 23 })
+  choose(simulation, 'ask-witness')
+  throughScenes(simulation, 5)
+  expect(simulation.state.interns.marisol.errand).toBeUndefined()
+})
+
+test('no scene starts right after a fight or in the last safe circle', () => {
+  for (const isFight of [true, false]) {
+    const simulation = nearOffer()
+    const { state } = simulation
+    if (isFight) state.interns.celeste.attackingUntil = 0.5
+    else state.pocket = { room: 'G1', centre: { x: 7, z: 9 }, radius: 9, startRadius: 9, shrinksAt: 900, endsAt: 999 }
+    runUntil(simulation, isOpen(simulation), { action: true })
+    expect(state.scenes.playing).toBeUndefined()
+    expect(throughScenes(simulation, offerRules.calmFor - 2)).toEqual([])
+    expect(throughScenes(simulation, 4)).toEqual(isFight ? [offerScene, missingFile] : [])
+  }
+})
+
+test('Celeste makes no offer while a door is closing', () => {
+  const simulation = nearOffer()
+  simulation.state.now = 59.9
+  runUntil(simulation, () => simulation.state.warning !== undefined)
+  wait(simulation, 5)
+  expect(simulation.state.offer.state).toBe('none')
+  expect(simulation.state.prompt?.action).not.toBe('talk')
+})
+
+test('some rounds go by without an offer, and Celeste leaves the heal alone', () => {
+  const quietSeeds = Array.from({ length: 60 }, (_, seed) => seed).filter(seed => !hasOffer(seed))
+  expect(quietSeeds.length).toBeGreaterThan(4)
+  expect(quietSeeds.length).toBeLessThan(18)
+  const simulation = openStory('normal', quietSeeds[0])
+  runUntil(simulation, () => {
+    expect(simulation.state.interns.celeste.errand).toBeUndefined()
+    return simulation.state.now > 40
+  })
+  expect(simulation.state.offer.state).toBe('none')
+})
+
+test('losing sight of Celeste for a moment does not end the offer', () => {
+  const simulation = throughMission()
+  put(simulation, 'nia', { x: 7, z: 13 })
+  throughScenes(simulation, offerRules.losesSightFor - 1)
+  expect(simulation.state.offer.state).toBe('open')
+  throughScenes(simulation, 2)
+  expect(simulation.state.offer.choice).toBe('walk-away')
+})
+
+/** The offer is over, and Aaron stands near Nia. */
+function besideAaron(choice: OfferChoice) {
+  const simulation = throughMission()
+  throughScenes(simulation, 5)
+  choose(simulation, choice)
+  throughScenes(simulation, 1)
+  put(simulation, 'nia', { x: 9.5, z: 8 })
+  put(simulation, 'aaron', { x: 7, z: 8 })
+  put(simulation, 'marisol', { x: 19, z: 20 })
+  throughScenes(simulation, 0.1)
+  return simulation
+}
+const press = (simulation: Simulation) => {
+  throughScenes(simulation, 0.1)
+  throughScenes(simulation, 0.1, { action: true })
+  throughScenes(simulation, 0.1)
+}
+
+test('Nia can tell Aaron about the offer, which completes the mission, and then find Aaron a partner', () => {
+  const simulation = besideAaron('walk-away')
+  const { offer, interns } = simulation.state
+  expect(simulation.state.prompt?.text).toBe('Tell Aaron what Celeste says')
+  press(simulation)
+  expect(offer.accused).toBe('told')
+  expect(interns.aaron.regards?.nia).toBe('trusts')
+  expect(texts(simulation)).toContain('A Heal for Your Word: You gave your own account.')
+  expect(simulation.state.scenes.played).toContain(accusedScene)
+  // Aaron comes along to where Aaron last saw Nia.
+  interns.aaron.facing = Math.PI / 2
+  throughScenes(simulation, 0.1)
+  expect(interns.aaron.errand).toEqual(interns.nia.position)
+  put(simulation, 'marisol', { x: 9.5, z: 10 })
+  throughScenes(simulation, 0.1)
+  expect(simulation.state.prompt?.text).toBe('Ask Marisol to team up with Aaron')
+  press(simulation)
+  expect(offer).toMatchObject({ accused: 'partnered', partner: 'marisol' })
+  expect(interns.aaron.regards?.marisol).toBe('trusts')
+  expect(interns.marisol.regards?.aaron).toBe('trusts')
+  expect(simulation.state.scenes.played).toContain(partnerScene)
+})
+
+test('after a lie there is nothing to tell Aaron', () => {
+  const simulation = besideAaron('back-accusation')
+  expect(simulation.state.prompt?.text).not.toBe('Tell Aaron what Celeste says')
+})
+
+test('each developer start for a rare scene leads to that scene in the real round', () => {
+  const near = createSimulation(7, 'before-copier')
+  near.step(idleInput)
+  expect(near.state.prompt?.action).toBe('diversion')
+  throughScenes(near, 0.1, { action: true })
+  expect(throughScenes(near, offerRules.learnsAfter + 3)).toContain(handoffScene)
+  const slip = createSimulation(7, 'before-slip')
+  expect(throughScenes(slip, 4, { quiet: true, move: { x: -0.13, z: 0.99 } })).toContain(coverScene)
 })

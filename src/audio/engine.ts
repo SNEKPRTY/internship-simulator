@@ -1,6 +1,7 @@
+import type { Point } from '../simulation/types.ts'
 import { CUES, LOOPS, type Bus, type Cue, type CueName, type LoopName } from './manifest.ts'
 
-import type { Point } from '../simulation/types.ts'
+
 
 export interface PlayOptions {
   /** World position. Leave out for sounds in the player's own head. */
@@ -13,11 +14,15 @@ export interface PlayOptions {
 }
 
 export interface AudioEngine {
-  /** Call from a click, tap or key press; browsers stay silent until then. */
-  unlock(): Promise<void>
+  /** Loads the sounds and asks the browser to let them play. Browsers refuse until a press, so call it again on each. */
+  unlock(): void
+  /** Whether the browser lets sound play. */
+  isRunning(): boolean
   /** Whether effects can play yet. */
   isReady(): boolean
   play(name: CueName, options?: PlayOptions): void
+  /** Speaks a recording after a pause, in place of anything still being said. */
+  say(file: string, after: number): void
   /** Cuts off one sound that somebody was making, such as an interrupted heal. */
   stop(name: CueName, by: string): void
   /** Fades a loop towards a level from 0 to 1. */
@@ -33,20 +38,32 @@ export interface AudioEngine {
 }
 
 export interface EngineOptions {
+  /** Spoken recordings to fetch ahead, by file name. */
+  readonly spoken?: readonly string[]
   /** Folder holding the sound files, ending in a slash. */
   readonly baseUrl: string
   readonly createContext?: () => AudioContext
   readonly fetchFile?: (url: string) => Promise<ArrayBuffer>
   readonly random?: () => number
+  /** Milliseconds to wait for every effect before going on without the slow ones. */
+  readonly patience?: number
 }
 
 const BUSES: readonly Bus[] = ['effects', 'ambience', 'music', 'voice']
 /** Skips the encoder's leading padding; the file repeats, so any point inside it joins up. */
 const LOOP_START = 0.2
+/** One slow file must not hold up the rest. */
+const PATIENCE_MS = 3000
+/** Seconds after which a line that has not loaded is no longer worth saying. The caption is already up. */
+const LATEST_SPEECH = 3
+const SPEECH_GAIN = 0.75
+const FETCH_TIMEOUT_MS = 15_000
+/** The browser's limiter adds makeup gain of its own, so its output is turned back down. */
+const OUTPUT_TRIM = 0.8
 const DUCKED = 0.45
 
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url)
+  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!response.ok) throw new Error(`${url} returned ${response.status}`)
   return response.arrayBuffer()
 }
@@ -69,17 +86,24 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
   const voices = new Map<CueName, Voice[]>()
   const lastFile = new Map<CueName, string>()
   let graph: { context: AudioContext; master: GainNode; buses: Record<Bus, GainNode>; duck: GainNode } | undefined
-  let loading: Promise<void> | undefined
+  let isLoading = false
+  let isSuspended = false
+  let loopsBegan: number | undefined
+  let speech: { source?: AudioBufferSourceNode; gain?: GainNode } | undefined
+  const arrivals = new Map<string, Promise<boolean>>()
   let disposed = false
 
   function build() {
     const context = options.createContext?.() ?? new AudioContext({ latencyHint: 'interactive' })
     const limiter = context.createDynamicsCompressor()
     limiter.threshold.value = -8
+    limiter.knee.value = 0
     limiter.ratio.value = 12
     limiter.attack.value = 0.003
     limiter.release.value = 0.2
-    limiter.connect(context.destination)
+    const trim = context.createGain()
+    trim.gain.value = OUTPUT_TRIM
+    limiter.connect(trim).connect(context.destination)
     const master = context.createGain()
     master.gain.value = volume
     master.connect(limiter)
@@ -96,7 +120,8 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
     return { context, master, buses, duck }
   }
 
-  async function load(context: AudioContext, files: readonly string[]): Promise<void> {
+  /** Loads files side by side and hands over each one as it arrives. */
+  async function load(context: AudioContext, files: readonly string[], onLoaded?: (file: string) => void) {
     const failed: string[] = []
     await Promise.all(
       files.map(async file => {
@@ -104,33 +129,65 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
           buffers.set(file, await context.decodeAudioData(await fetchFile(`${options.baseUrl}${file}.mp3`)))
         } catch {
           failed.push(file)
+          return
         }
+        onLoaded?.(file)
       }),
     )
     if (failed.length > 0 && !disposed) console.warn(`Sounds that could not load: ${failed.join(', ')}`)
   }
 
-  /** Every loop starts at the same moment, so the music layers stay on one beat. */
-  function startLoops(): void {
+  /** Fetches one recording once, however often it is asked for. */
+  function arrive(context: AudioContext, file: string): Promise<boolean> {
+    const known = arrivals.get(file) ?? load(context, [file]).then(() => buffers.has(file))
+    arrivals.set(file, known)
+    return known
+  }
+
+  function hush() {
+    if (speech?.source && speech.gain && graph) {
+      const now = graph.context.currentTime
+      speech.gain.gain.setTargetAtTime(0, now, 0.03)
+      speech.source.stop(now + 0.15)
+    }
+    speech = undefined
+  }
+
+  async function loadAll(context: AudioContext) {
+    // Effects are small and matter most, so the long loops wait their turn.
+    const effects = load(
+      context,
+      Object.values(CUES).flatMap(cue => cue.files),
+    )
+    await Promise.race([effects, new Promise(resolve => setTimeout(resolve, options.patience ?? PATIENCE_MS))])
+    ready = true
+    for (const file of options.spoken ?? []) void arrive(context, file)
+    const names = Object.keys(LOOPS) as LoopName[]
+    await load(
+      context,
+      names.map(name => LOOPS[name].file),
+      file => names.filter(name => LOOPS[name].file === file).forEach(startLoop),
+    )
+  }
+
+  /** Every loop keeps time from one shared start, so a late music layer still lands on the beat. */
+  function startLoop(name: LoopName): void {
     if (!graph || disposed) return
     const { context, buses } = graph
+    const loop = LOOPS[name]
     const when = context.currentTime + 0.05
-    for (const name of Object.keys(LOOPS) as LoopName[]) {
-      const loop = LOOPS[name]
-      const buffer = buffers.get(loop.file)
-      if (!buffer) continue
-      const source = context.createBufferSource()
-      source.buffer = buffer
-      source.loop = true
-      source.loopStart = LOOP_START
-      source.loopEnd = LOOP_START + loop.seconds
-      const gain = context.createGain()
-      gain.gain.value = 0
-      source.connect(gain).connect(buses[loop.bus])
-      source.start(when, LOOP_START)
-      running.set(name, gain)
-      fade(name, 1.5)
-    }
+    loopsBegan ??= when
+    const source = context.createBufferSource()
+    source.buffer = buffers.get(loop.file)!
+    source.loop = true
+    source.loopStart = LOOP_START
+    source.loopEnd = LOOP_START + loop.seconds
+    const gain = context.createGain()
+    gain.gain.value = 0
+    source.connect(gain).connect(buses[loop.bus])
+    source.start(when, LOOP_START + ((when - loopsBegan) % loop.seconds))
+    running.set(name, gain)
+    fade(name, 1.5)
   }
 
   function fade(name: LoopName, seconds: number): void {
@@ -165,28 +222,20 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
   }
 
   return {
-    async unlock() {
+    unlock() {
       if (disposed) return
       graph ??= build()
       const { context } = graph
-      if (context.state !== 'running') await context.resume()
-      loading ??= (async () => {
-        // Effects are small and matter most, so the long loops wait their turn.
-        await load(
-          context,
-          Object.values(CUES).flatMap(cue => cue.files),
-        )
-        ready = true
-        await load(
-          context,
-          Object.values(LOOPS).map(loop => loop.file),
-        )
-        startLoops()
-      })()
-      await loading
+      if (!isLoading) {
+        isLoading = true
+        void loadAll(context)
+      }
+      // The browser may leave this waiting for a press, and a later call settles it.
+      if (context.state !== 'running' && !isSuspended) context.resume().catch(() => undefined)
     },
 
-    isReady: () => ready,
+    isRunning: () => graph?.context.state === 'running',
+    isReady: () => ready && graph?.context.state === 'running',
 
     play(name, { at, by, gain = 1, muffle = 0 } = {}) {
       if (!graph || disposed) return
@@ -235,6 +284,28 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
       if (cue.bus === 'voice') duckFor(buffer.duration)
     },
 
+    say(file, after) {
+      if (!graph || disposed) return
+      const { context, buses } = graph
+      hush()
+      const line: NonNullable<typeof speech> = {}
+      speech = line
+      const due = context.currentTime + after
+      void arrive(context, file).then(hasArrived => {
+        // Something newer may have been said, or the round may have ended, while this loaded.
+        if (!hasArrived || disposed || speech !== line || context.currentTime > due + LATEST_SPEECH) return
+        const source = context.createBufferSource()
+        source.buffer = buffers.get(file)!
+        const gain = context.createGain()
+        gain.gain.value = SPEECH_GAIN
+        source.connect(gain).connect(buses.voice)
+        const start = Math.max(due, context.currentTime)
+        source.start(start)
+        Object.assign(line, { source, gain })
+        duckFor(start - context.currentTime + source.buffer.duration)
+      })
+    },
+
     setLoop(name, level, fadeSeconds = 2) {
       if (levels.get(name) === level) return
       levels.set(name, level)
@@ -267,16 +338,18 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
     },
 
     setSuspended(suspended) {
-      if (graph) void (suspended ? graph.context.suspend() : graph.context.resume())
+      isSuspended = suspended
+      if (graph) (suspended ? graph.context.suspend() : graph.context.resume()).catch(() => undefined)
     },
 
     stopEffects() {
+      hush()
       for (const active of voices.values()) for (const voice of active.splice(0)) silence(voice)
     },
 
     dispose() {
       disposed = true
-      void graph?.context.close()
+      graph?.context.close().catch(() => undefined)
       graph = undefined
     },
   }

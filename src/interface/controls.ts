@@ -6,7 +6,7 @@ export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' 
 type Gait = 'quiet' | 'sprint'
 type Held = Gait | 'heal' | 'action' | 'forward' | 'backward' | 'left' | 'right' |
   'turn-left' | 'turn-right' | 'look-up' | 'look-down'
-type Tapped = 'light' | 'heavy' | 'evade' | 'heal' | 'action'
+type Tapped = 'light' | 'heavy' | 'evade' | 'heal' | 'action' | 'next' | 'drop' | 'place'
 export type PlayAction = Held | Tapped | 'map' | 'pause' | OfferChoice
 type Hands = { onMenu(command: MenuCommand): void; onPause(): void; onMap(): void; onDevice(device: Device): void }
 
@@ -17,7 +17,7 @@ const keys: Record<string, PlayAction> = {
   KeyW: 'forward', KeyS: 'backward', KeyA: 'left', KeyD: 'right',
   ArrowLeft: 'turn-left', ArrowRight: 'turn-right', ArrowUp: 'look-up', ArrowDown: 'look-down',
   KeyC: 'quiet', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyJ: 'light', KeyK: 'heavy', Space: 'evade',
-  KeyH: 'heal', KeyE: 'action', KeyM: 'map', Escape: 'pause', KeyP: 'pause',
+  KeyH: 'heal', KeyE: 'action', KeyQ: 'next', KeyG: 'drop', KeyF: 'place', KeyM: 'map', Escape: 'pause', KeyP: 'pause',
   Digit1: 'back-accusation', Digit2: 'limited-account', Digit3: 'ask-witness', Digit4: 'walk-away',
 }
 const menuKeys: Record<string, MenuCommand> = {
@@ -28,10 +28,12 @@ const padButtons: Record<number, PlayAction> = {
   0: 'action', 1: 'evade', 2: 'heal', 3: 'map', 4: 'sprint', 5: 'light', 6: 'quiet', 7: 'heavy',
   8: 'map', 9: 'pause', 10: 'sprint', 12: 'back-accusation', 13: 'walk-away', 14: 'limited-account', 15: 'ask-witness',
 }
+/** The directional pad answers an offer while one is open, and handles items otherwise. */
+const padItems: Record<number, PlayAction> = { 12: 'place', 13: 'drop', 14: 'next', 15: 'next' }
 const padMenu: Record<number, MenuCommand> = {
   0: 'confirm', 1: 'back', 9: 'start', 12: 'up', 13: 'down', 14: 'left', 15: 'right',
 }
-const tapped = new Set<string>(['light', 'heavy', 'evade', 'heal', 'action'])
+const tapped = new Set<string>(['light', 'heavy', 'evade', 'heal', 'action', 'next', 'drop', 'place'])
 const names: Record<string, Record<Device, string>> = {
   move: { keyboard: 'W A S D', gamepad: 'Left stick', touch: 'Left thumb' },
   look: { keyboard: 'Mouse or arrows', gamepad: 'Right stick', touch: 'Drag on the right' },
@@ -42,9 +44,11 @@ const names: Record<string, Record<Device, string>> = {
   evade: { keyboard: 'Space', gamepad: 'B', touch: 'Evade' },
   heal: { keyboard: 'H', gamepad: 'X', touch: 'Heal' },
   action: { keyboard: 'E', gamepad: 'A', touch: 'Blue button' },
+  next: { keyboard: 'Q', gamepad: '← or →', touch: 'Tap an item' },
+  drop: { keyboard: 'G', gamepad: '↓', touch: 'Put down' },
+  place: { keyboard: 'F', gamepad: '↑', touch: 'Radio' },
   map: { keyboard: 'M', gamepad: 'Y', touch: 'Floor plan' },
   pause: { keyboard: 'Esc or P', gamepad: 'Start', touch: 'Pause' },
-  skip: { keyboard: 'Esc', gamepad: 'B', touch: 'Skip' },
   'back-accusation': { keyboard: '1', gamepad: '↑', touch: '' },
   'limited-account': { keyboard: '2', gamepad: '←', touch: '' },
   'ask-witness': { keyboard: '3', gamepad: '→', touch: '' },
@@ -63,6 +67,8 @@ function shaped(horizontal: number, vertical: number): [number, number] {
 export class Controls {
   device: Device = 'keyboard'
   mode: 'play' | 'menu' = 'menu'
+  /** Whether an offer is waiting for an answer. */
+  isChoosing = false
   yaw = 0
   pitch = 0
   /** How far the left thumb is pushed: right and forward are positive. */
@@ -72,11 +78,12 @@ export class Controls {
   #latched = new Set<Tapped>()
   #toggled = new Set<Gait>()
   #choice: OfferChoice | undefined
-  #skipping = new Set<string>()
   #padBefore: boolean[] = []
   #padStick = { right: 0, forward: 0 }
   #padMenuAt = 0
   #padMenuWay: MenuCommand | undefined
+  /** Clicks strike without a lock once the browser has refused one. */
+  #isLockRefused = false
   #settings: () => Settings
   #hands: Hands
 
@@ -92,27 +99,39 @@ export class Controls {
     window.addEventListener('keyup', event => {
       const action = keys[event.code]
       if (action) this.release(action, event.code)
-      this.#skipping.delete(event.code)
     }, options)
-    window.addEventListener('blur', () => this.releaseAll(), options)
+    window.addEventListener('blur', () => {
+      this.releaseAll()
+      if (this.mode === 'play') this.#hands.onPause()
+    }, options)
+    document.addEventListener('pointerlockerror', () => (this.#isLockRefused = true), options)
     window.addEventListener('pointerdown', event => this.use(event.pointerType === 'touch' ? 'touch' : 'keyboard'), {
       ...options, capture: true,
     })
     canvas.addEventListener('mousedown', event => {
       if (this.mode !== 'play' || this.device === 'touch') return
-      if (document.pointerLockElement !== canvas) this.lock(canvas)
-      else this.press(event.button === 2 ? 'heavy' : 'light', `mouse-${event.button}`)
+      const isLocked = document.pointerLockElement === canvas
+      const strikes = isLocked || this.#isLockRefused
+      // A browser that refused once may agree to the next click.
+      if (!isLocked) this.lock(canvas)
+      if (strikes) this.press(event.button === 2 ? 'heavy' : 'light', `mouse-${event.button}`)
     }, options)
     window.addEventListener('mouseup', event => {
       this.release('light', `mouse-${event.button}`)
       this.release('heavy', `mouse-${event.button}`)
     }, options)
     window.addEventListener('contextmenu', event => this.mode === 'play' && event.preventDefault(), options)
+    // Browsers can report a big jump around the moment they lock the pointer.
+    let looksFrom = Infinity
     window.addEventListener('mousemove', event => {
       if (this.mode !== 'play' || this.device === 'touch') return
-      if (document.pointerLockElement === canvas || event.buttons) this.look(event.movementX, event.movementY, 0.0024)
+      const isLocked = document.pointerLockElement === canvas
+      if (isLocked ? event.timeStamp >= looksFrom : event.buttons) this.look(event.movementX, event.movementY, 0.0024)
     }, options)
-    document.addEventListener('pointerlockchange', () => {
+    document.addEventListener('pointerlockchange', event => {
+      const isLocked = document.pointerLockElement === canvas
+      looksFrom = isLocked ? event.timeStamp + 200 : Infinity
+      if (isLocked) this.#isLockRefused = false
       if (this.mode === 'play' && !document.pointerLockElement) this.#hands.onPause()
     }, options)
     return () => stop.abort()
@@ -122,9 +141,9 @@ export class Controls {
   lock(canvas: HTMLCanvasElement) {
     if (this.device !== 'keyboard' || !canvas.requestPointerLock) return
     try {
-      Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
+      Promise.resolve(canvas.requestPointerLock()).catch(() => (this.#isLockRefused = true))
     } catch {
-      return
+      this.#isLockRefused = true
     }
   }
 
@@ -176,7 +195,6 @@ export class Controls {
     this.#held.clear()
     this.#latched.clear()
     this.#toggled.clear()
-    this.#skipping.clear()
     this.#choice = undefined
     this.stick = { right: 0, forward: 0 }
     this.#padStick = { right: 0, forward: 0 }
@@ -184,15 +202,6 @@ export class Controls {
 
   isOn(action: Held): boolean {
     return this.#held.has(action) || this.#toggled.has(action as Gait)
-  }
-
-  get skipping() {
-    return this.#skipping.size > 0
-  }
-
-  holdSkip(source: string, on: boolean) {
-    if (on) this.#skipping.add(source)
-    else this.#skipping.delete(source)
   }
 
   /** Read held looking once a frame. */
@@ -213,6 +222,7 @@ export class Controls {
     const input: Input = {
       ...idleInput,
       move,
+      look: toWorld(0, 1, this.yaw),
       quiet: this.isOn('quiet'),
       sprint: this.isOn('sprint'),
       attack: this.#latched.has('light'),
@@ -220,6 +230,9 @@ export class Controls {
       evade: this.#latched.has('evade'),
       heal: this.isOn('heal') || this.#latched.has('heal'),
       action: this.isOn('action') || this.#latched.has('action'),
+      next: this.#latched.has('next'),
+      drop: this.#latched.has('drop'),
+      place: this.#latched.has('place'),
       ...(this.#choice && { choice: this.#choice }),
     }
     this.#latched.clear()
@@ -244,10 +257,7 @@ export class Controls {
     const isRange = event.target instanceof HTMLInputElement && event.target.type === 'range'
     if (isRange && (command === 'left' || command === 'right') && event.code.startsWith('Arrow')) return
     event.preventDefault()
-    if (command === 'back') {
-      if (event.repeat) return
-      this.#skipping.add(event.code)
-    }
+    if (command === 'back' && event.repeat) return
     this.#hands.onMenu(command)
   }
 
@@ -255,7 +265,10 @@ export class Controls {
     const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : []
     const pad = [...pads].find(each => each?.connected)
     if (!pad) {
-      if (this.#padBefore.length) this.releaseAll()
+      if (this.#padBefore.length) {
+        this.releaseAll()
+        if (this.mode === 'play' && this.device === 'gamepad') this.#hands.onPause()
+      }
       this.#padBefore = []
       return
     }
@@ -272,13 +285,12 @@ export class Controls {
       if (down === !!before[index]) return
       const source = `pad-${index}`
       if (mode === 'play') {
-        const action = padButtons[index]
+        const action = (!this.isChoosing && padItems[index]) || padButtons[index]
         if (action && down) this.press(action, source)
         else if (action) this.release(action, source)
         return
       }
       const command = padMenu[index]
-      if (command === 'back') this.holdSkip(source, down)
       if (command && down) this.#hands.onMenu(command)
     })
     if (this.mode === 'play') {

@@ -1,7 +1,7 @@
 import type { InternId } from '../simulation/types.ts'
 
 export type RivalId = Exclude<InternId, 'nia'>
-export type Line = 'noticed' | 'heard' | 'fight'
+export type Line = 'noticed' | 'heard' | 'fight' | 'yields' | 'mercy' | 'refuses'
 
 export type Temperament = {
   /**
@@ -35,18 +35,25 @@ export type Temperament = {
   temptedShare: number
   /** Somebody tempted leaves once two rooms are left, or as soon as they are hurt this badly. */
   leavesBelow: number
+  /** How likely they put their hands up when they are badly hurt and hit again. */
+  yieldShare: number
+  /** How likely they let go of somebody who has nothing to hand over. */
+  mercyShare: number
   lines: Record<Line, readonly string[]>
 }
 
 export const temperaments: Record<RivalId, Temperament> = {
   // Ruthless. She looks for leverage, takes supplies first and strikes when the odds suit her.
   celeste: {
-    attitude: 'opportunist', ear: 1, noticesIn: 0.7, pause: 0.6, investigates: true, searchSeconds: 12,
+    attitude: 'opportunist', ear: 1, noticesIn: 0.7, pause: 0.6, investigates: true, searchSeconds: 8,
     lingers: [2, 4], leavesWith: 6, wantsHealBelow: 101, usesHealBelow: 45, retreatsBelow: 25,
-    secondsBetweenStrikes: 1.7, chaseSeconds: 7, heavyShare: 0.4, evadeShare: 0.35, finishesEarly: true, temptedShare: 0.25, leavesBelow: 45,
+    secondsBetweenStrikes: 1.7, chaseSeconds: 7, heavyShare: 0.4, evadeShare: 0.35, finishesEarly: true, yieldShare: 0.4, mercyShare: 0.35, temptedShare: 0.25, leavesBelow: 45,
     lines: {
       noticed: ['Celeste: I see you. Let’s not waste time.', 'Celeste: There you are.'],
       heard: ['Celeste: Who’s there?', 'Celeste: I heard that.', 'Celeste: Come out. We can talk terms.'],
+      yields: ['Celeste: Fine. You win this one.', 'Celeste: Enough. Let’s settle this.'],
+      mercy: ['Celeste: Accepted. Now you owe me.', 'Celeste: Good choice. Go.'],
+      refuses: ['Celeste: That’s not enough.', 'Celeste: You have nothing I need.'],
       fight: ['Celeste: Nothing personal.', 'Celeste: There are only two offers.'],
     },
   },
@@ -54,10 +61,13 @@ export const temperaments: Record<RivalId, Temperament> = {
   aaron: {
     attitude: 'avoider', ear: 1.25, noticesIn: 0.55, pause: 1.4, investigates: false, searchSeconds: 0,
     lingers: [5, 9], leavesWith: 16, wantsHealBelow: 80, usesHealBelow: 60, retreatsBelow: 40,
-    secondsBetweenStrikes: 2, chaseSeconds: 3, heavyShare: 0.1, evadeShare: 0.75, finishesEarly: false, temptedShare: 0.5, leavesBelow: 60,
+    secondsBetweenStrikes: 2, chaseSeconds: 3, heavyShare: 0.1, evadeShare: 0.75, finishesEarly: false, yieldShare: 0.8, mercyShare: 1, temptedShare: 0.5, leavesBelow: 60,
     lines: {
       noticed: ['Aaron: I don’t want trouble.', 'Aaron: I’m going, okay?'],
       heard: ['Aaron: Hello? Stay back, okay?', 'Aaron: Is someone there?', 'Aaron: Please just walk away.'],
+      yields: ['Aaron: Okay! Okay. I give up.', 'Aaron: Please stop. I’m done.'],
+      mercy: ['Aaron: Just go. Please.', 'Aaron: I never wanted this.'],
+      refuses: ['Aaron: I can’t. I’m sorry.', 'Aaron: I don’t believe you.'],
       fight: ['Aaron: Leave me alone!', 'Aaron: I said stay back!'],
     },
   },
@@ -65,10 +75,13 @@ export const temperaments: Record<RivalId, Temperament> = {
   marisol: {
     attitude: 'neighbour', ear: 1.1, noticesIn: 0.8, pause: 0.9, investigates: true, searchSeconds: 7,
     lingers: [3, 6], leavesWith: 11, wantsHealBelow: 70, usesHealBelow: 55, retreatsBelow: 20,
-    secondsBetweenStrikes: 1.9, chaseSeconds: 6, heavyShare: 0.25, evadeShare: 0.45, finishesEarly: false, temptedShare: 0.15, leavesBelow: 30,
+    secondsBetweenStrikes: 1.9, chaseSeconds: 6, heavyShare: 0.25, evadeShare: 0.45, finishesEarly: false, yieldShare: 0.4, mercyShare: 0.9, temptedShare: 0.15, leavesBelow: 30,
     lines: {
       noticed: ['Marisol: Oh, it’s you. You okay?', 'Marisol: Hey. Watch yourself out here.'],
       heard: ['Marisol: Is somebody hurt?', 'Marisol: Hello? It’s Marisol.', 'Marisol: Do you need help?'],
+      yields: ['Marisol: Stop. I yield.', 'Marisol: That’s enough. You win.'],
+      mercy: ['Marisol: Go on. Get out of here.', 'Marisol: Hands down. We’re okay.'],
+      refuses: ['Marisol: Not after what you did.', 'Marisol: You had your chance.'],
       fight: ['Marisol: You don’t get to do that.', 'Marisol: This ends now.'],
     },
   },

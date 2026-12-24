@@ -1,15 +1,15 @@
 import { neighbours, type RoomId } from '../office/office.ts'
-import { barriersAlong, barriersFor, crossingBetween } from './geometry.ts'
+import { barriersAlong, barriersFor, crossingBetween, openRoomsOf, shutDoorsOf, type Door, type SeenFloor } from './geometry.ts'
 import { distance, dot, segmentTouches, subtract } from './points.ts'
 import type { Point } from './types.ts'
 
-export const sightRules = { metres: 13, insideHalfCone: 0.45, noticedBesideYou: 1.6, throughWalls: 1.8 } as const
+export const sightRules = { metres: 13, insideHalfCone: 0.45, noticedBesideYou: 1.6, throughWalls: 1.8, shutDoorAdds: 5 } as const
 
 export type Target = { position: Point; isQuiet: boolean }
 
 /** Tall things always hide a target. Low things and window sills only hide one that keeps quiet. */
-export function hasClearView(from: Point, target: Target, open: readonly RoomId[]): boolean {
-  const along = barriersAlong(from, target.position, barriersFor(open))
+export function hasClearView(from: Point, target: Target, floor: SeenFloor): boolean {
+  const along = barriersAlong(from, target.position, barriersFor(floor))
   if (!along) return false
   const { tall, low, glazed, seams } = along
   const isHiddenBy = (box: (typeof tall)[number]) => segmentTouches(from, target.position, box)
@@ -17,28 +17,30 @@ export function hasClearView(from: Point, target: Target, open: readonly RoomId[
 }
 
 /** A clear view with no glass in it, so an arm or a clear sound gets through too. */
-export const hasOpenWay = (from: Point, to: Point, open: readonly RoomId[]) =>
-  hasClearView(from, { position: to, isQuiet: false }, open)
-  && !barriersAlong(from, to, barriersFor(open))?.glazed.some(box => segmentTouches(from, to, box))
+export const hasOpenWay = (from: Point, to: Point, floor: SeenFloor) =>
+  hasClearView(from, { position: to, isQuiet: false }, floor)
+  && !barriersAlong(from, to, barriersFor(floor))?.glazed.some(box => segmentTouches(from, to, box))
 
-export function canSee(from: Point, heading: Point, target: Target, open: readonly RoomId[]): boolean {
+export function canSee(from: Point, heading: Point, target: Target, floor: SeenFloor): boolean {
   const metres = distance(from, target.position)
   if (metres > sightRules.metres) return false
   const isInFront = dot(heading, subtract(target.position, from)) >= metres * sightRules.insideHalfCone
-  return (isInFront || metres <= sightRules.noticedBesideYou) && hasClearView(from, target, open)
+  return (isInFront || metres <= sightRules.noticedBesideYou) && hasClearView(from, target, floor)
 }
 
 export type Place = { position: Point; room: RoomId }
 
-/** How far a sound seems to travel: straight in one room, by the doors and stairs or dulled by a wall in others. */
-export function soundDistance(from: Place, to: Place, open: readonly RoomId[]): number {
+/** How far a sound seems to travel: straight in one room, by the doors and stairs or dulled by a wall in others. A shut door dulls it too. */
+export function soundDistance(from: Place, to: Place, floor: SeenFloor): number {
   if (from.room === to.room) return distance(from.position, to.position)
-  const openRooms = new Set(open)
+  const openRooms = new Set(openRoomsOf(floor))
+  const shutDoors = shutDoorsOf(floor)
+  const through = (door?: Door) => (door && shutDoors.includes(door.id) ? sightRules.shutDoorAdds : 0)
   let shortest = Infinity
   for (const middle of neighbours(from.room, openRooms)) {
     const first = crossingBetween(from.room, middle)
     if (!first) continue
-    const reached = distance(from.position, first.near) + first.metres
+    const reached = distance(from.position, first.near) + first.metres + through(first.door)
     if (middle === to.room) {
       const byWall = distance(from.position, to.position) * sightRules.throughWalls
       shortest = Math.min(shortest, reached + distance(first.far, to.position), byWall)
@@ -46,10 +48,11 @@ export function soundDistance(from: Place, to: Place, open: readonly RoomId[]): 
     }
     const second = neighbours(middle, openRooms).includes(to.room) ? crossingBetween(middle, to.room) : undefined
     if (!second) continue
-    shortest = Math.min(shortest, reached + distance(first.far, second.near) + second.metres + distance(second.far, to.position))
+    shortest = Math.min(shortest, reached + distance(first.far, second.near) + second.metres + through(second.door)
+      + distance(second.far, to.position))
   }
   return shortest
 }
 
-export const canHear = (from: Place, to: Place, radius: number, open: readonly RoomId[]) =>
-  soundDistance(from, to, open) <= radius
+export const canHear = (from: Place, to: Place, radius: number, floor: SeenFloor) =>
+  soundDistance(from, to, floor) <= radius

@@ -11,14 +11,30 @@ export type OfferWords = {
 }
 
 /** What Nia can honestly say. It never claims more than she saw this round. */
-export function honestAccount(terms: OfferTerms, sawTheft: boolean): string {
-  if (sawTheft) return `I saw ${nameOfIntern[terms.offeredBy]} take it.`
+export function honestAccount(terms: OfferTerms, sawIt: boolean): string {
+  if (sawIt) return `I saw ${nameOfIntern[terms.offeredBy]} take it.`
   const accused = nameOfIntern[terms.accused]
   return terms.sawAccusedLeave ? `I saw ${accused} leave. I didn't see ${accused} take anything.` : `I didn't see ${accused} take anything.`
 }
 
-const sawTheft = (state: GameState, { offeredBy }: OfferTerms) =>
-  state.pickups.some(({ takenBy, seenTakenBy }) => takenBy === offeredBy && seenTakenBy?.includes('nia'))
+/** Whether Nia watched the one who makes the offer take the heal. */
+export const sawTheft = (state: GameState, { offeredBy }: OfferTerms) =>
+  state.pickups.some(({ item, takenBy, seenTakenBy }) => item === 'heal' && takenBy === offeredBy && seenTakenBy?.includes('nia'))
+
+/** What Nia and the accused say when she tells them about the offer. */
+export const accusedWords = ({ offeredBy }: OfferTerms, sawIt: boolean) => ({
+  news: `${nameOfIntern[offeredBy]} is telling people that you took a heal.`,
+  reply: 'I never touched it. Did you say I did?',
+  account: sawIt ? `No. I saw ${nameOfIntern[offeredBy]} take it.` : "No. I didn't see it happen, and I won't say I did.",
+  thanks: 'Then I need somebody better to stand with. Will you help me look?',
+})
+
+/** What is said when Nia finds the accused somebody else to stand with. */
+export const partnerWords = (accused: InternId) => ({
+  request: `${nameOfIntern[accused]} needs somebody to watch the door with. Could that be you?`,
+  reply: 'Until the next room shuts. Come on, stay close.',
+  thanks: 'Thank you, Nia.',
+})
 
 /** The words for the offer panel, or nothing when no offer is open. */
 export function describeOffer(state: GameState): OfferWords | undefined {
@@ -36,7 +52,7 @@ export function describeOffer(state: GameState): OfferWords | undefined {
       effect: terms.witnessHasSpoken ? `You get the heal. ${offerer} will hold it against you.` : `${offerer} keeps the heal. ${accused} may trust you.`,
     },
     'ask-witness': { label: 'Ask who else saw it', effect: 'This takes time. Somebody may come.' },
-    'walk-away': { label: 'Walk away', effect: `${offerer} keeps the heal.` },
+    'walk-away': { label: 'Walk away', effect: `${offerer} keeps the heal. You can still talk to ${accused}.` },
   }
   return {
     title: `${offerer} wants your word`,

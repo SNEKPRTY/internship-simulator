@@ -54,12 +54,12 @@ function openExits({ state, random }: World) {
 export function canNoticeExit({ state }: World, intern: Intern, exit: HiddenExit): boolean {
   if (exit.state !== 'live' || !canAct(intern)) return false
   const sense = exitClues[exit.room]?.sense
-  if (sense === 'latch') return canHear(intern, exit, exitRules.latchHeardWithin, state.open)
+  if (sense === 'latch') return canHear(intern, exit, exitRules.latchHeardWithin, state)
   if (exit.room !== intern.room) return false
   const metres = distance(intern.position, exit.position)
   if (sense === 'draught') return metres <= exitRules.draughtFeltWithin
   return metres <= exitRules.lightSeenWithin &&
-    hasClearView(intern.position, { position: exit.position, isQuiet: false }, state.open)
+    hasClearView(intern.position, { position: exit.position, isQuiet: false }, state)
 }
 
 const exitInReach = ({ state }: World, intern: Intern) =>
@@ -74,8 +74,8 @@ const isFighting = ({ attackingUntil = 0, evadingUntil = 0 }: Intern, now: numbe
 function makeNoise(world: World, intern: Intern, exit: HiddenExit) {
   const { nia } = world.state.interns
   const position = { ...exit.position }
-  world.events.emit('diversion', { position, by: intern.id })
-  if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state.open))
+  world.events.emit('diversion', { position, by: intern.id, from: 'exit' })
+  if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state))
     notify(world, { kind: 'sound', text: 'Somebody forces a panel loudly.', position })
 }
 
@@ -144,7 +144,7 @@ export const stepExits: System = (world, input, seconds) => {
     if (exit.state === 'live' && !state.open.includes(exit.room)) exit.state = 'sealed'
   giveClues(world)
 
-  const isFree = !state.prompt && nia.healProgress === undefined
+  const isFree = !state.prompt && !nia.finishing && nia.healProgress === undefined
   const offered: Offered | undefined = !isFree ? undefined
     : exitInReach(world, nia) ? 'exit' : canRunCopier(world, nia) ? 'diversion' : undefined
   const before = buttons.get(state)
