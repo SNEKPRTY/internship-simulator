@@ -47,7 +47,7 @@ test.each(['G1', 'G2', 'G3', 'G4'] as RoomId[])('the safe pocket in %s starts ar
 
 test('no pocket exists while two rooms are open', () => {
   const simulation = createStillRound(7, 'normal')
-  step(simulation, contractions[1].at + contractions[1].lead + 1)
+  step(simulation, contractions[1]!.at + contractions[1]!.lead + 1)
   expect(simulation.state.pocket).toBeUndefined()
 })
 

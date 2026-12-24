@@ -5,7 +5,7 @@ import { findPath } from '../simulation/navigation.ts'
 import { createStillRound } from '../lockout/still-round.ts'
 import { idleInput, tickSeconds, type HiddenExit, type Input, type InternId, type Point, type Simulation } from '../simulation/types.ts'
 import { roomIds, type RoomId } from '../office/office.ts'
-import { claimExit, exitRules } from './exits.ts'
+import { claimExit, exitClues, exitRules } from './exits.ts'
 
 const run = ({ step }: Simulation, seconds: number, input: Input = idleInput) => {
   for (let tick = 0; tick < seconds / tickSeconds; tick++) step(input)
@@ -51,6 +51,12 @@ test('every three rooms that can stay open hold two exits that anyone can walk t
       }
     }
   }
+})
+
+test('all six places in the design have a clue of their own', () => {
+  const clues = (['G2', 'G4', 'U2', 'U4', 'B2', 'B4'] as const).map(room => exitClues[room]?.text)
+  expect(clues.every(Boolean)).toBe(true)
+  expect(new Set(clues).size).toBe(6)
 })
 
 test('no exit exists before the first room seals', () => {

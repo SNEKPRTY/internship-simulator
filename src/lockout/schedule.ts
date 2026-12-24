@@ -1,7 +1,9 @@
 import { advanceContest } from '../round/contest.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
+import { rooms } from '../simulation/geometry.ts'
 import { activeInterns, notify, type System } from '../simulation/world.ts'
 import { issueWarning } from './lockout.ts'
+import { pacingFor, type Pacing } from './pacing.ts'
 import { stepPocket } from './pocket.ts'
 
 /**
@@ -14,20 +16,17 @@ export const warningRules = {
   reserve: { walk: 12, quiet: 5 },
   finalCall: 10,
 } as const
-const lead = 30
 
-/** When each warning comes and how many rooms stay open after it. Playtests set the final times. */
-export const contractions = [
-  { at: 60, keep: 3, lead },
-  { at: 150, keep: 2, lead },
-  { at: 240, keep: 1, lead },
-] as const
+const pacing = pacingFor(rooms.length)
+export const { contractions } = pacing
 
-const namesOf = (rooms: readonly RoomId[]) => rooms.map(room => roomNames[room]).join(' and ')
+const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })
+const namesOf = (closing: readonly RoomId[]) => listed.format(closing.map(room => roomNames[room]))
 
-export const stepLockout: System = (world, _input, seconds) => {
+/** The lockouts for one pacing. The game uses the one that fits its floor plan. */
+export const lockoutWith = ({ contractions: steps, pocket }: Pacing): System => (world, _input, seconds) => {
   const { state } = world
-  const next = contractions.find(({ keep }) => keep < state.open.length)
+  const next = steps.find(({ keep }) => keep < state.open.length)
   if (next && !state.warning && state.now >= next.at) {
     const open = new Set(state.open)
     const crowd = activeInterns(world).map(intern => intern.room).filter(room => open.has(room))
@@ -37,7 +36,7 @@ export const stepLockout: System = (world, _input, seconds) => {
     world.events.emit('warning', { rooms: closing })
   }
   const { warning, now } = state
-  advanceContest(world, seconds, stepPocket(world, seconds))
+  advanceContest(world, seconds, stepPocket(world, seconds, pocket))
   if (warning) {
     const finalCallAt = warning.sealsAt - warningRules.finalCall
     if (now < finalCallAt && state.now >= finalCallAt)
@@ -48,3 +47,5 @@ export const stepLockout: System = (world, _input, seconds) => {
   const route = state.warning?.routes[state.interns.nia.room]
   state.nextRoom = route?.[1]
 }
+
+export const stepLockout = lockoutWith(pacing)

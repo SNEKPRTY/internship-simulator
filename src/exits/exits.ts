@@ -4,7 +4,7 @@ import { exitSockets, rooms } from '../simulation/geometry.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
-import type { HiddenExit, Intern, Notice, Prompt } from '../simulation/types.ts'
+import type { HiddenExit, Intern, Prompt } from '../simulation/types.ts'
 import { canAct, notify, type System, type World } from '../simulation/world.ts'
 import { canRunCopier, runCopier } from './copier.ts'
 
@@ -18,10 +18,16 @@ export const exitRules = {
   clueEvery: 20,
 } as const
 
-const clues: Partial<Record<RoomId, Pick<Notice, 'kind' | 'text'>>> = {
-  G2: { kind: 'status', text: 'A thin line of light shows behind a side panel.' },
-  G3: { kind: 'sound', text: 'Cool air whistles through a wall grille.' },
-  G4: { kind: 'sound', text: 'A latch rattles close by.' },
+/** A light needs a clear view, a draught needs the same room, and a latch carries as far as its sound does. */
+type Clue = { sense: 'light' | 'draught' | 'latch'; text: string }
+export const exitClues: Partial<Record<RoomId, Clue>> = {
+  G2: { sense: 'light', text: 'A thin line of light shows behind a side panel.' },
+  G3: { sense: 'draught', text: 'Cool air whistles through a wall grille.' },
+  G4: { sense: 'latch', text: 'A latch rattles close by.' },
+  U2: { sense: 'light', text: 'A short pulse of light shows beside the side door.' },
+  U4: { sense: 'light', text: 'A light moves behind the screened side path.' },
+  B2: { sense: 'draught', text: 'Cool air moves through a gap near the doorway.' },
+  B4: { sense: 'light', text: 'A faint light shows beyond the shelf.' },
 }
 
 /** Pick two exits in different rooms that stayed open. The open rooms are always connected, so all can be reached. */
@@ -39,10 +45,11 @@ function openExits({ state, random }: World) {
 /** Whether an intern perceives an exit's light, draught or latch from where they are now. */
 export function canNoticeExit({ state }: World, intern: Intern, exit: HiddenExit): boolean {
   if (exit.state !== 'live' || !canAct(intern)) return false
-  if (exit.room === 'G4') return canHear(intern, exit, exitRules.latchHeardWithin, state.open)
+  const sense = exitClues[exit.room]?.sense
+  if (sense === 'latch') return canHear(intern, exit, exitRules.latchHeardWithin, state.open)
   if (exit.room !== intern.room) return false
   const metres = distance(intern.position, exit.position)
-  if (exit.room === 'G3') return metres <= exitRules.draughtFeltWithin
+  if (sense === 'draught') return metres <= exitRules.draughtFeltWithin
   return metres <= exitRules.lightSeenWithin &&
     hasClearView(intern.position, { position: exit.position, isQuiet: false }, state.open)
 }
@@ -74,11 +81,11 @@ const lastClues = new WeakMap<HiddenExit, number>()
 function giveClues(world: World) {
   const { exits = [], interns, now } = world.state
   for (const exit of exits) {
-    const clue = clues[exit.room]
+    const clue = exitClues[exit.room]
     const isDue = now - (lastClues.get(exit) ?? -Infinity) >= exitRules.clueEvery
     if (!clue || !isDue || !canNoticeExit(world, interns.nia, exit)) continue
     lastClues.set(exit, now)
-    notify(world, { ...clue, position: { ...exit.position } })
+    notify(world, { kind: clue.sense === 'light' ? 'status' : 'sound', text: clue.text, position: { ...exit.position } })
   }
 }
 
