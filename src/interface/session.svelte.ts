@@ -11,8 +11,11 @@ import { exposeTestHook } from './test-hook.ts'
 import { Sound } from '../audio/sound.ts'
 import type { Loss } from './words.ts'
 import { direction, facingOf } from '../simulation/points.ts'
+import { hasOffer } from '../story/offer.ts'
 import { addCaption, soundSceneOf, type Caption } from './moments.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
+
+const newSeed = () => Math.floor(Math.random() * 2 ** 31)
 
 export type Phase = 'title' | 'opening' | 'playing' | 'paused' | 'memory' | 'ending' | 'result'
 export type Panel = 'settings' | 'help'
@@ -197,7 +200,9 @@ export class Session {
   }
 
   #prepare(kind: StartKind) {
-    const seed = this.#fixedSeed ?? Math.floor(Math.random() * 2 ** 31)
+    let seed = this.#fixedSeed ?? newSeed()
+    // The first round of a visit always has the offer. After that, some rounds go by without it.
+    while (this.#fixedSeed === undefined && this.round === 0 && !hasOffer(seed)) seed = newSeed()
     this.#startKind = kind
     this.#simulation = createSimulation(seed, kind)
     this.sound.connect(this.#simulation)

@@ -1,17 +1,16 @@
 import * as THREE from 'three/webgpu'
 import type { Actor } from '../figures/figures.ts'
+import { makePouch } from '../office/pouch.ts'
 
 /** The first aid pouch from the floor, small enough for one hand. */
 export function openHeldHeal() {
   const object = new THREE.Group()
-  const parts = ([[0x9b9184, [0.2, 0.13, 0.08], 0], [0xb23a30, [0.204, 0.036, 0.084], 0], [0x26282a, [0.12, 0.012, 0.02], 0.07]] as const)
-    .map(([color, size, y]) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshLambertMaterial({ color }))
-      mesh.position.y = y
-      mesh.castShadow = true
-      object.add(mesh)
-      return mesh
-    })
+  const pouch = makePouch()
+  pouch.scale.setScalar(0.62)
+  pouch.position.y = -0.062
+  object.add(pouch)
+  const parts = pouch.children.filter(part => part instanceof THREE.Mesh)
+  for (const part of parts) part.castShadow = true
   const wrist = new THREE.Vector3()
   const elbow = new THREE.Vector3()
   return {
