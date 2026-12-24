@@ -39,6 +39,8 @@ export type Intern = {
   lastHit?: { by: InternId; at: number; heavy: boolean }
   /** Who ended their round, when somebody did. */
   endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' }
+  /** Present while they stand with their hands up. They are still in the round. */
+  surrender?: Surrender
   /** From 0 to 1 while using a heal. */
   healProgress?: number
   /** From 0 to 1 while forcing a hidden exit open. */
@@ -51,6 +53,9 @@ export type Intern = {
   /** Whom a rival is sure they can see right now and pays attention to. */
   watching?: InternId
 }
+
+/** A chosen offer to stop fighting: an item, or only to go away. */
+export type Surrender = { to: InternId; offers: Item | 'leave'; since: number }
 
 /** On the way over a low obstacle. */
 export type Vault = { from: Point; to: Point; startedAt: number; endsAt: number }
@@ -99,7 +104,7 @@ export type ThingKind = 'door' | 'copier' | 'shelf'
 export type Reading = { thing: string; kind: ThingKind; position: Point; secondsAgo?: number; text: string }
 /** Something the action button would do now, in plain words. */
 export type Prompt = {
-  action: 'take' | 'swap' | 'search' | 'diversion' | 'exit' | 'door' | 'vault' | 'incapacitate' | 'talk'
+  action: 'take' | 'swap' | 'search' | 'diversion' | 'exit' | 'door' | 'vault' | 'incapacitate' | 'surrender' | 'talk'
   text: string
   /** One word for a touch button. */
   label?: string
@@ -177,6 +182,8 @@ export type GameEvents = {
   miss: { intern: InternId; heavy: boolean }
   evade: { intern: InternId }
   finisher: { intern: InternId; by: InternId; kind: 'incapacitate' | 'kill'; done: boolean }
+  /** A hit refuses it. `withdrawn` covers a change of mind, no answer in time and the other person leaving. */
+  surrender: { intern: InternId; to: InternId; offers: Surrender['offers']; stage: 'offered' | 'accepted' | 'refused' | 'withdrawn' }
   mood: { intern: InternId; from: Mood; to: Mood }
   knockout: { intern: InternId; by: InternId }
   wake: { intern: InternId }
