@@ -3,7 +3,7 @@ import { giveItem, handOf } from '../items/inventory.ts'
 import { itemNames, withArticle } from '../items/rules.ts'
 import { offerAction } from '../player/action.ts'
 import { direction, distance, facingOf, length } from '../simulation/points.ts'
-import type { GameEvents, Input, Intern, Surrender } from '../simulation/types.ts'
+import type { GameEvents, Input, Intern, InternId, Surrender } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
 import { canReach, interrupt, isBusy, nameOf } from './fighters.ts'
 import { combatRules } from './rules.ts'
@@ -15,10 +15,9 @@ export const hasJustYielded = (to: Intern, { surrender: offered }: Intern, struc
 type Stage = GameEvents['surrender']['stage']
 /** When somebody's last surrender ended, on the round clock. */
 const endedAt = new WeakMap<Intern, number>()
-/** When Nia and this rival last let each other go. Only a later blow makes them somebody to yield to again. */
-const settledAt = new WeakMap<Intern, number>()
-/** When Nia last pressed the button to yield. */
-const pressedAt = new WeakMap<Intern, number>()
+/** What the screen offered Nia to give up, to whom and since when, and when she pressed the button for exactly that. */
+type Yielding = { to: InternId; offers: Surrender['offers']; since: number; pressedAt?: number }
+const yieldings = new WeakMap<Intern, Yielding>()
 const rules = combatRules.surrender
 /** What Nia still holds down from before her surrender. */
 const held = new WeakMap<Surrender, { isMoving: boolean; isHealing: boolean }>()
@@ -64,10 +63,8 @@ export function acceptSurrender(world: World, by: Intern, intern: Intern): boole
   const hasRoom = offers === 'leave' || giveItem(world, intern, by, offers)
   if (!hasRoom && by.id === 'nia')
     notify(world, { kind: 'status', text: `Your pockets are full, so the ${itemNames[offers]} lies on the floor.` })
-  settledAt.set(by.id === 'nia' ? intern : by, world.state.now)
-  const { now: at } = world.state
-  by.madeUp = { with: intern.id, at }
-  intern.madeUp = { with: by.id, at }
+  if (by.id === 'nia') intern.madeUpWithNiaAt = world.state.now
+  if (intern.id === 'nia') by.madeUpWithNiaAt = world.state.now
   end(world, intern, 'accepted')
   return true
 }
@@ -105,7 +102,7 @@ function strikerOf(world: World): Intern | undefined {
   const { nia } = interns
   if (!nia.lastHit || now - nia.lastHit.at > rules.offeredFor || now - (endedAt.get(nia) ?? -Infinity) < rules.restsFor) return undefined
   const striker = interns[nia.lastHit.by]
-  if (nia.lastHit.at <= (settledAt.get(striker) ?? -Infinity)) return undefined
+  if (nia.lastHit.at <= (striker.madeUpWithNiaAt ?? -Infinity)) return undefined
   return canAct(striker) && !striker.surrender && canReach(world, nia, striker, rules.within) ? striker : undefined
 }
 
@@ -142,14 +139,26 @@ export function yieldsBeforeExits(world: World): boolean {
 
 /** Let a badly hurt Nia offer her own. It runs after vaults and doors, because a way out matters more. */
 export const stepYield: System = (world, { attack, heavy, evade }) => {
-  const { now, interns: { nia } } = world.state
+  const { state } = world
+  const { now, interns: { nia } } = state
   const striker = yieldsTo(world)
-  if (!striker || attack || heavy || evade) pressedAt.delete(nia)
-  if (!striker) return
+  if (!striker || state.prompt) {
+    yieldings.delete(nia)
+    return
+  }
   const hand = handOf(nia)
+  const offers = hand ?? 'leave'
+  // A press counts only for the person and the item that the screen named, so any change starts again.
+  let offered = yieldings.get(nia)
+  if (offered?.to !== striker.id || offered.offers !== offers) {
+    offered = { to: striker.id, offers, since: now }
+    yieldings.set(nia, offered)
+  }
   const text = hand ? `Surrender your ${itemNames[hand]} to ${nameOf(striker.id)}` : `Surrender to ${nameOf(striker.id)}`
-  if (offerAction(world, { action: 'surrender', text, label: 'Yield' }, striker.id)) pressedAt.set(nia, now)
-  if (now - (pressedAt.get(nia) ?? -Infinity) > rules.pressLasts || isBusy(world, nia)) return
-  pressedAt.delete(nia)
-  surrender(world, nia, striker, hand ?? 'leave')
+  const isPressed = offerAction(world, { action: 'surrender', text, label: 'Yield' }, `${striker.id} ${offers}`)
+  if (isPressed && now - offered.since >= rules.readFor) offered.pressedAt = now
+  if (attack || heavy || evade) offered.pressedAt = undefined
+  if (now - (offered.pressedAt ?? -Infinity) > rules.pressLasts || isBusy(world, nia)) return
+  yieldings.delete(nia)
+  surrender(world, nia, striker, offers)
 }

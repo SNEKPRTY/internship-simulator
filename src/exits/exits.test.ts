@@ -340,16 +340,16 @@ test('just after a blow, a badly hurt Nia beside an exit is offered a surrender 
   const { nia, celeste } = state.interns
   place(simulation, 'nia', exit.position)
   place(simulation, 'celeste', exit.position)
-  const step = (input: Input) => {
-    simulation.step(input)
-    stepYield({ ...simulation, random: () => 0 }, input, tickSeconds)
-  }
   run(simulation, 1)
   expect(state.prompt).toMatchObject({ action: 'exit' })
   nia.health = 30
   nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
-  step(idleInput)
-  step(idleInput)
+  const step = (input: Input) => {
+    simulation.step(input)
+    stepYield({ ...simulation, random: () => 0 }, input, tickSeconds)
+  }
+  const shownFrom = state.now
+  while (state.now < shownFrom + combatRules.surrender.readFor + tickSeconds * 2) step(idleInput)
   expect(state.prompt).toMatchObject({ action: 'surrender' })
   step(hold)
   expect(nia.surrender).toMatchObject({ to: celeste.id })

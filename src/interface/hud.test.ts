@@ -169,7 +169,7 @@ test('nobody counts as fighting Nia while they yield, or after peace is made', (
   marisol.surrender = { to: 'nia', offers: 'leave', since: state.now }
   expect(readHud(state).watcher?.manner).toBe('watches')
   marisol.surrender = undefined
-  marisol.madeUp = { with: 'nia', at: state.now }
+  marisol.madeUpWithNiaAt = state.now
   expect(readHud(state).watcher?.manner).toBe('watches')
   // A new blow ends the peace.
   nia.lastHit = { by: 'marisol', at: state.now + 0.5, heavy: false }
@@ -182,9 +182,9 @@ test('a demand shows what to put down and how long is left', () => {
   const { nia } = state.interns
   nia.carrying.push('heal', 'radio')
   nia.inHand = 'radio'
-  state.demand = { by: 'celeste', item: 'heal', askedAt: state.now, until: state.now + 6 }
+  state.demand = { by: 'celeste', item: 'heal', isGiven: false, askedAt: state.now, until: state.now + 6 }
   state.now += 1.5
-  expect(readHud(state).demand).toEqual({ by: 'celeste', item: 'heal', isInHand: false, seconds: 5, passed: expect.closeTo(0.25) })
+  expect(readHud(state).demand).toEqual({ by: 'celeste', item: 'heal', isInHand: false, isGiven: false, seconds: 5, passed: expect.closeTo(0.25) })
 })
 
 test('a shelf that Nia searched herself shows no lack of signs', () => {

@@ -51,8 +51,8 @@ export type Intern = {
   endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' }
   /** Present while they stand with their hands up. They are still in the round. */
   surrender?: Surrender
-  /** With whom an accepted surrender last made peace. */
-  madeUp?: { with: InternId; at: number }
+  /** When an accepted surrender last ended a fight between this rival and Nia. Only a later blow starts it again. */
+  madeUpWithNiaAt?: number
   /** From 0 to 1 while using a heal. */
   healProgress?: number
   /** From 0 to 1 while forcing a hidden exit open. */
@@ -163,8 +163,8 @@ export type GameState = {
   offer: Offer
   scenes: SceneQueue
   notices: Notice[]
-  /** What a rival wants from Nia now: an item put down, or the room. They attack at `until`. */
-  demand?: { by: InternId; item?: Item; askedAt: number; until: number }
+  /** What a rival wants from Nia now: an item put down, or the room. They attack at `until`, also when the item `isGiven` but they have not seen it. */
+  demand?: { by: InternId; item?: Item; isGiven: boolean; askedAt: number; until: number }
   prompt?: Prompt
   phase: 'playing' | 'won' | 'lost'
   lostTo?: 'gas' | 'fight' | 'no places left'

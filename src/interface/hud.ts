@@ -39,7 +39,7 @@ export type Hud = {
   /** Whether a jump just took her out of the way of a blow. */
   hasEvaded: boolean
   /** What a rival wants Nia to do, how long is left, and how much of the time has passed. */
-  demand?: { by: InternId; item?: string; isInHand: boolean; seconds: number; passed: number }
+  demand?: { by: InternId; item?: string; isInHand: boolean; isGiven: boolean; seconds: number; passed: number }
   /** Why Nia's last swing hit nobody, for a moment after it. */
   missed?: 'out of reach' | 'missed'
   prompt?: Prompt
@@ -73,8 +73,7 @@ function readWatcher(state: GameState): Hud['watcher'] {
   const { nia } = state.interns
   const traded = (rival: Intern) => {
     const blows = [nia.lastHit?.by === rival.id && nia.lastHit.at, rival.lastHit?.by === 'nia' && rival.lastHit.at].filter(at => at !== false && at !== undefined)
-    const peaceAt = rival.madeUp?.with === 'nia' ? rival.madeUp.at : -Infinity
-    return blows.some(at => state.now - at < angerSeconds && at > peaceAt)
+    return blows.some(at => state.now - at < angerSeconds && at > (rival.madeUpWithNiaAt ?? -Infinity))
   }
   const isYielding = (rival: Intern) => rival.surrender?.to === 'nia' || nia.surrender?.to === rival.id
   const mannerOf = (rival: Intern) =>
@@ -98,9 +97,9 @@ function readPistol({ now }: GameState, nia: Intern): Hud['pistol'] {
 
 function readDemand({ demand, interns: { nia }, now }: GameState): Hud['demand'] {
   if (!demand) return undefined
-  const { by, item, askedAt, until } = demand
+  const { by, item, isGiven, askedAt, until } = demand
   return {
-    by, item: item && itemNames[item], isInHand: item !== undefined && handOf(nia) === item,
+    by, isGiven, item: item && itemNames[item], isInHand: item !== undefined && handOf(nia) === item,
     seconds: Math.max(0, Math.ceil(until - now)), passed: Math.min(1, (now - askedAt) / (until - askedAt)),
   }
 }

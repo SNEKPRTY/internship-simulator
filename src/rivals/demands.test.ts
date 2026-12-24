@@ -181,3 +181,15 @@ test('after the warning, a Nia who does not strike back has time to recover', ()
     expect(blows).toBe(0)
   }
 })
+
+test('the screen knows when Nia has put the item down, although Celeste has not seen it', () => {
+  const world = followed(['heal', 'radio'])
+  world.state.interns.nia.inHand = 'heal'
+  run(world, latest, () => said(world, /put that heal down/i))
+  run(world, tickSeconds)
+  expect(world.state.demand).toMatchObject({ item: 'heal', isGiven: false })
+  Object.assign(world.state.interns.nia, { position: { x: 6, z: 20.5 }, room: 'G3' })
+  dropItem(world, world.state.interns.nia)
+  run(world, 0.5)
+  expect(world.state.demand).toMatchObject({ item: 'heal', isGiven: true })
+})
