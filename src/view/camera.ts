@@ -45,10 +45,10 @@ function followCamera(
     z: position.z - ahead.z * metres + ahead.x * aside,
   })
   const heightAt = (metres: number) => Math.max(lowest, eyeHeight + 0.35 - Math.sin(pitch) * metres)
-  const { tall, standing } = barriersFor(state.open)
+  const { tall, glazed, standing } = barriersFor(state.open)
   const isClear = (metres: number, aside: number, room: number) => {
     // Furniture only matters once the camera has sunk below its top.
-    const boxes = heightAt(metres) > sightBlockingHeight + room ? tall : standing
+    const boxes = heightAt(metres) > sightBlockingHeight + room ? [...tall, ...glazed] : standing
     return !boxes.some(box => segmentTouches(position, at(metres * Math.cos(pitch), aside), box, room))
   }
   // Sideways first, then back, so both stay on Nia's side of a wall.

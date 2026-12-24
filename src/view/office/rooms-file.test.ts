@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { sourceHash } from '../../../plans/bake.ts'
+import { beyond } from '../../../plans/beyond.ts'
 import plan from '../../../plans/ground-floor.json'
 import { exitSockets } from '../../simulation/geometry.ts'
 import { nearestWall } from './clues.ts'
@@ -11,11 +12,11 @@ test('the baked rooms match the plan and dressing. If this fails, run plans/bake
   expect(readRooms(bytes).header.source).toBe(sourceHash())
 })
 
-test('the baked rooms cover the whole floor and every index points at a corner', () => {
+test('the baked rooms cover the whole floor, the corridor beyond the glass, and every index points at a corner', () => {
   const { header, geometry } = readRooms(bytes)
   geometry.computeBoundingBox()
   const { min, max } = geometry.boundingBox!
-  expect([min.x, max.x, min.z, max.z].map(value => Math.abs(Math.round(value)))).toEqual([0, 26, 0, 24])
+  expect([min.x, max.x, min.z, max.z].map(value => Math.abs(Math.round(value)))).toEqual([0, 26, beyond.length, 24])
   expect(Array.from(geometry.getIndex()!.array).reduce((most, index) => Math.max(most, index), 0)).toBe(header.vertices - 1)
   expect(header.groups.reduce((sum, { count }) => sum + count, 0)).toBe(header.indices)
 })
