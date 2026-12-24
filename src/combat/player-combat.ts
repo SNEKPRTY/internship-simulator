@@ -50,7 +50,7 @@ function begin(world: World, nia: Intern, move: Move, input: Input) {
     if (handOf(nia) === 'pistol') return
   }
   if (move === 'light' && nia.isAiming) return fire(world, nia)
-  if (nia.stamina < stamina) {
+  if (move !== 'light' && nia.stamina < stamina) {
     notify(world, { kind: 'status', text: `You are too tired to ${move === 'evade' ? 'evade' : 'make a heavy attack'}. Catch your breath.` })
     return
   }

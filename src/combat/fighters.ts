@@ -15,6 +15,8 @@ export type Fighter = {
   evadedFrom?: Intern
   /** The end of a stagger, or of the recovery after an evade. */
   staggeredUntil?: number
+  /** Until then a light hit does not stagger them again. */
+  steadyUntil?: number
 }
 const fighters = new WeakMap<Intern, Fighter>()
 
@@ -26,8 +28,9 @@ export function fighterOf(intern: Intern): Fighter {
   return fighter
 }
 
-/** Whether an attack, an evade, a vault or a stagger holds someone. They cannot walk or start anything else. */
+/** Whether an attack, an evade, a vault, a stagger or a surrender holds someone. They cannot walk or start anything else. */
 export function isBusy({ state: { now } }: World, intern: Intern): boolean {
+  if (intern.surrender) return true
   const ends = [intern.attackingUntil, intern.evadingUntil, intern.vault?.endsAt, fighterOf(intern).staggeredUntil]
   return ends.some(end => end !== undefined && end > now)
 }
@@ -42,13 +45,22 @@ export function interrupt(world: World, intern: Intern): void {
   intern.attack = intern.finishing = intern.attackingUntil = intern.evadingUntil = intern.healProgress = undefined
 }
 
-/** Stop somebody with a hit. It never frees them sooner than what they had started, or an earlier hit, would have. */
-export function stagger(world: World, intern: Intern, seconds: number): void {
+/**
+ * Stop somebody with a hit. Somebody steady keeps their attack or evade through a light one, but never a heal, a
+ * finisher or a reload. It never frees them sooner than what they had started, or an earlier hit, would have.
+ */
+export function stagger(world: World, intern: Intern, seconds: number, heavy: boolean): void {
   const fighter = fighterOf(intern)
+  const { now } = world.state
+  if (!heavy && (fighter.steadyUntil ?? 0) > now) {
+    if (intern.healProgress !== undefined || intern.finishing || intern.reloadingUntil !== undefined) interrupt(world, intern)
+    return
+  }
   const until = Math.max(
-    world.state.now + seconds, fighter.staggeredUntil ?? 0, intern.attackingUntil ?? 0, intern.evadingUntil ?? 0)
+    now + seconds, fighter.staggeredUntil ?? 0, intern.attackingUntil ?? 0, intern.evadingUntil ?? 0)
   interrupt(world, intern)
   fighter.staggeredUntil = until
+  fighter.steadyUntil = now + combatRules.steadyFor
 }
 
 type Blow = Record<'damage' | 'stamina' | 'reach' | 'landsAfter' | 'seconds' | 'staggers', number>

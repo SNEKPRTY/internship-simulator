@@ -19,7 +19,7 @@ export type Hud = {
   slots: { name?: string; isInHand: boolean }[]
   hasRadio: boolean
   /** The rounds of a pistol in the hand. `reloading` runs from 0 to 1. */
-  pistol?: { loaded: number; reserve: number; isAiming: boolean; reloading?: number }
+  pistol?: { loaded: number; reserve: number; isAiming: boolean; canReload: boolean; reloading?: number }
   searchProgress?: number
   healProgress?: number
   exitProgress?: number
@@ -63,6 +63,7 @@ function readPistol({ now }: GameState, nia: Intern): Hud['pistol'] {
   const { loaded = 0, reserve = 0, isAiming = false, reloadingUntil } = nia
   return {
     loaded, reserve, isAiming,
+    canReload: reloadingUntil === undefined && reserve > 0 && loaded < combatRules.pistol.capacity,
     reloading: reloadingUntil === undefined ? undefined : Math.min(1, Math.max(0, 1 - (reloadingUntil - now) / combatRules.pistol.reloadSeconds)),
   }
 }

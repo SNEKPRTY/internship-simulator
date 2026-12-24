@@ -77,7 +77,7 @@ test('a hit in the air never leaves anybody inside the obstacle', () => {
   const { nia } = state.interns
   expect(beginVault(world, nia, north)).toBe(true)
   run(vaultRules.seconds / 2)
-  stagger(world, nia, 0.3)
+  stagger(world, nia, 0.3, true)
   nia.knockedOutUntil = 99
   run(vaultRules.seconds)
   expect(isClear(nia.position, world)).toBe(true)

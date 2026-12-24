@@ -8,6 +8,7 @@ import { canAct, internsOf, type World } from '../simulation/world.ts'
 import { fighterOf, headingOf, interrupt, isBusy, stagger } from './fighters.ts'
 import { reportShot } from './reports.ts'
 import { combatRules } from './rules.ts'
+import { refuseSurrender } from './surrender.ts'
 
 const { pistol } = combatRules
 
@@ -71,10 +72,11 @@ export function shoot(world: World, shooter: Intern, aside = 0): boolean {
 }
 
 function wound(world: World, shooter: Intern, target: Intern) {
+  refuseSurrender(world, target)
   target.health = Math.max(0, target.health - pistol.damage)
   target.lastHit = { by: shooter.id, at: world.state.now, heavy: true }
   world.events.emit('hit', { intern: target.id, by: shooter.id, damage: pistol.damage })
-  if (target.health > 0) return stagger(world, target, pistol.staggers)
+  if (target.health > 0) return stagger(world, target, pistol.staggers, true)
   interrupt(world, target)
   if (endFor(world, target.id, 'dead')) target.endedBy = { by: shooter.id, kind: 'kill' }
 }

@@ -44,6 +44,21 @@ function film(path: Iterable<Pose>) {
   return report
 }
 
+test('with a wall right behind her, the picture shows her head and somebody who comes towards her', () => {
+  // The lobby's outer wall is at z 0, and she faces away from it.
+  for (const z of [0.45, 0.5, 0.8, 1.2])
+    for (const pitch of [-0.2, 0, 0.3]) {
+      const camera = new PerspectiveCamera(62, 16 / 9, 0.05, 80)
+      const follow = openFollowCamera(camera)
+      nia.position = { x: 7, z }
+      for (let frame = 0; frame < 120; frame++) follow.update(state, { yaw: 0, pitch, lessMotion: false }, 1 / 60)
+      camera.updateMatrixWorld()
+      const heightOnScreen = (metresAhead: number, height: number) => new Vector3(7, height, z + metresAhead).project(camera).y
+      expect(Math.abs(heightOnScreen(0, 1.6))).toBeLessThan(1)
+      for (const metres of [1.5, 3, 6]) expect(Math.abs(heightOnScreen(metres, 1.3))).toBeLessThan(1)
+    }
+})
+
 function* line(from: Pose, to: Pose, metresPerSecond = 3, sway = 0): Generator<Pose> {
   const frames = Math.hypot(to.x - from.x, to.z - from.z) / metresPerSecond * 60
   for (let frame = 0; frame <= frames; frame++) {
@@ -127,4 +142,22 @@ test('with less motion, aiming leaves the camera where it is', () => {
   for (let frame = 0; frame < 60; frame++) follow.update(state, look, 1 / 60)
   nia.isAiming = false
   expect(camera.position.distanceTo(before)).toBeLessThan(0.01)
+})
+
+test('somebody who stands face to face with Nia is not hidden behind her', () => {
+  const { aaron } = state.interns
+  const before = aaron.position
+  nia.position = { x: 7, z: 6 }
+  for (const metres of [1.2, 1.6, 2.4]) {
+    aaron.position = { x: 7, z: 6 + metres }
+    const camera = new PerspectiveCamera(62, 16 / 9, 0.05, 80)
+    const follow = openFollowCamera(camera)
+    for (let frame = 0; frame < 120; frame++) follow.update(state, { yaw: 0, pitch: 0, lessMotion: false }, 1 / 60)
+    const { x, z } = camera.position
+    // How far the line of sight to his chest passes from her middle.
+    const [dx, dz] = [aaron.position.x - x, aaron.position.z - z]
+    const passes = Math.abs(dx * (nia.position.z - z) - dz * (nia.position.x - x)) / Math.hypot(dx, dz)
+    expect(passes).toBeGreaterThan(0.25)
+  }
+  aaron.position = before
 })

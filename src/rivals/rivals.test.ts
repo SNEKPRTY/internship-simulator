@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import mitt from 'mitt'
-import { headingOf, stepCombat } from '../combat/combat.ts'
+import { headingOf, isBusy, stepCombat, strike } from '../combat/combat.ts'
 import { move } from '../interns/movement.ts'
 import { walk } from '../interns/walk.ts'
 import { stepLockout } from '../lockout/schedule.ts'
@@ -311,6 +311,25 @@ test('in the final stand a rival goes for somebody they saw swing before somebod
   expect(marisol.watching).toBe('aaron')
 })
 
+test('being out of breath alone does not make somebody a target', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 18 } })
+  world.state.open = ['G2', 'G4']
+  let swings = 0
+  world.events.on('swing', () => { swings++ })
+  run(world, 6, () => { world.state.interns.nia.stamina = 0 })
+  expect(swings).toBe(0)
+})
+
+test('Marisol keeps clear of whoever knocked her out, instead of walking back into it', () => {
+  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 16, z: 15 } })
+  const { marisol, nia } = world.state.interns
+  run(world, tickSeconds)
+  world.events.emit('knockout', { intern: 'marisol', by: 'nia' })
+  marisol.health = 25
+  run(world, 5)
+  expect(distance(marisol.position, nia.position)).toBeGreaterThan(5)
+})
+
 test('Celeste answers a blow at any time', () => {
   const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 21 } })
   const { celeste, nia } = world.state.interns
@@ -318,6 +337,23 @@ test('Celeste answers a blow at any time', () => {
   world.events.emit('hit', { intern: 'celeste', by: 'nia', damage: 14 })
   run(world, 5)
   expect(distance(celeste.position, nia.position)).toBeLessThan(2)
+})
+
+test('a rival in a fight answers a hit at once instead of waiting for their next turn', () => {
+  const answers = [1, 2, 3, 4, 5, 6].map(seed => {
+    const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 14.2 } }, seed)
+    const { celeste, nia } = world.state.interns
+    Object.assign(nia, { facing: Math.PI })
+    let swungAt = 0
+    let hitAt = 0
+    world.events.on('swing', ({ intern }) => { if (intern === 'celeste') swungAt = world.state.now })
+    world.events.on('hit', ({ intern }) => { if (intern === 'celeste') hitAt = world.state.now })
+    strike(world, nia, false)
+    // Celeste answers the first blow, recovers, and is hit again long before she would strike next.
+    run(world, 6, () => { if (swungAt > 0 && hitAt < swungAt && !isBusy(world, celeste)) strike(world, nia, false) })
+    return swungAt - hitAt
+  })
+  for (const seconds of answers) expect(seconds).toBeLessThan(0.8)
 })
 
 const marisolComesWhen = (isHit: boolean) => {
@@ -429,6 +465,31 @@ test('Celeste leaves the first person she knocks out, and only finishes it the s
   expect(first.knockedOutUntil).toBeDefined()
   expect(first.outcome).toBeUndefined()
   expect(metCelesteWeak(true).outcome).toBe('incapacitated')
+})
+
+/** Whether a rival ends the round of a downed Nia while every room is open. */
+const finishesNia = (id: 'celeste' | 'marisol' | 'aaron', { wasAttacked, wasBeaten }: { wasAttacked: boolean; wasBeaten: boolean }) => {
+  const world = stage({ [id]: { x: 16, z: 13 }, nia: { x: 16, z: 14.4 } })
+  const { nia } = world.state.interns
+  run(world, tickSeconds)
+  if (wasAttacked) world.events.emit('hit', { intern: id, by: 'nia', damage: 14 })
+  if (wasBeaten) world.events.emit('knockout', { intern: 'nia', by: id })
+  run(world, tickSeconds)
+  if (wasBeaten) world.state.now += 60
+  nia.knockedOutUntil = world.state.now + 999
+  if (!wasBeaten) world.events.emit('knockout', { intern: 'nia', by: id })
+  run(world, 12)
+  return nia.outcome !== undefined
+}
+
+test.each(['celeste', 'marisol'] as const)('%s forgives an attacker once, and ends it when they come back', id => {
+  expect(finishesNia(id, { wasAttacked: true, wasBeaten: false })).toBe(false)
+  expect(finishesNia(id, { wasAttacked: true, wasBeaten: true })).toBe(true)
+  expect(finishesNia(id, { wasAttacked: false, wasBeaten: true })).toBe(false)
+})
+
+test('Aaron never finishes an attacker while other rooms are open', () => {
+  expect(finishesNia('aaron', { wasAttacked: true, wasBeaten: true })).toBe(false)
 })
 
 test('Celeste takes a heal from somebody who is out cold', () => {

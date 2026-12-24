@@ -43,6 +43,7 @@ export function createMotionReader() {
       const isFromBehind = towards.x * Math.sin(facing) + towards.z * Math.cos(facing) < 0
       return { motion: isFromBehind ? 'shoved' : 'hurt', speed, injured, action: lastHit.at }
     }
+    if (intern.surrender) return { motion: 'surrender', speed: 0, injured }
     if (finishing) return { motion: 'restrain', speed: 0, injured: false }
     if (healProgress !== undefined) return { motion: 'use', speed, injured }
     if (intern.reloadingUntil !== undefined) return { motion: 'use', speed, injured }

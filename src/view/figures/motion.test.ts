@@ -74,3 +74,7 @@ test('each finisher has its own motion', () => {
   const kill = read(nia({ finishing: { target: 'aaron', kind: 'kill', endsAt: 12 } }), 10, frame)
   expect([kill.motion, kill.length]).toEqual(['finish', 2])
 })
+
+test('somebody who surrenders shows their hands', () => {
+  expect(createMotionReader()(nia({ surrender: { to: 'celeste', offers: 'leave', since: 4 } }), 5, frame).motion).toBe('surrender')
+})

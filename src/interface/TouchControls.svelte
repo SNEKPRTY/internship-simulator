@@ -126,7 +126,8 @@
     {:else}
       <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
     {/if}
-    <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
+    <button class="strike" tabindex="-1" {@attach hold('light')}>{session.hud?.pistol?.isAiming ? 'Fire' : 'Strike'}</button>
+    {#if session.hud?.pistol?.canReload}<button class="reload" tabindex="-1" {@attach hold('reload')}>Reload</button>{/if}
     {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" {@attach hold('place')}>Radio</button>{/if}
     {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}
   {/if}
@@ -155,9 +156,16 @@
   .quiet { --x: 8.85rem; --y: 4.25rem; }
   .heal { --x: 9.75rem; --y: 0rem; background: var(--pen); }
   .radio { --x: 0.4rem; --y: 9.75rem; }
+  .reload { --x: 9.1rem; --y: 8.45rem; }
   .action { --x: 4.9rem; --y: 8.45rem; background: var(--pen); border-color: #fff; }
   .pause { z-index: 1; bottom: auto; --x: 11.25rem; top: var(--edge-top); width: 3.75rem; height: 2.75rem; border-radius: 2px; }
   @media (max-height: 30rem) { .pause { --x: 7.1rem; top: max(0.6rem, env(safe-area-inset-top)); } }
+  @media (max-height: 30rem) {
+    .stick { top: calc(100% - var(--edge-bottom) - 4rem); }
+    /* The map is above the thumb here. */
+    .radio { --x: 9.1rem; --y: 8.45rem; }
+    .reload { --x: 13.3rem; --y: 8.45rem; }
+  }
   /* Below the small floor plan. */
   @media (max-width: 40rem) { .pause { --x: 0rem; top: calc(var(--edge-top) + 7.75rem); width: 6.5rem; } .offered .pause { top: var(--edge-top); } }
 </style>

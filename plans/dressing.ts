@@ -23,7 +23,7 @@ const put = (k: Kit, id: string, turn: Turn = 0) => k.at(footprint(id).x, 0, foo
 function tube(k: Kit, x: number, z: number, ceiling: number, turn: Turn, power = 1, drop = 0.2) {
   prop.strip(k.at(x, ceiling, z, turn), 2.4, drop)
   const across = turn % 2 ? 0.22 : 2.3, along = turn % 2 ? 2.3 : 0.22
-  lamps.push({ x, y: ceiling - drop - 0.05, z, width: across, depth: along, colour: daylight, power: 15 * power })
+  lamps.push({ x, y: ceiling - drop - 0.05, z, width: across, depth: along, colour: daylight, power: 21 * power })
 }
 const glow = (x: number, y: number, z: number, colour: number, power: number, size = 0.25) =>
   lamps.push({ x, y, z, width: size, depth: size, colour, power })
@@ -74,7 +74,7 @@ function lobby() {
   prop.monitor(k.at(6.6, desk.height, 5, 2)); prop.monitor(k.at(8.2, desk.height, 5, 2))
   prop.deskLamp(k.at(9.6, desk.height, 5.1)); glow(9.6, desk.height + 0.25, 5.1, warm, 2.6)
   prop.binders(k.at(5.2, desk.height, 5), 6); prop.papers(k.at(7.4, desk.height, 5.35))
-  prop.chair(k.at(6.6, 0, 4.2), L.charcoal); prop.chair(k.at(8.2, 0, 4.2, 1), L.charcoal)
+  prop.chair(put(k, 'reception-chair-a', 2), L.charcoal); prop.chair(put(k, 'reception-chair-b', 2), L.charcoal)
   put(k, 'gate-post').box(L.brushed, -0.15, 0, -0.32, 0.15, 0.97, 0.32, 0.02).box(L.black, -0.13, 0.971, -0.3, 0.13, 0.995, 0.3).box(L.amber, -0.05, 0.996, -0.24, 0.05, 1.003, -0.14)
   put(k, 'gate')
   for (const s of [-1, 1]) k.tube(L.chrome, 0.026, [[s * 0.72, 0.26, 0], [s * 0.72, 0.81, 0], [s * 0.04, 0.81, 0], [s * 0.04, 0.26, 0], [s * 0.72, 0.26, 0]])
@@ -104,10 +104,12 @@ function lobby() {
   k.at(7.5, 3.5, 0.012, 2); shutteredWindow(k, 11.2, 1.7)
   k.at(6.5, 0, 8.6).box(L.taupe, -2.6, 0.001, -1.2, 2.6, 0.012, 1.2)
 
+  // Nia wakes beside this one.
+  partition(k, 'wake-partition')
   prop.sofa(put(k, 'lobby-sofa', 1), 2.4)
   prop.plant(put(k, 'lobby-plant-a'), true); prop.plant(put(k, 'lobby-plant-b'), true)
   prop.print(k.at(0.012, 1.4, 6.6, 1), 2.6, 1.9, 0); prop.print(k.at(13.988, 1.3, 5.6, 3), 1.5, 1.6, 1); prop.clock(k.at(5.9, 2.4, 0.012, 2))
-  prop.extinguisher(k.at(13.988, 0, 4.6, 3)); prop.binBag(k.at(0.55, 0, 8.3))
+  prop.extinguisher(k.at(13.988, 0, 4.6, 3)); prop.binBag(put(k, 'lobby-bin'))
   return k
 }
 
@@ -117,7 +119,8 @@ function meeting() {
   tube(k, 23.2, 6, top, 1, 0.75)
   const table = footprint('meeting-table')
   prop.meetingTable(put(k, 'meeting-table'), table.width, table.depth, table.height)
-  for (const u of [-1.35, 0, 1.35]) { prop.chair(k.at(table.x + u, 0, table.z0 + 0.02, 2)); prop.chair(k.at(table.x + u, 0, table.z1 - 0.02)) }
+  // Pushed right in, so the table that blocks people is all there is to walk into.
+  for (const u of [-0.95, 0, 0.95]) { prop.chair(k.at(table.x + u, 0, table.z0 + 0.3, 2)); prop.chair(k.at(table.x + u, 0, table.z1 - 0.3)) }
   k.at(table.x, 0, table.z).box(L.charcoal, -3.1, 0.001, -2, 3.1, 0.012, 2)
   prop.papers(k.at(18.1, table.height, 5.2)); prop.papers(k.at(20.3, table.height, 6, 2)); prop.papers(k.at(19.4, table.height, 5.1, 1))
   for (const u of [-1.1, 1.1]) { prop.drumPendant(k.at(table.x + u, top, table.z), 1.45); glow(table.x + u, top - 1.75, table.z, warm, 9, 0.6) }
@@ -170,14 +173,14 @@ function admin() {
   const desk = footprint('counter'), y = desk.height
   prop.monitor(k.at(3.6, y, 17, 2)); prop.monitor(k.at(7.7, y, 17, 2)); prop.binders(k.at(4.4, y, 17), 5); prop.papers(k.at(6.3, y, 16.9)); prop.papers(k.at(8.5, y, 17.1, 1))
   prop.deskLamp(k.at(5.6, y, 17.1)); glow(5.6, y + 0.25, 17.1, warm, 2.8)
-  prop.chair(k.at(3.6, 0, 18.15), L.charcoal); prop.chair(k.at(7.7, 0, 18.2, 3), L.charcoal)
+  prop.chair(put(k, 'admin-chair-a'), L.charcoal); prop.chair(put(k, 'admin-chair-b'), L.charcoal)
   partition(k, 'partition')
   prop.cabinet(put(k, 'files-south'), 7); prop.cabinet(put(k, 'files-west', 1), 5)
   prop.papers(k.at(5, 1.32, 23.5)); prop.binders(k.at(6.2, 1.32, 23.55), 8)
   for (const u of [-0.9, -0.3, 0.3, 0.9]) prop.chair(k.at(footprint('waiting-seats').x + u, 0, 12.6, 2))
   prop.plant(put(k, 'admin-plant-a')); prop.plant(put(k, 'admin-plant-b'), true)
   prop.noticeBoard(k.at(10.9, 1.2, 12.012, 2), 2.4); prop.noticeBoard(k.at(0.012, 1.2, 15.4, 1), 2)
-  prop.print(k.at(10.2, 1.3, 23.988), 2, 1.4, 0); prop.clock(k.at(5.6, 2.5, 23.988)); prop.extinguisher(k.at(5.7, 0, 12.012, 2)); prop.binBag(k.at(9.5, 0, 17.8)); prop.grille(k.at(0.012, 0, 22.8, 1))
+  prop.print(k.at(10.2, 1.3, 23.988), 2, 1.4, 0); prop.clock(k.at(5.6, 2.5, 23.988)); prop.extinguisher(k.at(5.7, 0, 12.012, 2)); prop.binBag(put(k, 'admin-bin')); prop.grille(k.at(0.012, 0, 22.8, 1))
   k.at(7.8, 1.5, 12.012, 2).box(L.black, -0.9, 0, -0.03, 0.9, 0.5, 0)
   for (let i = 0; i < 4; i++) k.box(L.cream, -0.8, 0.09 + i * 0.09, -0.034, 0.3 + 0.12 * (i % 3), 0.12 + i * 0.09, -0.0305)
   return k
@@ -215,15 +218,22 @@ function mailroom() {
 
 const kits = [lobby(), meeting(), admin(), mailroom()]
 
-for (const { a, b, height } of plan.portals) {
+/** One colour for each room, on its doors and in a line on its walls. None of them is a warning colour. */
+const accents: Record<string, string> = { G1: '#3f7a84', G2: '#7d4a63', G3: '#5d8268', G4: '#a5674a' }
+for (const { a, b, height, from, to } of plan.portals) {
   const isAcross = a[1] === b[1]
-  prop.doorway(kits[0]!.at((a[0]! + b[0]!) / 2, 0, (a[1]! + b[1]!) / 2, isAcross ? 0 : 1), 2, height)
+  const cornerOf = (room: string) => plan.sectors.find(({ id }) => id === room)!.loop[0]![isAcross ? 1 : 0]!
+  const [low, high] = [from, to].toSorted((one, other) => cornerOf(one) - cornerOf(other)).map(room => accents[room]!) as [string, string]
+  prop.doorway(kits[0]!.at((a[0]! + b[0]!) / 2, 0, (a[1]! + b[1]!) / 2, isAcross ? 0 : 1), 2, height, isAcross ? [high, low] : [low, high])
 }
 for (const { a, b, sill, height } of plan.windows) {
   const isAcross = a[1] === b[1]
   prop.glazing(kits[0]!.at((a[0]! + b[0]!) / 2, 0, (a[1]! + b[1]!) / 2, isAcross ? 0 : 1), Math.abs(a[0]! - b[0]!) + Math.abs(a[1]! - b[1]!), sill, sill + height)
 }
-for (const [index, { loop }] of plan.sectors.entries()) prop.skirtRoom(kits[index]!, loop as [number, number][], plan.portals)
+for (const [index, { id, loop }] of plan.sectors.entries()) {
+  prop.skirtRoom(kits[index]!, loop as [number, number][], plan.portals)
+  prop.paintLine(kits[index]!, loop as [number, number][], plan.portals, accents[id]!)
+}
 
 /** The blueprint catalogue EnvironmentBuilder compiles into detailed meshes. */
 export const catalogue = {

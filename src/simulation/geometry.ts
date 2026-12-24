@@ -30,7 +30,9 @@ export const doors: readonly Door[] = plan.portals.map(({ id, from, to, a, b }) 
 }))
 
 /** Clear glass between two rooms. It stops bodies, and only the wall under its sill hides anybody. */
-const windows = plan.windows.map(({ a, b }) => ({ a: toPoint(a), b: toPoint(b) }))
+export const windows: readonly Door[] = plan.windows.map(({ id, from, to, a, b }) => ({
+  id, between: [from as RoomId, to as RoomId], a: toPoint(a), b: toPoint(b),
+}))
 
 export const copierPosition: Point = { x: 19.25, z: 23.4 }
 /**

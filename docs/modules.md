@@ -51,14 +51,17 @@ Each rival runs through the same steps every tick: `senses.ts` updates what they
 
 A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what that rival perceived. Do not read another intern's position in a decision unless a contact, a sound or a blow gave it to them.
 
-`dealings.ts` is what they say to each other and to Nia: truces until the next room shuts, a warning about a closing room, blame for whoever stands over a body, and a witness, or the victim once awake, who puts it right. It writes only `regards`, and it never replaces a regard that a story scene set.
+`dealings.ts` is what they say to each other and to Nia: truces until the next room shuts, a warning about a closing room, blame for whoever stands over a body, and a witness, or the victim once awake, who puts it right. It writes `regards` through `setRegard`, which never lets a passing opinion replace one that the story marked as lasting.
+
+`surrenders.ts` decides when a rival yields, how they answer somebody who yields, and what everybody who saw it remembers. The rules of a surrender are in `src/combat/surrender.ts`.
 
 These limits are our own choices, not the design's:
 
-- Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time.
+- Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time. Whoever attacks first loses that peace: everybody who saw it or heard of it needs less of an advantage to attack them.
 - A rival gives up a chase after a few seconds, and leaves the first person they knock out time to wake and go.
 - Before the final stand nobody attacks an equal without a reason, so hiding and stepping aside stays worth it. In the final stand, somebody they saw swing comes before somebody who kept their hands down.
-- They hesitate over somebody who is down before a finisher starts. Only Celeste uses one before the final pocket shrinks.
+- They hesitate over somebody who is down before a finisher starts. Before the final pocket shrinks, Celeste uses one once two rooms are left. Celeste and Marisol also use one on somebody who attacked them for no reason, was knocked out and forgiven, and came back.
+- A rival in a fight answers a hit within about half a second. Light attacks cost a little stamina and cannot stagger the same person twice within a second, so tapping is a poor plan.
 
 ## View
 
@@ -96,7 +99,7 @@ The PA's lines are in `src/audio/announcements.ts`, by the exact words of each n
 node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
-A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
+A test fails when `rooms.bin` is older than the plan or its furniture, and another when something solid is drawn where people can walk: give it a piece in the plan. Each room is its own mesh, so a sealed room that nobody can see into is not drawn. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
 
 ## Look of the screens
 

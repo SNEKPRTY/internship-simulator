@@ -8,7 +8,7 @@
   const carried = $derived(slots.filter(({ name }) => name).length)
 </script>
 
-<div class="slots" role="group" aria-label="Carried items">
+<div class="slots" class:touch={isTouch} role="group" aria-label="Carried items">
   {#each slots as { name, isInHand }, index (index)}
     {#if name && isTouch && !isInHand}
       <button class="slot" tabindex="-1" onclick={() => session.controls.press('next', 'slot')}>{name}</button>
@@ -32,8 +32,14 @@
   .hand { border-color: var(--paper); font-weight: 700; }
   .free { color: var(--muted); border-style: dashed; }
   .down { min-height: 2.75rem; border: 0; background: none; color: var(--paper); font: 600 0.875rem/1 Archivo, system-ui, sans-serif; text-decoration: underline; }
+  /* The screen around this lets touches through to the thumb controls, and its styles do not reach in here. */
+  button { pointer-events: auto; }
   button.slot { min-height: 2.75rem; }
   .words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   small { flex-basis: 100%; color: var(--muted); font-size: 0.85rem; }
+  /* One low row, so nothing reaches down to the walking thumb. */
+  .touch { flex-wrap: nowrap; gap: 0.3rem; }
+  .touch .slot { min-width: 0; font-size: 0.85rem; }
+  .touch .down { padding: 0 0.3rem; font-size: 0.8rem; }
   kbd { font: inherit; font-weight: 700; color: var(--paper); }
 </style>

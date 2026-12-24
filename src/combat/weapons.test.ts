@@ -7,7 +7,7 @@ import { seededRandom } from '../simulation/random.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type Input, type Intern, type Item, type Pickup, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
-import { aim, blowOf, combatRules, evade, isBusy, leaveRounds, reload, shoot, stepCombat, strike, takeRounds } from './combat.ts'
+import { aim, blowOf, combatRules, evade, isBusy, leaveRounds, reload, shoot, stepCombat, strike, surrender, takeRounds } from './combat.ts'
 
 const { pistol, light } = combatRules
 const north: Point = { x: 0, z: 1 }
@@ -263,4 +263,13 @@ test('the window between the lobby and the meeting suite stops a shot', () => {
   expect(celeste.health).toBe(100)
   const [, shot] = log.find(([kind]) => kind === 'shot')! as [string, GameEvents['shot']]
   expect(shot.to.x).toBeCloseTo(13.85, 1)
+})
+
+test('a shot at somebody with their hands up refuses the surrender', () => {
+  const { world, nia, celeste, tap, log } = armed('pistol', 3)
+  surrender(world, celeste, nia, 'leave')
+  expect(celeste.surrender).toBeDefined()
+  tap({ aim: north, attack: true })
+  expect(celeste.surrender).toBeUndefined()
+  expect(log.filter(([kind]) => kind === 'surrender').map(([, event]) => (event as GameEvents['surrender']).stage)).toEqual(['offered', 'refused'])
 })

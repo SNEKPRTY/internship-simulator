@@ -222,11 +222,16 @@ export function pigeonholes(k: Kit, width = 2.4) {
   }
 }
 
-/** A lined concrete doorway with an indicator slot on both faces. Width runs along u, centred. */
-export function doorway(k: Kit, width = 1.8, height = 2.4) {
+/** A lined concrete doorway with an indicator slot on both faces. Each face is trimmed in the colour of the room ahead. Width runs along u, centred. */
+export function doorway(k: Kit, width: number, height: number, [front, back]: readonly [string, string]) {
   const h = width / 2
   for (const s of [-1, 1]) k.box(L.concreteDark, s > 0 ? h : -h - 0.22, 0, -0.17, s > 0 ? h + 0.22 : -h, height + 0.22, 0.17, 0.015)
   k.box(L.concreteDark, -h, height, -0.169, h, height + 0.22, 0.169)
+  for (const [side, tint] of [[-1, front], [1, back]] as const) {
+    const paint = look('rubber', tint), [near, far] = [side * 0.171, side * 0.178]
+    for (const s of [-1, 1]) k.box(paint, s * h, 0.11, near, s * (h + 0.05), height, far)
+    k.box(paint, -h - 0.05, height + 0.001, near, h + 0.05, height + 0.05, far)
+  }
   // The game lights this slot to show whether the door is open, closing or sealed.
   for (const v of [-1, 1]) k.box(L.frame, h + 0.07, 1.2, v * 0.172, h + 0.15, 2, v * 0.185)
 }
@@ -274,8 +279,16 @@ export function copier(k: Kit) {
   k.box(L.green, 0.21, 0.9855, -0.33, 0.25, 0.992, -0.29).box(L.steelDark, 0.301, 0.5, -0.2, 0.49, 0.53, 0.25)
 }
 
+type Loop = readonly [number, number][]
+type Gap = { a: number[], b: number[] }
 /** Skirting round one room, broken wherever a doorway reaches the floor. */
-export function skirtRoom(k: Kit, loop: readonly [number, number][], doors: readonly { a: number[], b: number[] }[]) {
+export const skirtRoom = (k: Kit, loop: Loop, doors: readonly Gap[]) => runRound(k, loop, doors, L.frame, 0, 0.11, 0.02)
+
+/** A thin painted line on the bare concrete. It runs below every window sill. */
+export const paintLine = (k: Kit, loop: Loop, doors: readonly Gap[], tint: string) =>
+  runRound(k, loop, doors, look('rubber', tint), 0.78, 0.84, 0.006)
+
+function runRound(k: Kit, loop: Loop, doors: readonly Gap[], style: Look, low: number, high: number, depth: number) {
   const jamb = 0.23
   loop.forEach((from, index) => {
     const to = loop[(index + 1) % loop.length]!
@@ -283,15 +296,17 @@ export function skirtRoom(k: Kit, loop: readonly [number, number][], doors: read
     const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
     const along = ([x, z]: number[]) => (x! - from[0]) * dx + (z! - from[1]) * dz
     const off = ([x, z]: number[]) => Math.abs((x! - from[0]) * dz - (z! - from[1]) * dx)
-    const gaps = doors.filter(({ a, b }) => off(a) < 1e-6 && off(b) < 1e-6)
+    const gaps = doors.filter(({ a, b }) => off(a) < 1e-6 && off(b) < 1e-6 && Math.min(along(a), along(b)) > 0 && Math.max(along(a), along(b)) < length)
       .map(({ a, b }) => [Math.min(along(a), along(b)) - jamb, Math.max(along(a), along(b)) + jamb] as const)
       .toSorted((left, right) => left[0] - right[0])
     // The room lies to the left of each edge, which is the prop's front after half a turn.
     const turn = dx > 0.5 ? 2 : dz > 0.5 ? 3 : dx < -0.5 ? 0 : 1
-    let start = 0.002
-    for (const [low, high] of [...gaps, [length - 0.002, length] as const]) {
-      if (low > start) k.at(from[0] + dx * low, 0, from[1] + dz * low, turn).box(L.frame, 0, 0, -0.02, low - start, 0.11, -0.002)
-      start = high
+    // Clear of the strip on the next wall, so the two never share a corner.
+    const inset = depth + 0.003
+    let start = inset
+    for (const [stop, next] of [...gaps, [length - inset, length] as const]) {
+      if (stop > start) k.at(from[0] + dx * stop, 0, from[1] + dz * stop, turn).box(style, 0, low, -depth, stop - start, high, -0.002)
+      start = next
     }
   })
 }

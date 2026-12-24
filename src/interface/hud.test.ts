@@ -63,9 +63,14 @@ test('the pistol shows its rounds only while it is in the hand', () => {
   const { nia } = state.interns
   expect(readHud(state).pistol).toBeUndefined()
   Object.assign(nia, { carrying: ['pistol', 'ammo'], inHand: 'pistol', loaded: 2, reserve: 3, isAiming: true })
-  expect(readHud(state).pistol).toEqual({ loaded: 2, reserve: 3, isAiming: true, reloading: undefined })
+  expect(readHud(state).pistol).toEqual({ loaded: 2, reserve: 3, isAiming: true, canReload: true, reloading: undefined })
   nia.reloadingUntil = state.now + combatRules.pistol.reloadSeconds / 2
   expect(readHud(state).pistol!.reloading).toBeCloseTo(0.5)
+  expect(readHud(state).pistol!.canReload).toBe(false)
+  Object.assign(nia, { reloadingUntil: undefined, loaded: combatRules.pistol.capacity })
+  expect(readHud(state).pistol!.canReload).toBe(false)
+  Object.assign(nia, { loaded: 0, reserve: 0 })
+  expect(readHud(state).pistol!.canReload).toBe(false)
   nia.inHand = 'ammo'
   expect(readHud(state).pistol).toBeUndefined()
 })

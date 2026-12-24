@@ -34,6 +34,9 @@ export function turnTowards(heading: Point, wanted: Point, share: number): Point
 
 /** Whether a segment touches a box that has been grown on every side. */
 export function segmentTouches(from: Point, to: Point, box: Bounds, grownBy = 0): boolean {
+  // Most boxes lie wholly to one side. Sight and routes ask this many thousands of times a second.
+  if (Math.max(from.x, to.x) <= box.minX - grownBy || Math.min(from.x, to.x) >= box.maxX + grownBy) return false
+  if (Math.max(from.z, to.z) <= box.minZ - grownBy || Math.min(from.z, to.z) >= box.maxZ + grownBy) return false
   let enter = 0
   let leave = 1
   for (const [start, end, low, high] of [

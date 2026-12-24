@@ -14,17 +14,18 @@ export const words = {
   start: 'Start your shift',
   getUp: 'Get up',
   tryAgain: 'Try again',
-  skipMemory: 'Skip this memory',
+  skipScene: 'Skip scene',
+  next: 'Next',
   goTo: 'Go to ',
-  gas: 'You are breathing gas. Get out.',
+  shutIn: 'The doors are shut and the gas is in. There is no way out.',
   defeat: 'Your internship has ended',
   gasDefeat: 'You were in a closed room when the gas filled it.',
   signed: 'Return offer signed',
-  endingButtons: ['Open the envelope', 'Sign the offer', 'Take your copy and leave', 'Wait for her answer', 'End the shift'],
+  endingButtons: ['Open the envelope', 'Sign the offer', 'Take your copy and leave'],
   regions: { status: 'Status', warning: 'Lockout warning', captions: 'Captions', offer: 'Celeste wants your word' },
   memory: {
-    title: 'The Missing File', answer: 'Answer the manager', blame: 'Priya lost it', blameReply: 'I did not see Priya lose it.',
-    truth: 'Cause unknown', startPages: 'Start on the pages', message: 'Can I give away my shift next Saturday', send: 'Send it', leave: 'Back to the office',
+    blame: 'Priya lost it', blameReply: 'I did not see Priya lose it.', truth: 'Cause unknown',
+    message: 'Can I give away my shift next Saturday', send: 'Send it',
   },
 } as const
 
@@ -62,6 +63,8 @@ export class Game {
     await this.open(seed)
     await this.page.getByRole('button', { name: words.start }).click()
     await this.page.getByRole('button', { name: words.getUp }).click()
+    // Getting up is a film of its own.
+    await this.skipScene()
     return this.snapshot()
   }
 
@@ -145,8 +148,30 @@ export class Game {
       await this.page.getByRole('button', { name }).click()
   }
 
-  async skipMemory() {
-    await this.page.getByRole('button', { name: words.skipMemory }).click()
+  /** Go through a film with Next until each named thing can be pressed, and press it. */
+  async playFilm(names: readonly string[]) {
+    const next = this.page.getByRole('button', { name: words.next, exact: true })
+    for (const name of names) {
+      const thing = this.page.getByRole('button', { name })
+      // oxlint-disable no-await-in-loop -- Each thing appears after the one before it.
+      for (let beats = 0; beats < 12; beats++) {
+        await expect(thing.or(next).first()).toBeVisible()
+        if (await thing.isVisible()) break
+        await next.click()
+      }
+      await thing.click()
+      // oxlint-enable no-await-in-loop
+    }
+  }
+
+  async skipScene() {
+    await this.page.getByRole('button', { name: words.skipScene }).click()
+  }
+
+  /** Skip every film that plays now, one after another. */
+  async skipScenes() {
+    // oxlint-disable-next-line no-await-in-loop -- The next film only opens after the one before it.
+    while ((await this.snapshot()).screen === 'memory') await this.skipScene()
   }
 
   get warning() {

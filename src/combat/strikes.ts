@@ -5,23 +5,26 @@ import { canAct, internsOf, type World } from '../simulation/world.ts'
 import { blowOf, canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
+import { refuseSurrender } from './surrender.ts'
 
 /** Cosines. Starting an attack turns to a target almost beside you. Landing it needs them in front. */
 const cones = { aim: -0.2, land: 0.5 } as const
 /** Turn to somebody slightly out of reach too, since they may be stepping in. */
 const aimBeyondReach = 0.6
 
-/** Start an attack. Returns false when the attacker is busy, down or too tired. */
+/** Start an attack. Returns false when the attacker is busy or down, or too tired for a heavy one. */
 export function strike(world: World, attacker: Intern, heavy: boolean): boolean {
   const rules = blowOf(attacker, heavy)
-  if (!canAct(attacker) || isBusy(world, attacker) || attacker.stamina < rules.stamina) return false
+  const isTired = attacker.stamina < rules.stamina
+  if (!canAct(attacker) || isBusy(world, attacker) || (heavy && isTired)) return false
   interrupt(world, attacker)
   const { now } = world.state
   const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim)
   if (target) attacker.facing = facingOf(direction(attacker.position, target.position))
-  attacker.stamina -= rules.stamina
-  attacker.attackingUntil = now + rules.seconds
-  attacker.attack = { heavy, landsAt: now + rules.landsAfter }
+  const pace = isTired ? combatRules.tiredPace : 1
+  attacker.stamina = Math.max(0, attacker.stamina - rules.stamina)
+  attacker.attackingUntil = now + rules.seconds * pace
+  attacker.attack = { heavy, landsAt: now + rules.landsAfter * pace }
   fighterOf(attacker).isBlowDue = true
   world.events.emit('swing', { intern: attacker.id, heavy })
   return true
@@ -49,8 +52,9 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
   target.health = Math.max(0, target.health - damage)
   target.lastHit = { by: attacker.id, at: now, heavy }
   world.events.emit('hit', { intern: target.id, by: attacker.id, damage })
+  refuseSurrender(world, target)
   if (target.health > 0) {
-    stagger(world, target, staggers)
+    stagger(world, target, staggers, heavy)
     reportHit(world, attacker, target)
     return
   }
