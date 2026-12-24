@@ -112,3 +112,17 @@ test('a heavy attack waits overhead and comes down when the blow lands', () => {
   for (const frame of [18, 21, 24]) expect(at[frame]).toBeGreaterThan(head + 0.2)
   expect(at[34]).toBeLessThan(head - 0.3)
 })
+
+test('the wind-up of a light attack shows past somebody in the way, before the blow lands', () => {
+  const pose = new PoseSolver(mannequinRig)
+  const head = height(settle('idle'), 'head')
+  let warned = 0
+  for (let i = 1; i <= 12; i++) {
+    pose.update(1 / 60, { motion: 'light', speed: 0, injured: false, length: 0.6, landsAfter: 0.2, action: 1 })
+    const aside = Math.abs(pose.positions[pose.joint('hand_l') * 3]!)
+    if (height(pose, 'hand_r') > head + 0.1 && aside > 0.45) warned++
+  }
+  // About a third of the wind-up at the least.
+  expect(warned).toBeGreaterThanOrEqual(4)
+  expect(height(pose, 'hand_r')).toBeLessThan(head)
+})
