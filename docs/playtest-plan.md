@@ -29,6 +29,7 @@ Run it with `pnpm test:browser`. `ci.yml` runs the same command once for each pu
 | J11 | Lose and restart | The defeat gives its cause, and the keyboard alone restarts the same start. | Automated |
 | J12 | Replay a seed | For six seeds, the same keys give exactly the same round. | Automated |
 | J13 | Ordinary visit | Without `?test=1`, the hook does not exist. | Automated |
+| J14 | Meet the offer early | The first round somebody plays has the offer, whatever seed the page draws. Later rounds may go by without it. | Automated |
 
 ## Edge cases to play by hand
 

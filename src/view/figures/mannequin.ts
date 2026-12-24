@@ -22,7 +22,7 @@ export const mannequinRig: Rig = {
 }
 
 type Colours = { skin: number; hair: number; jacket: number; trousers: number; shoes: number; accent: number }
-export type HairStyle = 'bun' | 'ponytail' | 'bob' | 'short'
+export type HairStyle = 'bun' | 'ponytail' | 'bob' | 'short' | 'cropped'
 export type Outfit = Colours & { style: HairStyle }
 const faceColours = { white: 0xf2ede4, dark: 0x1c1718, lips: 0x8a4038 }
 type Part = keyof Colours | keyof typeof faceColours

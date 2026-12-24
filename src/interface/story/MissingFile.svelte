@@ -26,7 +26,7 @@
   const tasks: Partial<Record<Memory['step'], string>> = {
     log: 'Read every line of the handoff log.',
     cause: 'Fill in the cause. Write only what the log shows.',
-    rebuild: 'Put the pages back in date order.',
+    rebuild: 'Pick the pages in date order, the oldest first.',
   }
   const isBusy = $derived(beat?.waits === true)
   const task = $derived(!isBusy ? undefined
@@ -128,6 +128,15 @@
       else goOnAlone()
     }
   }
+  /** The open folder invites a drag, so letting go of a page anywhere else puts it away too. */
+  let grabbed: { id: string; from: EventTarget | null } | undefined
+  function letGo({ clientX, clientY }: PointerEvent) {
+    const held = grabbed
+    grabbed = undefined
+    if (!held || memory.step !== 'rebuild' || document.elementFromPoint(clientX, clientY) === held.from) return
+    press(held.id)
+  }
+
   /** Leave time to read the last thought, or go on as soon as the player wants. */
   let waited = 0
   function leaveIn(seconds: number, then: () => void) {
@@ -198,11 +207,13 @@
   })
 </script>
 
+<svelte:window onpointerup={letGo} onpointercancel={() => (grabbed = undefined)} />
 <Cutscene speaker={spoken?.speaker} line={spoken?.line} isThought={spoken?.speaker?.endsWith('thinking')} place={beat?.place} {task}
   onnext={isBusy && !(memory.step === 'log' && canAnswer(memory)) ? undefined : next} onskip={() => session.finishScene()}>
   <div class="things" bind:this={buttons}>
     {#each spots as { id, left, top, width, height } (id)}
       <button aria-label={`${labels[id]}${memory.read.includes(id) ? ' Read.' : ''}`} onclick={() => press(id)}
+        onpointerdown={event => (grabbed = { id, from: event.currentTarget })}
         hidden={id === 'alone' && !canWorkAlone(memory)}
         style:left="{left * 100}%" style:top="{top * 100}%" style:width="{width * 100}%" style:height="{height * 100}%"></button>
     {/each}
@@ -212,7 +223,7 @@
 <style>
   .things button {
     position: absolute; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: pointer;
-    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    touch-action: none; -webkit-tap-highlight-color: transparent;
   }
   .things button:hover { background: rgb(39 68 160 / 0.14); }
   .things button:focus-visible { outline: 4px solid var(--pen); outline-offset: -2px; box-shadow: 0 0 0 2px var(--paper); }
