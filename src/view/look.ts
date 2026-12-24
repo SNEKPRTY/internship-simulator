@@ -1,8 +1,10 @@
-// How the picture is finished on its way to the screen, and how a finished intern is drawn.
+// How the picture is finished on its way to the screen, how a finished intern is drawn,
+// and what the rooms are made of.
 // A private build puts its own look in place of this file (see vite.config.ts), so keep these names and types.
 import type * as THREE from 'three/webgpu'
 
 export { createSplatFigure } from './figures/splat-figure.ts'
+export { makeRoomMaterials } from './office/room-materials.ts'
 
 export type Finish = {
   /** Where scenes are drawn first, or null when they go straight to the canvas. */

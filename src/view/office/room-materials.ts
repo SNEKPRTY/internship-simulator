@@ -14,7 +14,7 @@ const floors = 3
 const [underGround, underUpper] = [-0.6, 4.2]
 const galleryEdge = 5
 /** 0 in the basement, 1 on the ground and 2 upstairs. The space over the lobby counts as the ground. */
-const floorAt = (x: number, y: number, z: number) => (y < underGround ? 0 : y < underUpper || (x < 14 && z < galleryEdge) ? 1 : 2)
+export const floorAt = (x: number, y: number, z: number) => (y < underGround ? 0 : y < underUpper || (x < 14 && z < galleryEdge) ? 1 : 2)
 const mirrorPixels = 8
 /** How strongly each surface returns the ceiling lights at a shallow angle. */
 const shine: Partial<Record<string, number>> = { tile: 0.5, screed: 0.32, steel: 0.3, brushed: 0.55, wood: 0.12, paint: 0.1 }
@@ -55,17 +55,8 @@ const linear = (colour: Colour) => pow(colour, vec3(2.2))
 /** Bright spots roll off gently instead of clipping to flat white. */
 const settle = (colour: Colour) => colour.div(colour.mul(0.6).add(0.44))
 
-/**
- * One material per surface texture. Light is already in the mesh, so these ignore the scene's lamps, which only
- * light the interns.
- */
-export function makeRoomMaterials({ lamps, brightest }: Pick<RoomsHeader, 'lamps' | 'brightest'>) {
-  const [patches, lampPicture] = [makePatches(), makeLampPicture(lamps)]
-  const made: THREE.Texture[] = [patches, lampPicture]
-  const tint = attribute<'vec4'>('tint', 'vec4')
-  const normal = normalize(attribute<'vec4'>('normal', 'vec4').xyz)
-  const stored = attribute<'vec4'>('light', 'vec4').xyz
-  const light = stored.mul(stored).mul(brightest)
+/** Where a point of the building lies, and how strongly the amber warning light of its room is on. */
+export function readPlaces(normal: Colour) {
   const inside = positionWorld.add(normal.mul(0.05))
   const isWest = inside.x.lessThan(14)
   const isOverLobby = isWest.and(inside.z.lessThan(galleryEdge))
@@ -77,6 +68,30 @@ export function makeRoomMaterials({ lamps, brightest }: Pick<RoomsHeader, 'lamps
   // The places beyond the glass take no part in any warning.
   const alarmHere = select(inside.z.lessThan(0).or(inside.z.greaterThan(floorSize.z)), float(0),
     select(inside.z.lessThan(12), select(isWest, alarm.x, alarm.y), select(isWest, alarm.z, alarm.w)))
+  return {
+    byFloor, isWest, isOverLobby, inside, alarmHere,
+    /** Turn a room's light amber while it is closing. */
+    warn({ warning, now }: GameState, lessMotion: boolean) {
+      const pulse = lessMotion ? 0.55 : 0.5 + 0.3 * Math.sin(now * Math.PI * 1.2)
+      const level = (room: RoomId) => (warning?.closing.includes(room) ? pulse : 0)
+      for (const [index, [one, two, three, four]] of alarmRooms.entries())
+        alarms[index]!.value.set(level(one), level(two), level(three), level(four))
+    },
+  }
+}
+
+/**
+ * One material per surface texture. Light is already in the mesh, so these ignore the scene's lamps, which only
+ * light the interns.
+ */
+export function makeRoomMaterials({ lamps, brightest }: Pick<RoomsHeader, 'lamps' | 'brightest'>) {
+  const [patches, lampPicture] = [makePatches(), makeLampPicture(lamps)]
+  const made: THREE.Texture[] = [patches, lampPicture]
+  const tint = attribute<'vec4'>('tint', 'vec4')
+  const normal = normalize(attribute<'vec4'>('normal', 'vec4').xyz)
+  const stored = attribute<'vec4'>('light', 'vec4').xyz
+  const light = stored.mul(stored).mul(brightest)
+  const { byFloor, isOverLobby, alarmHere, warn } = readPlaces(normal)
   const own = linear(tint.xyz)
   const view = normalize(positionWorld.sub(cameraPosition))
 
@@ -130,13 +145,7 @@ export function makeRoomMaterials({ lamps, brightest }: Pick<RoomsHeader, 'lamps
       byLook.set(look, material)
       return material
     }),
-    /** Turn a room's light amber while it is closing. */
-    warn({ warning, now }: GameState, lessMotion: boolean) {
-      const pulse = lessMotion ? 0.55 : 0.5 + 0.3 * Math.sin(now * Math.PI * 1.2)
-      const level = (room: RoomId) => (warning?.closing.includes(room) ? pulse : 0)
-      for (const [index, [one, two, three, four]] of alarmRooms.entries())
-        alarms[index]!.value.set(level(one), level(two), level(three), level(four))
-    },
+    warn,
     dispose() {
       for (const each of [...made, ...byLook.values()]) each.dispose()
     },
