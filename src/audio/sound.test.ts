@@ -156,7 +156,8 @@ test('a lockout of the full office is read aloud from start to end', () => {
   const heard: string[] = []
   const step = (time: number) => {
     world.state.now = time - 0.001
-    world.step({ ...idleInput, sceneFinished: true })
+    // The clock moves at the end of a tick, so the lockout sees the time on the second.
+    for (let tick = 0; tick < 2; tick++) world.step({ ...idleInput, sceneFinished: true })
     heard.push(...world.state.notices.filter(({ kind }) => kind === 'pa').map(({ text }) => text))
   }
   step(threeFloors.contractions[0].at)
