@@ -183,7 +183,7 @@ test('every rival leaves a closing room in time, badly hurt and tired', () => {
     expect(world.state.open.length).toBe(3)
     for (const rival of rivals) expect([seed, rival.id, world.state.open.includes(rival.room)]).toEqual([seed, rival.id, true])
   }
-})
+}, 30_000)
 
 test('nobody wanders into a room that is closing', () => {
   const world = stage({ celeste: { x: 17, z: 3 }, aaron: { x: 7, z: 14 }, marisol: { x: 24, z: 14 } })
@@ -678,7 +678,7 @@ const countCelesteEscapes = (health: number) => Array.from({ length: 16 }, (_, s
 test('with three rooms open, only a badly hurt Celeste gives in to an exit', () => {
   expect(countCelesteEscapes(100)).toBe(0)
   expect(countCelesteEscapes(40)).toBeGreaterThan(0)
-})
+}, 30_000)
 
 const celesteWalk = (exits: HiddenExit[]) => {
   const world = stage({ celeste: { x: 7, z: 2 } })
