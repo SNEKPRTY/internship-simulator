@@ -86,7 +86,7 @@ export function showDemand({ state }: World, minds: readonly (readonly [Intern, 
   const [rival, mind] = minds.find(each => each[1].demand) ?? []
   const demand = mind?.demand
   state.demand = rival && demand && {
-    by: rival.id, askedAt: demand.until - demandRules.waits, until: demand.until, ...(demand.item && { item: demand.item }),
+    by: rival.id, isGiven: demand.item !== undefined && countOf(state.interns.nia, demand.item) < demand.held, askedAt: demand.until - demandRules.waits, until: demand.until, ...(demand.item && { item: demand.item }),
   }
 }
 

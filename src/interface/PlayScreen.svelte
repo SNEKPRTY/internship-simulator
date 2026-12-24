@@ -31,7 +31,8 @@
   const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Press once') : hud?.prompt?.text)
   function giveIn() {
     // The rules change the hand before they put anything down.
-    if (!hud?.demand?.isInHand) session.controls.press('next', 'demand')
+    if (!hud?.demand?.item || hud.demand.isGiven) return
+    if (!hud.demand.isInHand) session.controls.press('next', 'demand')
     session.controls.press('drop', 'demand')
   }
   const hitTurn = $derived(hud?.hitBy && bearing(hud.player.position, hud.hitBy.from, yaw))
@@ -98,6 +99,7 @@
       </svg>
     {/if}
 
+    {#snippet action()}<p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{promptText}</p>{/snippet}
     <div class="centre">
       {#if hud.knockedOutFor}
         <p class="out" role="status">Knocked out. You wake in {Math.ceil(hud.knockedOutFor)}.</p>
@@ -110,15 +112,16 @@
       {:else if hud.exitProgress !== undefined}
         <div class="healing" role="status">Getting out. {session.settings.gaitButtons === 'tap' ? 'Move to stop' : 'Keep holding'}.<i><i style:width="{hud.exitProgress * 100}%"></i></i></div>
       {:else if hud.demand}
-        {@const { by, item, isInHand, seconds, passed } = hud.demand}
+        {@const { by, item, isInHand, isGiven, seconds, passed } = hud.demand}
         <div class="demand">
-          <p>{item && device === 'touch' ? '' : item ? `Put the ${item} down, or ` : 'Leave this room, or '}{nameOfIntern[by]} attacks in {seconds}</p>
+          <p>{isGiven ? `${nameOfIntern[by]} has not seen that you put the ${item} down. ` : item && device === 'touch' ? '' : item ? `Put the ${item} down, or ` : 'Leave this room, or '}{nameOfIntern[by]} attacks in {seconds}</p>
           <i><i style:width="{(1 - passed) * 100}%"></i></i>
-          {#if item && device === 'touch'}<button class="button" tabindex="-1" onclick={giveIn}>Put the {item} down</button>
+          {#if isGiven}<p>Let them see it, or get away</p>
+          {:else if item && device === 'touch'}<button class="button" tabindex="-1" onclick={giveIn}>Put the {item} down</button>
           {:else if item}<p><kbd>{nameOf(isInHand ? 'drop' : 'next', device)}</kbd>{isInHand ? 'Put it down' : `Change to the ${item} first`}</p>{/if}
         </div>
-      {:else if hud.prompt}
-        <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{promptText}</p>
+        {#if hud.prompt}{@render action()}{/if}
+      {:else if hud.prompt}{@render action()}
       {:else if hint}<p class="hint">{hint}</p>{/if}
       {#if hud.reading && !isFighting && !hud.demand && !hud.offer && !hud.knockedOutFor}
         <p class="reading" class:fresh={hud.reading.isFresh} role={hud.reading.isFresh ? 'status' : undefined}>{hud.reading.text}</p>
