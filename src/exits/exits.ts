@@ -6,7 +6,7 @@ import { distance, length } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
 import type { HiddenExit, Intern, Prompt } from '../simulation/types.ts'
 import { canAct, notify, type System, type World } from '../simulation/world.ts'
-import { canRunCopier, copierRules, runCopier } from './copier.ts'
+import { canRunCopier, runCopier } from './copier.ts'
 
 export const exitRules = {
   count: 2,
@@ -14,6 +14,9 @@ export const exitRules = {
   opensAfter: 45,
   /** Seconds of work to get one open. Letting go or being hurt starts it again. Long enough for rivals to come. */
   holdSeconds: 10,
+  heardWithin: 18,
+  /** Three floors spread the rivals out, so there it takes longer and carries across a whole floor. */
+  wholeOffice: { holdSeconds: 20, heardWithin: 40 },
   /** The work makes a loud noise at the start and this often after that. */
   noiseEvery: 2.5,
   reach: 1.4,
@@ -69,6 +72,9 @@ export const exitInReach = ({ state }: World, intern: Intern) =>
     exit.state === 'live' && state.open.includes(exit.room) && exit.room === intern.room &&
     distance(exit.position, intern.position) <= exitRules.reach) : undefined
 
+/** What it takes to force a way out in this round. */
+export const forcingRules = ({ state }: World) => (isWholeOffice(state.roundRooms) ? exitRules.wholeOffice : exitRules)
+
 type Work = { exit: HiddenExit; health: number; at: number; done: number; nextNoise: number }
 const works = new WeakMap<Intern, Work>()
 const isFighting = ({ attackingUntil = 0, evadingUntil = 0 }: Intern, now: number) => attackingUntil > now || evadingUntil > now
@@ -76,8 +82,9 @@ const isFighting = ({ attackingUntil = 0, evadingUntil = 0 }: Intern, now: numbe
 function makeNoise(world: World, intern: Intern, exit: HiddenExit) {
   const { nia } = world.state.interns
   const position = { ...exit.position }
-  world.events.emit('diversion', { position, by: intern.id, from: 'exit' })
-  if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state))
+  const { heardWithin } = forcingRules(world)
+  world.events.emit('diversion', { position, by: intern.id, from: 'exit', within: heardWithin })
+  if (intern !== nia && canAct(nia) && canHear(nia, exit, heardWithin, world.state))
     notify(world, { kind: 'sound', text: 'Somebody is forcing a way out open, loudly.', position })
 }
 
@@ -87,6 +94,7 @@ function makeNoise(world: World, intern: Intern, exit: HiddenExit) {
  */
 export function workExit(world: World, intern: Intern, seconds: number): 'left' | 'working' | 'impossible' {
   const { now } = world.state
+  const { holdSeconds } = forcingRules(world)
   const exit = exitInReach(world, intern)
   if (!exit || isFighting(intern, now)) return 'impossible'
   const before = works.get(intern)
@@ -99,8 +107,8 @@ export function workExit(world: World, intern: Intern, seconds: number): 'left' 
   }
   work.done += seconds
   work.at = now
-  intern.exitProgress = Math.min(1, work.done / exitRules.holdSeconds)
-  if (work.done < exitRules.holdSeconds) return 'working'
+  intern.exitProgress = Math.min(1, work.done / holdSeconds)
+  if (work.done < holdSeconds) return 'working'
   intern.exitProgress = undefined
   if (!endFor(world, intern.id, 'escaped')) return 'impossible'
   exit.state = 'spent'
@@ -190,7 +198,7 @@ export const stepExits: System = (world, input, seconds) => {
     notify(world, { kind: 'status', text: 'You were hurt. The way out slams shut, and you have to start again.' })
   if (!offered || nia.outcome) return
   if (offered === 'exit') {
-    const left = Math.ceil(exitRules.holdSeconds * (1 - (nia.exitProgress ?? 0)))
+    const left = Math.ceil(forcingRules(world).holdSeconds * (1 - (nia.exitProgress ?? 0)))
     state.prompt = {
       action: 'exit',
       text: isWorking ? `Keep holding, ${left} seconds`

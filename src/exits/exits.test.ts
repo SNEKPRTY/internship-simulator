@@ -143,7 +143,7 @@ test('forcing an exit is heard again and again, and says who made the noise', ()
   run(simulation, 0.1)
   run(simulation, exitRules.holdSeconds - 0.5, hold)
   expect(noises.length).toBe(Math.ceil((exitRules.holdSeconds - 0.5) / exitRules.noiseEvery))
-  expect(noises[0]).toEqual({ position: exit.position, by: 'nia', from: 'exit' })
+  expect(noises[0]).toEqual({ position: exit.position, by: 'nia', from: 'exit', within: exitRules.heardWithin })
 })
 
 test('Nia hears a rival forcing an exit close by', () => {
@@ -365,4 +365,17 @@ test('an unlocked way out comes before an item that lies beside it, and one pres
   run(simulation, 1, hold)
   expect(state.interns.nia.carrying).toEqual([])
   expect(state.interns.nia.exitProgress).toBeGreaterThan(0)
+})
+
+test('in the whole office a way out takes longer to force and is heard across a floor', () => {
+  const simulation = withExits()
+  const { state, events } = simulation
+  state.roundRooms = roomIds
+  const [exit] = exitsOf(simulation)
+  place(simulation, 'aaron', exit.position)
+  const carried: (number | undefined)[] = []
+  events.on('diversion', ({ within }) => carried.push(within))
+  expect(force(simulation, 'aaron', exitRules.wholeOffice.holdSeconds - 0.5)).toBe(false)
+  expect(state.interns.aaron.exitProgress).toBeGreaterThan(0.9)
+  expect(new Set(carried)).toEqual(new Set([exitRules.wholeOffice.heardWithin]))
 })

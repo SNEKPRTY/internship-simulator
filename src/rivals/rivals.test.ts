@@ -691,6 +691,83 @@ test('an exit nobody has noticed changes nothing about where they go', () => {
   expect(celesteWalk([exitIn('G2')])).toEqual(celesteWalk([]))
 })
 
+/** Somebody passes the bolted way out in G2 or never does, and later it unlocks while they are in G1. */
+const comesToGuard = (id: 'celeste' | 'aaron', hasPassedIt: boolean, state: HiddenExit['state'] = 'live') => {
+  const exit = exitSockets.G2!
+  const world = stage({ [id]: hasPassedIt ? { x: exit.x - 1.5, z: exit.z + 1 } : { x: 4, z: 4 } })
+  world.state.open = ['G1', 'G2', 'G4']
+  const rival = world.state.interns[id]
+  run(world, 0.2)
+  Object.assign(rival, { position: { x: 4, z: 4 }, room: 'G1' })
+  world.state.exits = [{ ...exitIn('G2'), state }]
+  let nearFor = 0
+  run(world, 40, () => { if (distance(rival.position, exit) < 5) nearFor += tickSeconds })
+  return nearFor
+}
+
+test('Celeste goes back to a way out she passed and guards it once it unlocks', () => {
+  expect(comesToGuard('celeste', true)).toBeGreaterThan(20)
+  expect(comesToGuard('celeste', false)).toBeLessThan(10)
+})
+
+test('nobody guards a way out that stayed bolted, and Aaron guards none', () => {
+  expect(comesToGuard('celeste', true, 'spent')).toBeLessThan(15)
+  expect(comesToGuard('aaron', true)).toBeLessThan(15)
+})
+
+/** Celeste is at odds with Aaron in front of her, while Nia forces a way out through the door in G2. */
+const quarrelWhileNiaLeaves = (isForcing: boolean) => {
+  const exit = exitSockets.G2!
+  const world = stage({ celeste: { x: 9, z: 4 }, aaron: { x: 7, z: 4 }, nia: { ...exit } })
+  const { celeste, nia } = world.state.interns
+  world.state.open = ['G1', 'G2', 'G4']
+  celeste.regards = { aaron: 'blames' }
+  run(world, 1)
+  let nearest = Infinity
+  run(world, 8, () => {
+    if (isForcing) nia.exitProgress = 0.3
+    if (isForcing && Math.round(world.state.now * 60) % 120 === 0) world.events.emit('diversion', { position: { ...exit }, by: 'nia', from: 'exit' })
+    nearest = Math.min(nearest, distance(celeste.position, exit))
+  })
+  return nearest
+}
+
+test('Celeste drops a quarrel to stop somebody who is getting out', () => {
+  expect(quarrelWhileNiaLeaves(false)).toBeGreaterThan(6)
+  expect(quarrelWhileNiaLeaves(true)).toBeLessThan(3)
+})
+
+/** Celeste stops Nia and then sees her get up. Nia tries the way out again, or stays away from it. */
+const beatenTwice = (goesBack: boolean) => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 14.4 } })
+  const { nia, celeste } = world.state.interns
+  world.state.open = ['G1', 'G2', 'G4']
+  let isTrying = true
+  const falls = () => {
+    nia.health = Math.min(nia.health, 10)
+    const before = nia.knockedOutUntil
+    run(world, 12, () => {
+      if (nia.knockedOutUntil === before) nia.exitProgress = isTrying ? 0.3 : undefined
+      else nia.exitProgress = undefined
+    })
+  }
+  falls()
+  expect([nia.knockedOutUntil !== undefined, nia.outcome]).toEqual([true, undefined])
+  run(world, 20)
+  expect(nia.outcome).toBeUndefined()
+  isTrying = goesBack
+  Object.assign(nia, { knockedOutUntil: undefined, position: { x: 16, z: 14.4 } })
+  Object.assign(celeste, { position: { x: 16, z: 13 }, room: roomOf({ x: 16, z: 13 }), facing: 0 })
+  falls()
+  run(world, 20)
+  return nia.outcome
+}
+
+test('Celeste spares somebody she stops at a way out, but not when they try again', () => {
+  expect(beatenTwice(false)).toBeUndefined()
+  expect(['dead', 'incapacitated']).toContain(beatenTwice(true)!)
+})
+
 test('an awake rival stays inside the last safe circle while it shrinks', () => {
   for (const id of ['celeste', 'aaron', 'marisol'] as const)
     for (let seed = 1; seed <= 3; seed++) {

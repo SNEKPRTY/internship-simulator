@@ -69,7 +69,7 @@ function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId, other: 
   if (other.isDown && regard === 'trusts' && !isLast) return 'ignore'
   if (other.isDown) {
     // They let a first knockout go. Somebody who attacked them for no reason and comes back gets no second chance.
-    const isOwed = temperament.attitude !== 'avoider' && mind.attackedBy.has(id)
+    const isOwed = temperament.attitude !== 'avoider' && (mind.attackedBy.has(id) || mind.unforgiven.has(id))
     const isEarly = temperament.finishesEarly && world.state.open.length <= 2
     return isLast || (!isSpared && (isOwed || isEarly)) ? 'fight' : 'ignore'
   }
