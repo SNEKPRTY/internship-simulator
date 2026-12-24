@@ -205,6 +205,7 @@ function useHeal(turn: Turn, focus: Focus | undefined, isHurtNow: boolean): bool
 /** The first time they beat somebody, they leave them down. A second time they may not. */
 function takeStock({ world, rival, mind }: Turn, knockouts: readonly Blow[]) {
   for (const { victim, by } of knockouts) {
+    if (victim === rival.id) mind.beatenBy.set(by, world.state.now + actRules.sparesBeatenFor)
     if (by !== rival.id) continue
     if (!mind.beaten.has(victim)) mind.spared.set(victim, world.state.now + actRules.sparesBeatenFor)
     mind.beaten.add(victim)
@@ -477,6 +478,7 @@ export const stepRivals: System = (world, _input, seconds) => {
     if (rival.id === 'nia' || rival.outcome) continue
     const mind = mindOf(rival, world.state.now)
     const turn: Turn = { world, rival, mind, temperament: temperaments[rival.id as RivalId], seconds }
+    takeStock(turn, knockouts)
     if (!canAct(rival)) {
       if (mind.shelf) stopSearch(world, rival, mind.shelf)
       loseTrack(mind)
@@ -490,7 +492,6 @@ export const stepRivals: System = (world, _input, seconds) => {
     const before = chooseFocus(world, rival, mind)
     look(world, rival, mind, seconds)
     feelBlows(world, rival, mind, blows)
-    takeStock(turn, knockouts)
     for (const { by } of swings) if (mind.contacts.get(by)?.isConfirmed) mind.dangers.add(by)
     noticeExits(turn)
     const focus = notice(turn, before, hear(world, rival, mind, noises))
