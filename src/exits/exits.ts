@@ -43,12 +43,12 @@ function openExits({ state, random }: World) {
 /** Whether an intern perceives an exit's light, draught or latch from where they are now. */
 export function canNoticeExit({ state }: World, intern: Intern, exit: HiddenExit): boolean {
   if (exit.state !== 'live' || !canAct(intern)) return false
-  if (exit.room === 'G4') return canHear(intern, exit, exitRules.latchHeardWithin, state.open)
+  if (exit.room === 'G4') return canHear(intern, exit, exitRules.latchHeardWithin, state)
   if (exit.room !== intern.room) return false
   const metres = distance(intern.position, exit.position)
   if (exit.room === 'G3') return metres <= exitRules.draughtFeltWithin
   return metres <= exitRules.lightSeenWithin &&
-    hasClearView(intern.position, { position: exit.position, isQuiet: false }, state.open)
+    hasClearView(intern.position, { position: exit.position, isQuiet: false }, state)
 }
 
 const exitInReach = ({ state }: World, intern: Intern) =>
@@ -64,7 +64,7 @@ function makeNoise(world: World, intern: Intern, exit: HiddenExit) {
   const { nia } = world.state.interns
   const position = { ...exit.position }
   world.events.emit('diversion', { position, by: intern.id, from: 'exit' })
-  if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state.open))
+  if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state))
     notify(world, { kind: 'sound', text: 'Somebody forces a panel loudly.', position })
 }
 

@@ -61,11 +61,11 @@ function memoryOf(world: World): Memory {
 
 const headingOf = ({ facing }: Intern): Point => ({ x: Math.sin(facing), z: Math.cos(facing) })
 const sees = (world: World, watcher: Intern, { position, gait }: Intern) =>
-  canSee(watcher.position, headingOf(watcher), { position, isQuiet: gait === 'quiet' }, world.state.open)
+  canSee(watcher.position, headingOf(watcher), { position, isQuiet: gait === 'quiet' }, world.state)
 const hears = (world: World, listener: Intern, speaker: Intern) =>
-  canHear(listener, speaker, offerRules.earshot, world.state.open)
+  canHear(listener, speaker, offerRules.earshot, world.state)
 const isClear = (world: World, from: Intern, to: Intern) =>
-  hasClearView(from.position, { position: to.position, isQuiet: false }, world.state.open)
+  hasClearView(from.position, { position: to.position, isQuiet: false }, world.state)
 const isFighting = (world: World, { attackingUntil, evadingUntil }: Intern) =>
   Math.max(attackingUntil ?? 0, evadingUntil ?? 0) > world.state.now
 const isStaying = ({ state }: World, { room }: Pick<Intern, 'room'>) =>

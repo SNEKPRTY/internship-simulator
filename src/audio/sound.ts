@@ -143,6 +143,7 @@ export class Sound {
         else if (source !== 'radio') this.#playAt('copier', position)
         else if (radio && radio.sounds <= 1) this.#playAt('radio', position)
       },
+      door: ({ intern, position, within }) => this.#playAt('doorSlide', position, within > 3 ? 1 : 0.45, intern),
       drop: ({ intern }) => from('pickup', intern, 0.7),
       search: ({ intern, stage }) => stage === 'started' && from('pickup', intern, 0.6),
       warning: () => this.#announce('paWarning'),
@@ -171,8 +172,8 @@ export class Sound {
   /** Nia's own sounds stay centred. Everyone else's fade out where the rules say she stops hearing them. */
   #playAt(cue: CueName, position: Point, gain = 1, intern?: InternId, heardWithin: number = CUES[cue].heardWithin) {
     if (intern === 'nia') return this.#engine.play(cue, { gain, by: intern })
-    const { interns, open } = this.#simulation!.state
-    const share = soundDistance(interns.nia, { position, room: roomOf(position) }, open) / heardWithin
+    const { state } = this.#simulation!
+    const share = soundDistance(state.interns.nia, { position, room: roomOf(position) }, state) / heardWithin
     if (share < 1) this.#place(cue, position, gain * (1 - share ** 2), intern)
   }
 
@@ -182,8 +183,8 @@ export class Sound {
   }
 
   #isBlocked(position: Point) {
-    const { interns, open } = this.#simulation!.state
-    return !hasOpenWay(interns.nia.position, position, open)
+    const { state } = this.#simulation!
+    return !hasOpenWay(state.interns.nia.position, position, state)
   }
 
   #announce(cue: CueName) {

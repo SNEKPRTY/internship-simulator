@@ -38,6 +38,10 @@ export type Mind = {
   chase?: { id: InternId; since: number }
   lead?: Lead
   walk?: Walk
+  /** A shut door they are about to open. */
+  door?: { id: string; opensAt: number }
+  /** When they will next think of shutting a door behind them. */
+  nextShutAt?: number
   retreat?: Point
   refuge?: { issuedAt: number; at: Point }
   isLeavingFor?: number
@@ -80,6 +84,6 @@ export function mindOf(intern: Intern, now: number): Mind {
 /** A knockout wipes what they were doing. They keep grudges, rooms and the supplies they saw. */
 export function loseTrack(mind: Mind) {
   mind.contacts.clear()
-  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'retreat', 'stroll', 'glance', 'shelf'] as const) mind[key] = undefined
+  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'door', 'retreat', 'stroll', 'glance', 'shelf'] as const) mind[key] = undefined
   mind.isFetching = false
 }

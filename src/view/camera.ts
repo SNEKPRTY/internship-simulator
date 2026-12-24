@@ -56,7 +56,7 @@ function followCamera(
     z: position.z - ahead.z * metres * flat + ahead.x * aside,
   })
   const heightAt = (metres: number) => Math.min(highest, Math.max(lowest, headHeight - Math.sin(pitch) * metres))
-  const { tall, glazed, standing } = barriersFor(state.open)
+  const { tall, glazed, standing } = barriersFor(state)
   const isNear = ({ minX, maxX, minZ, maxZ }: Bounds) =>
     position.x > minX - reachable && position.x < maxX + reachable && position.z > minZ - reachable && position.z < maxZ + reachable
   const solid = [...tall, ...glazed].filter(isNear)

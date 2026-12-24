@@ -13,14 +13,14 @@ function isKnownToNia({ state }: World, ...involved: Intern[]): boolean {
   const { nia } = state.interns
   if (involved.includes(nia)) return true
   return canAct(nia) && involved.some(({ position }) =>
-    canSee(nia.position, headingOf(nia.facing), { position, isQuiet: false }, state.open))
+    canSee(nia.position, headingOf(nia.facing), { position, isQuiet: false }, state))
 }
 
 /** A sound gives a place and never a name. */
 function reportSound(world: World, from: Intern, heardWithin: number, text: string, isUrgent = false) {
   const { state } = world
   const { nia } = state.interns
-  if (!canAct(nia) || !canHear(placeOf(nia), placeOf(from), heardWithin, state.open)) return
+  if (!canAct(nia) || !canHear(placeOf(nia), placeOf(from), heardWithin, state)) return
   if (!isUrgent && state.now - (lastSounds.get(state) ?? -Infinity) < secondsBetweenSounds) return
   lastSounds.set(state, state.now)
   notify(world, { kind: 'sound', text, position: { ...from.position } })

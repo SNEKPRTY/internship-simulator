@@ -47,6 +47,7 @@ export function listen(world: World): Heard {
   const makeAt = (id: InternId, within: number) => make(state.interns[id].position, within, id)
   events.on('step', ({ intern, gait, position }) => make(position, footstepRadius(state.interns[intern], gait), intern, false))
   events.on('diversion', ({ position, within, by }) => make(position, within ?? copierRules.heardWithin, by))
+  events.on('door', ({ intern, position, within }) => make(position, within, intern, false))
   events.on('swing', ({ intern, heavy }) => {
     makeAt(intern, senseRules.swingHeardWithin)
     heard.swings.push({ by: intern, isHeavy: heavy })
@@ -77,7 +78,7 @@ export function look(world: World, rival: Intern, mind: Mind, seconds: number) {
     const known = mind.contacts.get(other.id)
     // Somebody who stands still behind a desk is as hidden as somebody who creeps.
     const isQuiet = other.gait === 'quiet' || other.gait === 'still'
-    if (canSee(rival.position, heading, { position: other.position, isQuiet }, state.open)) {
+    if (canSee(rival.position, heading, { position: other.position, isQuiet }, state)) {
       const metres = distance(rival.position, other.position)
       const nearness = 1.5 - metres / sightRules.metres
       const show = other.gait === 'quiet' ? senseRules.quietShare : other.gait === 'sprint' ? senseRules.sprintShare : 1
@@ -123,7 +124,7 @@ export function hear(world: World, rival: Intern, mind: Mind, noises: readonly N
   let best: Noise | undefined
   for (const noise of noises) {
     if (noise.by === rival.id || (best && best.within >= noise.within)) continue
-    if (!canHear(rival, { position: noise.at, room: noise.room }, noise.within * ear, state.open)) continue
+    if (!canHear(rival, { position: noise.at, room: noise.room }, noise.within * ear, state)) continue
     if (!noise.isAlarming && (mind.isFetching || isExpected(noise))) continue
     best = noise
   }

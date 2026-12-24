@@ -109,17 +109,27 @@ export type Barriers = {
   low: readonly Bounds[]
   glazed: readonly Bounds[]
 }
+/** The open rooms alone, or with the doors that somebody has shut between them. A whole `GameState` fits. */
+export type Floor = readonly RoomId[] | { open: readonly RoomId[]; shutDoors?: readonly string[] }
+const isList = (floor: Floor): floor is readonly RoomId[] => Array.isArray(floor)
+export const openRoomsOf = (floor: Floor) => (isList(floor) ? floor : floor.open)
+export const shutDoorsOf = (floor: Floor): readonly string[] => (isList(floor) ? [] : floor.shutDoors ?? [])
+/** The space a shut door fills. */
+export const doorBounds = ({ a, b }: Door) => thicken(a, b)
+
 const barriersByOpenRooms = new Map<string, Barriers>()
 
-/** What stops people and sight while these rooms are open. A door shuts when either side is sealed. */
-export function barriersFor(open: readonly RoomId[]): Barriers {
-  const key = open.join()
+/** What stops people and sight. A door is shut for good when either side is sealed, and until it opens otherwise. */
+export function barriersFor(floor: Floor): Barriers {
+  const open = openRoomsOf(floor)
+  const shutDoors = shutDoorsOf(floor)
+  const key = shutDoors.length ? `${open.join()}|${shutDoors.join()}` : open.join()
   const known = barriersByOpenRooms.get(key)
   if (known) return known
   const openRooms = new Set(open)
   const shut = doors
-    .filter(door => !isLinkOpen({ ends: door.between, kind: 'door' }, openRooms))
-    .map(door => thicken(door.a, door.b))
+    .filter(door => shutDoors.includes(door.id) || !isLinkOpen({ ends: door.between, kind: 'door' }, openRooms))
+    .map(doorBounds)
   const tall = [...walls, ...shut, ...solids.filter(isTall).map(solid => solid.bounds)]
   const low = solids.filter(solid => !isTall(solid)).map(solid => solid.bounds)
   const barriers = { key, tall, low, glazed, standing: [...tall, ...low, ...glazed] }

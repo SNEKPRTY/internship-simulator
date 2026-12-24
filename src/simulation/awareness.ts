@@ -11,8 +11,8 @@ export const stepsHeardWithin = (intern: Intern) => move({ ...intern, restedFor:
 const isAwake = (intern: Intern) => !intern.outcome && intern.knockedOutUntil === undefined
 const rivalsOf = ({ interns }: GameState) => Object.values(interns).filter(intern => intern.id !== 'nia' && isAwake(intern))
 
-const sees = (from: Intern, to: Intern, { open }: GameState) =>
-  canSee(from.position, headingOf(from.facing), { position: to.position, isQuiet: isStillOrQuiet(to) }, open)
+const sees = (from: Intern, to: Intern, state: GameState) =>
+  canSee(from.position, headingOf(from.facing), { position: to.position, isQuiet: isStillOrQuiet(to) }, state)
 
 /** Whether a rival who is sure of somebody has Nia in view. A rival who only sees somebody else does not count. */
 export const isNiaWatched = (state: GameState) =>
@@ -23,5 +23,5 @@ export function noticesSearch(state: GameState): boolean {
   const { nia } = state.interns
   return isAwake(nia) && rivalsOf(state).some(rival =>
     (rival.mood === 'investigating' || rival.mood === 'searching') &&
-    (sees(nia, rival, state) || canHear(nia, rival, stepsHeardWithin(rival), state.open)))
+    (sees(nia, rival, state) || canHear(nia, rival, stepsHeardWithin(rival), state)))
 }
