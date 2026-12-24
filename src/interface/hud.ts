@@ -5,6 +5,7 @@ import { itemNames, itemRules } from '../items/rules.ts'
 import { isInGas } from '../lockout/pocket.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
 import { onMapOf } from '../simulation/geometry.ts'
+import { distance } from '../simulation/points.ts'
 import { watchersOfNia } from '../simulation/awareness.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
 import type { GameState, Intern, InternId, Point, Prompt } from '../simulation/types.ts'
@@ -80,9 +81,13 @@ function readWatcher(state: GameState): Hud['watcher'] {
     const blows = [nia.lastHit?.by === rival.id && nia.lastHit.at, rival.lastHit?.by === 'nia' && rival.lastHit.at].filter(at => at !== false && at !== undefined)
     return blows.some(at => state.now - at < angerSeconds && at > (rival.madeUpWithNiaAt ?? -Infinity))
   }
+  /** Whom somebody strikes at. When they have lost sight of everybody, that is whoever stands nearest. */
+  const targetOf = (rival: Intern) => rival.watching ?? Object.values(state.interns)
+    .filter(each => each !== rival && !each.outcome)
+    .toSorted((a, b) => distance(a.position, rival.position) - distance(b.position, rival.position))[0]?.id
   const isYielding = (rival: Intern) => rival.surrender?.to === 'nia' || nia.surrender?.to === rival.id
   const mannerOf = (rival: Intern) =>
-    !isYielding(rival) && ((rival.attack && (rival.watching ?? 'nia') === 'nia') || traded(rival)) ? 'attacks'
+    !isYielding(rival) && (rival.attack ? targetOf(rival) === 'nia' : traded(rival)) ? 'attacks'
       : state.offer.partner === rival.id ? 'helps' : 'watches'
   const order = ['attacks', 'watches', 'helps']
   return watchersOfNia(state)

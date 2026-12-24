@@ -131,6 +131,8 @@ export type Mind = {
   joined?: { id: InternId; at: number }
   nextLineAt: Partial<Record<Line, number>>
   lastLine?: string
+  /** How often they have said each line. */
+  said: Map<string, number>
 }
 
 /** Nobody strikes in the first moments of a round, or right after a scene. */
@@ -144,7 +146,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   if (known) return known
   const mind: Mind = {
     contacts: new Map(), grudges: new Map(), spared: new Map(), pauses: new Map(), boredBy: new Map(), peace: new Map(), beaten: new Set(), caught: new Set(), unforgiven: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), arms: new Map(), gone: new Map(), exits: new Map(), ways: new Map(), isTempted: false,
-    isFetching: false, healthBefore: intern.health, nextStrikeAt: now + startsCalmFor, nextLineAt: {},
+    isFetching: false, healthBefore: intern.health, nextStrikeAt: now + startsCalmFor, nextLineAt: {}, said: new Map(),
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
   }

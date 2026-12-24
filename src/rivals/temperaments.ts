@@ -1,7 +1,8 @@
 import type { InternId, Item } from '../simulation/types.ts'
 
 export type RivalId = Exclude<InternId, 'nia'>
-export type Line = 'noticed' | 'heard' | 'fight' | 'avenges' | 'guards' | 'last' | 'spares' | 'yields' | 'mercy' | 'refuses'
+/** `noticed` is for the first times they meet Nia, `again` for later, and `late` for when half the rooms have gone. */
+export type Line = 'noticed' | 'again' | 'late' | 'heard' | 'fight' | 'avenges' | 'guards' | 'last' | 'spares' | 'yields' | 'mercy' | 'refuses'
 
 export type Temperament = {
   /**
@@ -74,6 +75,8 @@ export const temperaments: Record<RivalId, Temperament> = {
     secondsBetweenStrikes: 1.7, chaseSeconds: 7, heavyShare: 0.4, evadeShare: 0.35, finishesEarly: true, weapons: ['pistol', 'umbrella', 'stapler'], yieldShare: 0.4, mercyShare: 0.35, temptedShare: 0.25, leavesBelow: 45,
     lines: {
       noticed: ['Celeste: I see you. Let’s not waste time.', 'Celeste: There you are.'],
+      again: ['Celeste: You’re still here. Good for you.', 'Celeste: Keep your distance and we’ll keep our manners.', 'Celeste: I’m counting who’s left. You’re on the list.'],
+      late: ['Celeste: Half the building is gone. Think about who you need.', 'Celeste: You lasted. I’ll remember that when it matters.', 'Celeste: Soon we’ll all be standing in one room.', 'Celeste: Two places, Nia. Do the sum.'],
       heard: ['Celeste: Who’s there?', 'Celeste: I heard that.', 'Celeste: Come out. We can talk terms.'],
       yields: ['Celeste: Fine. You win this one.', 'Celeste: Enough. Let’s settle this.'],
       mercy: ['Celeste: Accepted. Now you owe me.', 'Celeste: Good choice. Go.'],
@@ -93,6 +96,8 @@ export const temperaments: Record<RivalId, Temperament> = {
     secondsBetweenStrikes: 2, chaseSeconds: 3, heavyShare: 0.1, evadeShare: 0.75, finishesEarly: false, weapons: ['umbrella'], yieldShare: 0.8, mercyShare: 1, temptedShare: 0.5, leavesBelow: 60,
     lines: {
       noticed: ['Aaron: I don’t want trouble.', 'Aaron: I’m going, okay?'],
+      again: ['Aaron: It’s only you. Okay. Okay.', 'Aaron: I haven’t touched anything, I swear.', 'Aaron: Can we both just keep walking?'],
+      late: ['Aaron: I keep thinking somebody will say it’s a test.', 'Aaron: There’s nowhere quiet left.', 'Aaron: If it comes to it, please don’t make me.', 'Aaron: I can hear the shutters in my sleep, and I haven’t slept.'],
       heard: ['Aaron: Hello? Stay back, okay?', 'Aaron: Is someone there?', 'Aaron: Please just walk away.'],
       yields: ['Aaron: Okay! Okay. I give up.', 'Aaron: Please stop. I’m done.'],
       mercy: ['Aaron: Just go. Please.', 'Aaron: I never wanted this.'],
@@ -112,6 +117,8 @@ export const temperaments: Record<RivalId, Temperament> = {
     secondsBetweenStrikes: 1.9, chaseSeconds: 6, heavyShare: 0.25, evadeShare: 0.45, finishesEarly: false, weapons: ['stapler', 'umbrella'], yieldShare: 0.4, mercyShare: 0.9, temptedShare: 0.15, leavesBelow: 30,
     lines: {
       noticed: ['Marisol: Oh, it’s you. You okay?', 'Marisol: Hey. Watch yourself out here.'],
+      again: ['Marisol: Still standing. Good.', 'Marisol: You eaten anything? No, me neither.', 'Marisol: Seen anybody who needs help?'],
+      late: ['Marisol: I don’t like how quiet it’s getting.', 'Marisol: Not many of us left to look after.', 'Marisol: Whatever happens in the last room, I’m glad it was you I met.', 'Marisol: Stay where I can see you, all right?'],
       heard: ['Marisol: Is somebody hurt?', 'Marisol: Hello? It’s Marisol.', 'Marisol: Do you need help?'],
       yields: ['Marisol: Stop. I yield.', 'Marisol: That’s enough. You win.'],
       mercy: ['Marisol: Go on. Get out of here.', 'Marisol: Hands down. We’re okay.'],
@@ -131,6 +138,8 @@ export const temperaments: Record<RivalId, Temperament> = {
     secondsBetweenStrikes: 2.2, chaseSeconds: 3, heavyShare: 0.05, evadeShare: 0.6, finishesEarly: false, weapons: ['umbrella'], yieldShare: 0.75, mercyShare: 1, temptedShare: 0.4, leavesBelow: 50,
     lines: {
       noticed: ['June: Sorry. I’ll go another way.', 'June: I didn’t mean to be in your way.'],
+      again: ['June: Hello again. I’m only passing through.', 'June: I’m writing down who I see, and when.', 'June: You go first. I don’t mind.'],
+      late: ['June: My list is getting shorter.', 'June: I used to think waiting was the safe thing to do.', 'June: There won’t be another way to go soon.', 'June: I’ll remember that you were polite.'],
       heard: ['June: Is this room taken?', 'June: I can wait.', 'June: Did somebody say something?'],
       yields: ['June: I yield. Please.', 'June: That’s enough. I’m asking you.'],
       mercy: ['June: Go ahead. I’ll wait.', 'June: I won’t follow you.'],
@@ -150,6 +159,8 @@ export const temperaments: Record<RivalId, Temperament> = {
     secondsBetweenStrikes: 2, chaseSeconds: 4, heavyShare: 0.5, evadeShare: 0.45, finishesEarly: true, weapons: ['pistol', 'stapler'], yieldShare: 0.3, mercyShare: 0.5, temptedShare: 0.35, leavesBelow: 45,
     lines: {
       noticed: ['Nolan: I saw you first.', 'Nolan: You picked the wrong door.'],
+      again: ['Nolan: You again. I had you leaving by now.', 'Nolan: I know which way you came in.', 'Nolan: Walk where I can see you.'],
+      late: ['Nolan: Not many doors left to pick from.', 'Nolan: I’ve planned for every room but the last one.', 'Nolan: When it ends, I’ll say what I did. Will you?', 'Nolan: You’re better at this than your file says.'],
       heard: ['Nolan: Somebody’s there.', 'Nolan: Whose footsteps are those?', 'Nolan: Say your name.'],
       yields: ['Nolan: Your win. Put your name to it.', 'Nolan: Fine. I yield.'],
       mercy: ['Nolan: Walk. Remember who let you.', 'Nolan: Go. I decided that.'],
@@ -169,6 +180,8 @@ export const temperaments: Record<RivalId, Temperament> = {
     secondsBetweenStrikes: 1.5, chaseSeconds: 5, heavyShare: 0.15, evadeShare: 0.4, finishesEarly: false, weapons: ['stapler', 'umbrella'], yieldShare: 0.3, mercyShare: 0.7, temptedShare: 0.2, leavesBelow: 30,
     lines: {
       noticed: ['Yara: State your terms.', 'Yara: Talk fast.'],
+      again: ['Yara: Same terms as before: you leave me alone, I leave you alone.', 'Yara: You’re still in this. Noted.', 'Yara: Keep moving and we have no quarrel.'],
+      late: ['Yara: The price goes up with every room.', 'Yara: Two offers, and too many hands out.', 'Yara: Say what you want before the next shutter falls.', 'Yara: I keep my word. Who else here does?'],
       heard: ['Yara: Come out or keep walking.', 'Yara: I know you’re there.', 'Yara: Which is it, talk or fight?'],
       yields: ['Yara: Terms. I yield.', 'Yara: All right. You win.'],
       mercy: ['Yara: Terms accepted. Go.', 'Yara: Deal. Hands down.'],
@@ -188,6 +201,8 @@ export const temperaments: Record<RivalId, Temperament> = {
     secondsBetweenStrikes: 1.9, chaseSeconds: 4, heavyShare: 0.25, evadeShare: 0.4, finishesEarly: false, weapons: ['pistol', 'umbrella'], yieldShare: 0.5, mercyShare: 0.55, temptedShare: 0.3, leavesBelow: 45,
     lines: {
       noticed: ['Ellis: What do you know?', 'Ellis: Let’s compare notes.'],
+      again: ['Ellis: I checked the last room. Did you?', 'Ellis: Tell me something I can’t check myself.', 'Ellis: Your story still holds up, so far.'],
+      late: ['Ellis: Count the doors that still open. I did.', 'Ellis: The plan has rooms the building doesn’t.', 'Ellis: Everything I knew this morning is behind a shutter.', 'Ellis: Two places. I’ve checked it three ways.'],
       heard: ['Ellis: I’ll check that myself.', 'Ellis: What was that?', 'Ellis: That came from over there.'],
       yields: ['Ellis: I know when I’m beaten.', 'Ellis: I’ve seen enough. I yield.'],
       mercy: ['Ellis: That checks out. Go.', 'Ellis: Fine. I believe you.'],

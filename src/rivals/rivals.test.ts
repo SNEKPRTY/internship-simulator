@@ -1033,3 +1033,24 @@ test('nobody turns back and forth beside a door that is about to close', () => {
     expect(marisol.room).toBe('G1')
   }
 })
+
+test('a rival greets Nia differently as the shift goes on, and never twice with the same words', () => {
+  const world = stage({ marisol: { x: 7, z: 2 }, nia: { x: 7, z: 4 } })
+  const { noticed, again, late } = temperaments.marisol.lines
+  const meet = () => {
+    const before = world.state.notices.at(-1)?.id ?? -1
+    Object.assign(world.state.interns.marisol, { mood: 'unaware', position: { x: 7, z: 2 }, facing: 0 })
+    world.state.interns.nia.position = { x: 7, z: 4 }
+    run(world, 2)
+    world.state.now += 60
+    return world.state.notices.filter(({ id, kind }) => id > before && kind === 'speech').map(({ text }) => text)
+  }
+  const greetings = [...noticed, ...again, ...late]
+  const heard = Array.from({ length: 6 }, meet).flat().filter(text => greetings.includes(text))
+  expect(noticed).toContain(heard[0]!)
+  expect(heard.slice(1).every(text => again.includes(text))).toBe(true)
+  expect(new Set(heard).size).toBe(heard.length)
+  expect(heard.length).toBe(1 + again.length)
+  world.state.open = world.state.open.slice(0, Math.floor(world.state.roundRooms.length / 2))
+  expect(meet().filter(text => late.includes(text))).toHaveLength(1)
+})

@@ -1,29 +1,35 @@
 import { isBusy } from '../combat/fighters.ts'
+import { isShutDoorInReach } from '../doors/doors.ts'
 import { exitInReach } from '../exits/exits.ts'
 import { walk } from '../interns/walk.ts'
 import { dropItem, handOf, loseItem, takeItem } from '../items/inventory.ts'
 import { itemNames, itemRules, withArticle } from '../items/rules.ts'
 import { hasOpenWay } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
-import type { Pickup } from '../simulation/types.ts'
+import type { Item, Pickup } from '../simulation/types.ts'
 import { canAct, notify, type System, type World } from '../simulation/world.ts'
 import { offerAction, startActions } from './action.ts'
 
 export const playerRules = { reach: 1.4, healSeconds: 2.5, healAmount: 45 } as const
 
-const pickupInReach = ({ state }: World): Pickup | undefined => {
+const pickupInReach = ({ state }: World, without?: Item): Pickup | undefined => {
   const { position: at } = state.interns.nia
-  return state.pickups.filter(({ takenBy, position }) => !takenBy && distance(position, at) <= playerRules.reach && hasOpenWay(at, position, state))
+  return state.pickups.filter(({ takenBy, position, item }) => !takenBy && item !== without && distance(position, at) <= playerRules.reach && hasOpenWay(at, position, state))
     .toSorted((left, right) => distance(left.position, at) - distance(right.position, at))[0]
 }
 
-/** Take what is in reach. With full hands, the prompt says what would stay behind. */
+/**
+ * Take what is in reach. With full hands, the prompt says what would stay behind. A swap leaves something in the same
+ * place, so it would offer itself again for ever: a shut door comes first, and the same thing is never offered.
+ */
 function offerPickup(world: World) {
   const { nia } = world.state.interns
-  const pickup = nia.surrender || exitInReach(world, nia) ? undefined : pickupInReach(world)
-  if (!pickup) return
-  const name = itemNames[pickup.item]
+  if (nia.surrender || exitInReach(world, nia)) return
   const hand = nia.carrying.length < itemRules.slots ? undefined : handOf(nia)
+  // One pistol may hold more rounds than another.
+  const pickup = pickupInReach(world, hand === 'pistol' ? undefined : hand)
+  if (!pickup || (hand && isShutDoorInReach(world, nia))) return
+  const name = itemNames[pickup.item]
   const isPressed = offerAction(world, hand
     ? { action: 'swap', text: `Swap your ${itemNames[hand]} for the ${name}`, label: 'Swap' }
     : { action: 'take', text: `Take the ${name}`, label: 'Take' })

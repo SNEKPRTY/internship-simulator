@@ -90,6 +90,9 @@ function shutLooseDoors(world: World) {
   }
 }
 
+export const isShutDoorInReach = ({ state }: World, { position }: Intern) =>
+  doors.some(door => isShut(state, door) && !isSealed(state, door) && gapTo(door, position) <= doorRules.reach)
+
 /** Doors stand open until somebody shuts one. It runs after the story, because every other prompt matters more. */
 export const stepDoors: System = world => {
   const { state } = world

@@ -4,11 +4,11 @@ import type { RoomId } from '../office/office.ts'
 import { canHear } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { Intern, Item } from '../simulation/types.ts'
-import { canAct, notify, type World } from '../simulation/world.ts'
+import { canAct, internsOf, notify, type World } from '../simulation/world.ts'
 import { dealRules } from './dealings.ts'
 import type { Mind } from './mind.ts'
 import type { Focus } from './stance.ts'
-import type { Temperament } from './temperaments.ts'
+import { temperaments, type RivalId } from './temperaments.ts'
 import { goTo, stand } from './travel.ts'
 
 export const demandRules = {
@@ -34,6 +34,8 @@ export const demandRules = {
   hurtsUpTo: 25,
   /** Before any room has shut, one blow is enough, and then Nia has peace from them until about the first seal. */
   opening: { hurtsUpTo: 1, leavesAloneFor: 300 },
+  /** A long shift has minutes between its warnings, so somebody comes back for more, but one blow is enough each time. */
+  longShift: { hurtsUpTo: 1, leavesAloneFor: 180, comesAgainAfter: 200 },
 } as const
 
 /** `held` counts how many of the item Nia had, since she can carry two of a kind. */
@@ -41,7 +43,17 @@ export type Demand = { item?: Item; held: number; room: RoomId; until: number; h
 
 /** Every room is still open. */
 export const isOpening = ({ state: { open, roundRooms } }: World) => open.length === roundRooms.length
-const rulesFor = (world: World) => (isOpening(world) ? demandRules.opening : demandRules)
+const isLongShift = ({ state: { roundRooms } }: World) => roundRooms.length > 4
+/** One blow makes the point, and they come looking for Nia when they do not see her. */
+export const isWarningOnly = (world: World) => isOpening(world) || isLongShift(world)
+const rulesFor = (world: World) => (isOpening(world) ? demandRules.opening : isLongShift(world) ? demandRules.longShift : demandRules)
+
+/** Celeste asks. On a long shift, somebody else ruthless takes over once she is out of the round. */
+function makesDemands(world: World, rival: Intern): boolean {
+  const asker = internsOf(world).find(({ id, outcome }) => !outcome && id !== 'nia' && temperaments[id as RivalId].makesDemands)
+    ?? (isLongShift(world) ? internsOf(world).find(({ id, outcome }) => !outcome && id !== 'nia' && temperaments[id as RivalId].attitude === 'opportunist') : undefined)
+  return asker === rival
+}
 
 const countOf = (nia: Intern, item: Item | undefined) => nia.carrying.filter(each => each === item).length
 
@@ -49,11 +61,13 @@ const countOf = (nia: Intern, item: Item | undefined) => nia.carrying.filter(eac
  * Somebody ruthless who follows Nia ends it with a demand: what she holds, or the room. She can put it down, leave
  * the room that is asked for, or stand her ground, and nothing happens until the time is up. Returns whether this used the tick.
  */
-export function press(world: World, rival: Intern, mind: Mind, temperament: Temperament, focus: Focus | undefined, seconds: number): boolean {
+export function press(world: World, rival: Intern, mind: Mind, focus: Focus | undefined, seconds: number): boolean {
   const { state } = world
   const { now, open, interns: { nia } } = state
-  if (!temperament.makesDemands) return false
+  if (!makesDemands(world, rival)) return false
   if (mind.demand) return awaitAnswer(world, rival, mind, mind.demand, focus, seconds)
+  if (isLongShift(world) && mind.pressing?.isDone && mind.pressing.open === open.length && now > mind.pressing.at + demandRules.longShift.comesAgainAfter)
+    mind.pressing = { open: open.length, at: now }
   if (mind.pressing?.open !== open.length) {
     const [least, most] = demandRules.comesAfterSeal
     mind.pressing = { open: open.length, at: now + least + world.random() * (most - least) }
@@ -61,7 +75,7 @@ export function press(world: World, rival: Intern, mind: Mind, temperament: Temp
   // Everybody has the first stretch to find their feet, and a closing room or the last one is threat enough.
   const isQuietTime = !state.warning && !state.pocket && (!isOpening(world) || now >= demandRules.seeksFrom) && state.offer.state !== 'open'
   if (!isQuietTime || mind.hasMadeThePoint || mind.pressing.isDone || now < mind.pressing.at) return false
-  if (isOpening(world) && focus?.id !== 'nia') return seek(world, rival, mind, focus, seconds)
+  if (isWarningOnly(world) && focus?.id !== 'nia') return seek(world, rival, mind, focus, seconds)
   if (focus?.id !== 'nia' || focus.stance !== 'follow' || !focus.contact.isVisible || !canAct(nia)) return false
   if (distance(rival.position, focus.contact.position) > demandRules.speaksWithin)
     return goTo(world, rival, mind, focus.contact.position, 'walk', seconds, demandRules.speaksWithin * 0.9) !== 'blocked'
@@ -141,7 +155,7 @@ export function settleDemand(world: World, rival: Intern, mind: Mind): void {
   const hasMadeThePoint = contact?.isVisible && !contact.isDown && insists.healthThen - contact.health >= rulesFor(world).hurtsUpTo
   if (hasMadeThePoint) {
     // A demand in the opening is a first taste, so they may come back once rooms have shut.
-    mind.hasMadeThePoint = !isOpening(world)
+    mind.hasMadeThePoint = !isWarningOnly(world)
     speak(world, rival, 'That was your warning. Stay out of my way.')
   } else if (!isPutDown(world, mind, insists) && !hasLeft(world, rival, mind, insists)) return
   mind.insists = undefined

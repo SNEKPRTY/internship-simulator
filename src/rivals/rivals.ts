@@ -16,7 +16,7 @@ import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
 import { takeShot, wantsArm, weaponOf } from './arms.ts'
 import { stepDealings } from './dealings.ts'
-import { isOpening, press, settleDemand, showDemand } from './demands.ts'
+import { isWarningOnly, press, settleDemand, showDemand } from './demands.ts'
 import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
 import { correctReports, readStairs, sayStairs } from './reports.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
@@ -77,7 +77,7 @@ const actRules = {
   guardsFor: 90,
   guardsAgainAfter: 45,
   /** Footsteps are common, so a rival rarely says anything about them. */
-  linesRestFor: { noticed: 20, heard: 45, fight: 12, avenges: 12, guards: 12, last: 60, spares: 0, yields: 5, mercy: 5, refuses: 5 },
+  linesRestFor: { noticed: 20, again: 0, late: 0, heard: 45, fight: 12, avenges: 12, guards: 12, last: 60, spares: 0, yields: 5, mercy: 5, refuses: 5 },
 } as const
 
 /** Everything one rival needs in one tick. */
@@ -92,18 +92,31 @@ function setMood({ world, rival }: Turn, to: Mood) {
   world.events.emit('mood', { intern: rival.id, from, to })
 }
 
+/** What they could say to Nia when they meet: how they are at first, and later what the shift has made of them. */
+function greetingsFor({ world: { state }, mind, temperament: { lines } }: Turn): readonly string[] {
+  if (state.open.length <= state.roundRooms.length / 2) return lines.late
+  return lines.noticed.some(each => mind.said.has(each)) ? lines.again : lines.noticed
+}
+
 /** A short line that Nia can use, if she is near enough to hear it. */
-function say({ world, rival, mind, temperament }: Turn, line: Line) {
+function say(turn: Turn, line: Line) {
+  const { world, rival, mind, temperament } = turn
   const { nia } = world.state.interns
   const { now } = world.state
   if (now < (mind.nextLineAt[line] ?? 0) || !canAct(nia)) return
   if (!canHear(nia, rival, actRules.lineWithin, world.state)) return
   mind.nextLineAt[line] = now + actRules.linesRestFor[line]
-  const variants = temperament.lines[line]
+  const times = (each: string) => mind.said.get(each) ?? 0
+  const isGreeting = line === 'noticed'
+  const variants = isGreeting ? greetingsFor(turn).filter(each => !times(each)) : temperament.lines[line]
+  // A greeting heard before says nothing new, so they only look.
+  if (!variants.length) return
   const fresh = variants.filter(each => each !== mind.lastLine)
+  const least = Math.min(...fresh.map(times))
   // Some moments have only one line, which may come twice in a row.
-  const text = pick(world.random, fresh.length ? fresh : variants)
+  const text = pick(world.random, fresh.length ? fresh.filter(each => times(each) === least) : variants)
   mind.lastLine = text
+  mind.said.set(text, times(text) + 1)
   notify(world, { kind: 'speech', text, position: { ...rival.position } })
 }
 
@@ -398,7 +411,7 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     return true
   }
   // The one blow for a demand in the opening is a warning, so it is a light one and never a shot.
-  const isWarning = id === 'nia' && mind.insists !== undefined && isOpening(world)
+  const isWarning = id === 'nia' && mind.insists !== undefined && isWarningOnly(world)
   if (!isWarning && (isTheirTurn || metres > actRules.waitsWithin) && takeShot(world, rival, mind, { id, contact, stance: 'fight' })) {
     mind.chase = undefined
     // Raising the pistol turns them already.
@@ -682,7 +695,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (isFollowingNia(turn) && runErrand(turn)) return
   if (avoid(turn, focus)) return
   if (isMakingOffer(turn) && runErrand(turn)) return
-  if (press(world, rival, turn.mind, turn.temperament, focus, seconds)) return
+  if (press(world, rival, turn.mind, focus, seconds)) return
   if (rob(turn) || fetchSupplies(turn) || checkLead(turn) || runErrand(turn)) return
   if (guard(turn)) return
   if (focus?.stance === 'follow' && shadow(turn, focus)) return

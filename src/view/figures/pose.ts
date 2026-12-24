@@ -113,12 +113,13 @@ function action(motion: Motion, t: number, time: number, lands: number): Pose {
         upperarm_r: [-1.5 * through, 0, -2.4 * back - 0.25 * through], lowerarm_r: [-0.35 * back - 0.25 * through, 0, 0],
         upperarm_l: [-0.7 * (1 - back) + 0.8 * through, 0, 1.45 * back - 0.15 - 0.3 * through], lowerarm_l: [-1.8 + 1.5 * back, 0, 0],
         thigh_l: [-0.2 * back - 0.75 * through, 0, 0], calf_l: [0.3 * back + 0.75 * through, 0, 0], thigh_r: [0.05 * back + 0.5 * through, 0, 0], calf_r: [0.15, 0, 0], foot_r: [0.2 * through, 0, 0] } }
-    // Both fists go high overhead and wait there, which is the warning. Then the whole body comes down.
+    // Both fists go up over one shoulder with the body turned away and wait there, which is the warning. Level hands in
+    // front would look like giving up. Then the whole body comes round and down.
     case 'heavy': { const { back, through } = swing(t, lands, 0.8)
-      return { spine_01: [-0.22 * back + 0.4 * through, 0, 0], spine_04: [-0.2 * back + 0.4 * through, 0, 0], head: [0.25 * back - 0.45 * through, 0, 0],
-        upperarm_r: [-2.75 * back - 0.95 * through, 0, 0.12], lowerarm_r: [-0.75 * back - 0.2 * through, 0, 0], upperarm_l: [-2.75 * back - 0.95 * through, 0, -0.12], lowerarm_l: [-0.75 * back - 0.2 * through, 0, 0],
-        thigh_l: [-0.25 * back - 0.95 * through, 0, 0], calf_l: [0.25 * back + 1.15 * through, 0, 0], foot_l: [-0.2 * through, 0, 0],
-        thigh_r: [0.2 * back + 0.35 * through, 0, 0], calf_r: [0.1 * back + 0.5 * through, 0, 0], foot_r: [-0.2 * back - 0.3 * through, 0, 0] } }
+      return { pelvis: [0, -0.35 * back + 0.15 * through, 0], spine_01: [-0.15 * back + 0.4 * through, -0.25 * back + 0.15 * through, 0], spine_04: [-0.15 * back + 0.4 * through, -0.5 * back + 0.2 * through, -0.12 * back], head: [0.2 * back - 0.45 * through, 0.9 * back - 0.35 * through, 0],
+        upperarm_r: [-2.75 * back - 0.95 * through, 0, 0.12 - 0.55 * back], lowerarm_r: [-0.55 * back - 0.2 * through, 0, 0], upperarm_l: [-2.45 * back - 0.95 * through, 0, -0.12 - 0.6 * back], lowerarm_l: [-0.7 * back - 0.2 * through, 0, 0],
+        thigh_l: [-0.55 * back - 0.95 * through, 0, 0], calf_l: [0.45 * back + 1.15 * through, 0, 0], foot_l: [-0.2 * through, 0, 0],
+        thigh_r: [0.3 * back + 0.35 * through, 0, 0], calf_r: [0.25 * back + 0.5 * through, 0, 0], foot_r: [-0.3 * back - 0.3 * through, 0, 0] } }
     // Down on one knee, pressing with both hands.
     case 'restrain': { const push = 0.5 + 0.5 * sin(time * 5)
       return { spine_01: [0.4, 0, 0], spine_04: [0.3 + 0.1 * push, 0, 0], head: [0.1, 0.12 * sin(time * 1.3), 0], thigh_l: [-1.45, 0, 0], calf_l: [1.5, 0, 0], foot_l: [-0.05, 0, 0],
