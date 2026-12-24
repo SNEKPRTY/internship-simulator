@@ -31,9 +31,14 @@ const lowest = 0.3
 const highest = 2.4
 /** Closer than this, the camera climbs and looks down so that Nia stays in the picture. */
 const closeUp = 1.4
-const chinHeight = 1.5
-/** Half the picture's height is 31 degrees, so this keeps her head a little above its lower edge. */
-const headroom = 0.45
+const browHeight = 1.6
+/** The picture widens with a wall behind her, so that it shows her head and also who comes towards her. */
+export const playFov = 62
+const closeFov = 78
+/** Looking further down than this would show the floor and nobody on it. */
+const steepest = 0.7
+/** How far her head stays inside the lower edge of the picture. */
+const headroom = 0.06
 const restingTilt = 0.07
 const inMetresPerSecond = 9
 const outRate = 4
@@ -108,8 +113,14 @@ function followCamera(
   const place = at(metres, aside * (1 - near))
   const height = mix(heightAt(metres), highest, near)
   // The look tilts down further than asked when Nia's head would leave the bottom of the picture.
-  const downToHead = Math.atan2(height - chinHeight, Math.max(metres * flat, 0.05))
-  const down = Math.max(restingTilt - pitch, downToHead - headroom)
+  const downToHead = Math.atan2(height - browHeight, Math.max(metres * flat, 0.05))
+  const fov = mix(playFov, closeFov, near)
+  const lowerEdge = fov / 2 * Math.PI / 180
+  const down = Math.max(restingTilt - pitch, Math.min(steepest, downToHead - lowerEdge + headroom))
+  if (camera.fov !== fov) {
+    camera.fov = fov
+    camera.updateProjectionMatrix()
+  }
   camera.position.set(place.x, height, place.z)
   camera.lookAt(place.x + ahead.x * Math.cos(down), height - Math.sin(down), place.z + ahead.z * Math.cos(down))
   return { aside, metres }
