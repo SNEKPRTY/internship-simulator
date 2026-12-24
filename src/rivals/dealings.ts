@@ -2,6 +2,7 @@ import { nameOf } from '../combat/fighters.ts'
 import { roomNames } from '../office/office.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
+import { pick } from '../simulation/random.ts'
 import type { Intern, InternId } from '../simulation/types.ts'
 import { activeInterns, canAct, isKnockedOut, notify, type World } from '../simulation/world.ts'
 import { mindOf } from './mind.ts'
@@ -13,16 +14,18 @@ export const dealRules = {
   earshot: 7,
   /** Nia catches a line from this far away. */
   heardByNiaWithin: 14,
+  /** How often they ask at all when they could. */
+  asksShare: 0.6,
   /** How often somebody accepts a truce from a rival who has not proved anything yet. */
   acceptShare: 0.5,
   /** Celeste breaks a truce with a partner who is this many points of health behind her. */
-  betraysAt: 35,
+  betraysAt: 25,
   /** A voice carries to somebody Marisol noticed a little while ago, in sight or not. */
-  warnWithin: 8,
+  warnWithin: 11,
   remembersFor: 15,
   /** Whoever stands this close to somebody knocked out looks guilty. */
   looksGuiltyWithin: 3,
-  blameSeconds: 40,
+  blameSeconds: 60,
 } as const
 
 type Truce = { by: InternId; to: InternId; roomsOpen: number }
@@ -39,7 +42,7 @@ type Dealings = {
   told: Set<string>
   knockouts: Knockout[]
   /** Blame that came from an accusation. It fades, and it never replaces what the story set. */
-  blames: { holder: InternId; about: InternId; until: number }[]
+  blames: { holder: InternId; about: InternId; until: number; wrongAbout?: Knockout }[]
   /** The last blow on each intern, and who saw it. */
   lastBlows: Map<InternId, { by: InternId; seenBy: InternId[] }>
 }
@@ -125,6 +128,12 @@ function repayNia(world: World, dealings: Dealings) {
   dealings.truces.push({ by: 'celeste', to: 'nia', roomsOpen: open.length })
 }
 
+/** Each of them asks in their own way, but the terms are always the same. */
+const truceLines = {
+  celeste: ['NAME, truce? Just until the next room shuts.', 'NAME. We both want the next room. Truce until it shuts?', 'You’re more useful awake, NAME. Truce until the next room shuts?'],
+  marisol: ['NAME, we don’t have to do this. Truce until the next room shuts?', 'NAME, watch my back and I’ll watch yours. Until the next room shuts.', 'Hey, NAME. Truce? Until the next room shuts.'],
+} as const
+
 function offerTruces(world: World, dealings: Dealings) {
   const { state, random } = world
   const isUnderPressure = state.warning !== undefined || dealings.roomsOpen < 4
@@ -139,8 +148,9 @@ function offerTruces(world: World, dealings: Dealings) {
       if (by.regards?.[to.id] || to.regards?.[by.id]) continue
       if (by.id === 'celeste' && by.health - to.health >= dealRules.betraysAt) continue
       dealings.asked.add(pair)
-      say(world, by, `${nameOf(to.id)}, truce? Just until the next room shuts.`)
       const isProven = by.id === 'marisol' && dealings.sawMarisolKeep.has(to.id)
+      if (!isProven && random() >= dealRules.asksShare) continue
+      say(world, by, pick(random, truceLines[by.id === 'celeste' ? 'celeste' : 'marisol']).replace('NAME', nameOf(to.id)))
       if (!isProven && random() >= dealRules.acceptShare) {
         say(world, to, 'No. I can’t trust that.')
         continue
@@ -174,12 +184,12 @@ function shareWarning(world: World, dealings: Dealings) {
 
 // ---- Accusations ----
 
-function blame(world: World, dealings: Dealings, holder: Intern, about: InternId) {
+function blame(world: World, dealings: Dealings, holder: Intern, about: InternId, wrongAbout?: Knockout) {
   if (!isRival(holder) || holder.id === about || holder.regards?.[about] === 'blames') return
   if (holder.regards?.[about] === 'trusts' && !dealings.truces.some(({ by, to }) =>
     [by, to].includes(holder.id) && [by, to].includes(about))) return
   regard(holder, about, 'blames')
-  dealings.blames.push({ holder: holder.id, about, until: world.state.now + dealRules.blameSeconds })
+  dealings.blames.push({ holder: holder.id, about, until: world.state.now + dealRules.blameSeconds, wrongAbout })
 }
 
 function forgive(world: World, dealings: Dealings, isOver: (entry: Dealings['blames'][number]) => boolean) {
@@ -237,9 +247,26 @@ function accuse(world: World, dealings: Dealings) {
       for (const listener of listeners) {
         // They heard one account between them, so nobody accuses the same person again.
         knockout.accusedBy.add(listener.id)
-        blame(world, dealings, listener, witness ? by : suspect.id)
+        blame(world, dealings, listener, witness ? by : suspect.id, witness || by === suspect.id ? undefined : knockout)
       }
     }
+  }
+}
+
+/** A wrong claim holds until its believer meets somebody who saw what happened. */
+function correct(world: World, dealings: Dealings) {
+  const { interns, now } = world.state
+  for (const entry of dealings.blames.slice()) {
+    const { wrongAbout } = entry
+    const holder = interns[entry.holder]
+    if (!wrongAbout?.by || !canAct(holder)) continue
+    const { by, seenBy } = wrongAbout
+    const witness = activeInterns(world).find(each => isRival(each) && canAct(each) && each !== holder && each.id !== by &&
+      seenBy.has(each.id) && isBesideOf(world, each, holder, dealRules.talkWithin) && isSureOf(each, holder, now))
+    if (!witness) continue
+    say(world, witness, `It wasn’t ${nameOf(entry.about)}. ${witness.id === wrongAbout.victim ? `${nameOf(by)} did this to me` : `I saw ${nameOf(by)} do it`}.`)
+    forgive(world, dealings, each => each === entry)
+    blame(world, dealings, holder, by)
   }
 }
 
@@ -256,6 +283,7 @@ export function stepDealings(world: World, blows: readonly Blow[]): void {
   }
   forgive(world, dealings, ({ until }) => now >= until)
   accuse(world, dealings)
+  correct(world, dealings)
   repayNia(world, dealings)
   offerTruces(world, dealings)
   shareWarning(world, dealings)

@@ -85,7 +85,9 @@ function notice(turn: Turn, before: Focus | undefined, heard: Point | undefined)
     setMood(turn, 'confirmed')
     return focus
   }
-  if (before && !world.state.interns[before.id].outcome && (before.stance === 'fight' || before.stance === 'follow'))
+  // Somebody on their way to a thing they want does not turn back for a person they were only watching.
+  const isHeadedSomewhere = mind.isFetching || rival.errand !== undefined
+  if (before && !world.state.interns[before.id].outcome && (before.stance === 'fight' || (before.stance === 'follow' && !isHeadedSomewhere)))
     follow(turn, before.contact.position, 'lost sight')
   const isForcingExit = heard && internsOf(world).some(each =>
     each !== rival && each.exitProgress !== undefined && distance(each.position, heard) < 4)
@@ -275,13 +277,16 @@ function avoid(turn: Turn, focus: Focus | undefined): boolean {
   const { world, rival, mind, seconds } = turn
   const threat = focus?.stance === 'avoid' ? focus.contact.position : undefined
   if (threat && distance(rival.position, threat) < actRules.keepsAway) {
-    if (!mind.retreat || distance(mind.retreat, threat) < actRules.keepsAway / 2) {
+    // Between two people, they pick a place away from both, or they would run back and forth.
+    const others = [...mind.contacts].filter(([id, { isConfirmed }]) => isConfirmed && rival.regards?.[id] !== 'trusts').map(([, { position }]) => position)
+    const clearance = (spot: Point) => Math.min(...[threat, ...others].map(each => distance(spot, each)))
+    if (!mind.retreat || clearance(mind.retreat) < actRules.keepsAway / 3) {
       const spots = walkable(world, rival).flatMap(room => [spotIn(world, room), spotIn(world, room)])
       const start = direction(rival.position, threat)
       const score = (spot: Point) => {
         const way = direction(rival.position, spot)
         const passesThreat = Math.max(0, way.x * start.x + way.z * start.z)
-        return distance(spot, threat) - distance(spot, rival.position) * 0.35 - passesThreat * 8
+        return clearance(spot) - distance(spot, rival.position) * 0.35 - passesThreat * 8
       }
       mind.retreat = spots.toSorted((left, right) => score(right) - score(left))[0]
     }
@@ -443,6 +448,7 @@ export const stepRivals: System = (world, _input, seconds) => {
       loseTrack(mind)
       stopHealing(turn)
       rival.gait = 'still'
+      rival.watching = undefined
       setMood(turn, 'unaware')
       continue
     }
@@ -451,8 +457,10 @@ export const stepRivals: System = (world, _input, seconds) => {
     look(world, rival, mind, seconds)
     feelBlows(world, rival, mind, blows)
     takeStock(turn, knockouts)
+    for (const { by } of swings) if (mind.contacts.get(by)?.isConfirmed) mind.dangers.add(by)
     noticeExits(turn)
     const focus = notice(turn, before, hear(world, rival, mind, noises))
+    rival.watching = focus?.contact.isVisible ? focus.id : undefined
     const isHurtNow = rival.health < mind.healthBefore
     mind.healthBefore = rival.health
     act(turn, focus, swings, isHurtNow)

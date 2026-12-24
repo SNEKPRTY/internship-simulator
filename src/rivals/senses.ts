@@ -13,7 +13,7 @@ import { temperaments, type RivalId } from './temperaments.ts'
 export const senseRules = {
   swingHeardWithin: 5, knockoutHeardWithin: 7,
   quietShare: 0.6, sprintShare: 1.6,
-  glimpse: 0.35, forgetsIn: 3,
+  glimpse: 0.35, forgetsIn: 2,
   /** How long somebody who slips out of view still counts as seen. */
   grace: 0.5,
   grudgeSeconds: 40,
