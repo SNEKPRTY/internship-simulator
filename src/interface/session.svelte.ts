@@ -271,9 +271,9 @@ export class Session {
       const [, named, line] = speakers.exec(notice.text) ?? []
       let text = line ?? notice.text
       const until = this.#clock + Math.min(9, 2.4 + text.length * 0.06)
+      if (notice.position) this.cue = { id: notice.id, from: { ...notice.position }, until: this.#clock + 2.6 }
       if (notice.position && notice.kind === 'sound') {
         const degrees = bearing(state.interns.nia.position, notice.position, this.controls.yaw)
-        this.cue = { id: notice.id, from: { ...notice.position }, until: this.#clock + 2.6 }
         text = `${text.replace(/\.$/, '')}, ${sideOf(degrees)}`
       }
       const speaker = named ?? (notice.kind === 'pa' ? 'PA' : undefined)
