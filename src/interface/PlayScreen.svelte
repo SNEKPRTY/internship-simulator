@@ -286,5 +286,10 @@
     .touch.offered .map { visibility: hidden; }
   }
   @media (orientation: landscape) and (max-height: 30rem) and (max-width: 44rem) { .touch.play { grid-template-columns: 10.5rem minmax(0, 1fr) 10.3rem; } }
-  @media (orientation: landscape) and (max-height: 21rem) { .touch .alerts:has(.danger) ~ .centre .prompt { display: none; } }
+  @media (orientation: landscape) and (max-height: 21rem) {
+    /* The round button already says what the prompt does. */
+    .touch .alerts:has(.danger) ~ .centre .prompt, .touch .demand ~ .prompt { display: none; }
+    .touch .demand { gap: 0.3rem; padding: 0.35rem 0.5rem; font-size: 0.8rem; line-height: 1.2; }
+    .touch .demand .button { padding: 0.3rem; font-size: 0.9rem; }
+  }
 </style>
