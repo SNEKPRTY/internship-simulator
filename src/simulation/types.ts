@@ -26,6 +26,10 @@ export type Intern = {
   knockedOutUntil?: number
   attackingUntil?: number
   evadingUntil?: number
+  /** Present from the wind-up to the end of the recovery. The blow lands, or misses, at `landsAt`. */
+  attack?: { heavy: boolean; landsAt: number }
+  /** Present while ending a knocked-out intern's round. */
+  finishing?: { target: InternId; kind: 'incapacitate' | 'kill'; endsAt: number }
   /** From 0 to 1 while using a heal. */
   healProgress?: number
   outcome?: Outcome
