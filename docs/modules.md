@@ -74,7 +74,7 @@ Load files with a relative address such as `office/rooms.bin`, because a preview
 node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
-A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door, so keep windows in the dressing.
+A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
 
 ## Look of the screens
 

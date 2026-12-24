@@ -7,12 +7,17 @@ export const sightRules = { metres: 13, insideHalfCone: 0.45, noticedBesideYou: 
 
 export type Target = { position: Point; isQuiet: boolean }
 
-/** Tall things always hide a target. Low things only hide one that keeps quiet. */
+/** Tall things always hide a target. Low things and window sills only hide one that keeps quiet. */
 export function hasClearView(from: Point, target: Target, open: readonly RoomId[]): boolean {
-  const { tall, low } = barriersFor(open)
+  const { tall, low, glazed } = barriersFor(open)
   const isHiddenBy = (box: (typeof tall)[number]) => segmentTouches(from, target.position, box)
-  return !tall.some(isHiddenBy) && !(target.isQuiet && low.some(isHiddenBy))
+  return !tall.some(isHiddenBy) && !(target.isQuiet && [...low, ...glazed].some(isHiddenBy))
 }
+
+/** A clear view with no glass in it, so an arm or a clear sound gets through too. */
+export const hasOpenWay = (from: Point, to: Point, open: readonly RoomId[]) =>
+  hasClearView(from, { position: to, isQuiet: false }, open)
+  && !barriersFor(open).glazed.some(box => segmentTouches(from, to, box))
 
 export function canSee(from: Point, heading: Point, target: Target, open: readonly RoomId[]): boolean {
   const metres = distance(from, target.position)

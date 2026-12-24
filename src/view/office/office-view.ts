@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { rooms } from '../../simulation/geometry.ts'
 import type { ViewPart } from '../view.ts'
+import { openBeyond } from './beyond.ts'
 import { openClues } from './clues.ts'
 import { openDoors } from './doors.ts'
 import { openGas } from './gas.ts'
@@ -28,7 +29,7 @@ export async function openOffice(): Promise<ViewPart> {
   const group = new THREE.Group()
   group.add(new THREE.Mesh(geometry, looks.materials))
   lightTheInterns(group)
-  const parts = [openDoors(), openGas(), openClues()]
+  const parts = [openDoors(), openBeyond(), openGas(), openClues()]
   for (const part of parts) group.add(part.group)
 
   return {

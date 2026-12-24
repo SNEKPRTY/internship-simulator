@@ -1,7 +1,7 @@
 import { isSeverelyInjured, type Gait } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { doorCentre, doors } from '../simulation/geometry.ts'
-import { hasClearView } from '../simulation/perception.ts'
+import { hasOpenWay } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { GameEvents, GameState, Intern, InternId, Mood, Point, Simulation } from '../simulation/types.ts'
 import { canAct } from '../simulation/world.ts'
@@ -153,7 +153,7 @@ export class Sound {
 
   #isBlocked(position: Point) {
     const { interns, open } = this.#simulation!.state
-    return !hasClearView(interns.nia.position, { position, isQuiet: false }, open)
+    return !hasOpenWay(interns.nia.position, position, open)
   }
 
   #announce(cue: CueName) {

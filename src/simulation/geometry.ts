@@ -29,6 +29,9 @@ export const doors: readonly Door[] = plan.portals.map(({ id, from, to, a, b }) 
   id, between: [from as RoomId, to as RoomId], a: toPoint(a), b: toPoint(b),
 }))
 
+/** Clear glass between two rooms. It stops bodies, and only the wall under its sill hides anybody. */
+const windows = plan.windows.map(({ a, b }) => ({ a: toPoint(a), b: toPoint(b) }))
+
 export const copierPosition: Point = { x: 19.25, z: 23.4 }
 /**
  * One possible way out in each of three rooms, so any three rooms that stay open have two.
@@ -59,7 +62,7 @@ const thicken = (a: Point, b: Point): Bounds => ({
   maxZ: Math.max(a.z, b.z) + (a.z === b.z ? wallWidth / 2 : 0),
 })
 
-/** The parts of one straight wall left between its doors. */
+/** The parts of one straight wall left between its doors and windows. */
 function wallParts(a: Point, b: Point): Bounds[] {
   const span = distance(a, b)
   const alongOf = (point: Point) => distance(a, point)
@@ -67,9 +70,9 @@ function wallParts(a: Point, b: Point): Bounds[] {
   const at = (metres: number): Point => ({
     x: a.x + ((b.x - a.x) * metres) / span, z: a.z + ((b.z - a.z) * metres) / span,
   })
-  const gaps = doors
-    .filter(door => isOnWall(door.a) && isOnWall(door.b))
-    .map(door => [alongOf(door.a), alongOf(door.b)].toSorted((left, right) => left - right))
+  const gaps = [...doors, ...windows]
+    .filter(gap => isOnWall(gap.a) && isOnWall(gap.b))
+    .map(gap => [alongOf(gap.a), alongOf(gap.b)].toSorted((left, right) => left - right))
     .toSorted((left, right) => left[0]! - right[0]!)
   const cuts = [0, ...gaps.flat(), span]
   const parts: Bounds[] = []
@@ -97,7 +100,15 @@ export const doorBetween = (from: RoomId, to: RoomId) =>
 
 const isTall = (solid: Solid) => solid.height >= sightBlockingHeight
 
-export type Barriers = { key: string; standing: readonly Bounds[]; tall: readonly Bounds[]; low: readonly Bounds[] }
+const glazed = windows.map(({ a, b }) => thicken(a, b))
+
+export type Barriers = {
+  key: string
+  standing: readonly Bounds[]
+  tall: readonly Bounds[]
+  low: readonly Bounds[]
+  glazed: readonly Bounds[]
+}
 const barriersByOpenRooms = new Map<string, Barriers>()
 
 /** What stops people and sight while these rooms are open. A door shuts when either side is sealed. */
@@ -111,7 +122,7 @@ export function barriersFor(open: readonly RoomId[]): Barriers {
     .map(door => thicken(door.a, door.b))
   const tall = [...walls, ...shut, ...solids.filter(isTall).map(solid => solid.bounds)]
   const low = solids.filter(solid => !isTall(solid)).map(solid => solid.bounds)
-  const barriers = { key, tall, low, standing: [...tall, ...low] }
+  const barriers = { key, tall, low, glazed, standing: [...tall, ...low, ...glazed] }
   barriersByOpenRooms.set(key, barriers)
   return barriers
 }
