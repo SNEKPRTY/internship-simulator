@@ -33,7 +33,7 @@ function begin(world: World, nia: Intern, move: Move, input: Input) {
     }
   }
   if (nia.stamina < stamina) {
-    notify(world, { kind: 'status', text: `You are too tired to ${move === 'evade' ? 'evade' : 'attack hard'}. Catch your breath.` })
+    notify(world, { kind: 'status', text: `You are too tired to ${move === 'evade' ? 'evade' : 'make a heavy attack'}. Catch your breath.` })
     return
   }
   if (move === 'evade') evade(world, nia, input.move)
