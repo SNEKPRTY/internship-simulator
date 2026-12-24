@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs'
 import { beforeEach, expect, test } from 'bun:test'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput, tickSeconds, type Simulation } from '../simulation/types.ts'
+import { readHud } from '../interface/hud.ts'
 import type { AudioEngine, PlayOptions } from './engine.ts'
 import { CUES, LOOPS, type CueName, type LoopName } from './manifest.ts'
 import { loopLevels, type Moment, type Scene } from './mix.ts'
@@ -11,8 +12,11 @@ let played: { name: CueName; options?: PlayOptions }[] = []
 let stopped: string[] = []
 let levels: Partial<Record<LoopName, number>> = {}
 let isReady = true
+let isRunning = true
+let requests = 0
 const engine: AudioEngine = {
-  unlock: () => Promise.resolve(),
+  unlock: () => void requests++,
+  isRunning: () => isRunning,
   isReady: () => isReady,
   play: (name, options) => void played.push({ name, options }),
   stop: (name, by) => void stopped.push(`${name} by ${by}`),
@@ -30,6 +34,8 @@ beforeEach(() => {
   stopped = []
   levels = {}
   isReady = true
+  isRunning = true
+  requests = 0
 })
 
 function follow(start: Parameters<typeof createSimulation>[1] = 'normal') {
@@ -57,13 +63,13 @@ test('every sound in the manifest has a file, and every file is used', () => {
 test("Nia's steps are centred, and a rival behind a wall is placed and dulled", () => {
   const { simulation } = follow()
   const { state, events } = simulation
-  state.interns.nia.position = { x: 7, z: 9 }
+  Object.assign(state.interns.nia, { room: 'G1', position: { x: 13, z: 7 } })
   state.interns.celeste.room = 'G2'
-  events.emit('step', { intern: 'nia', gait: 'walk', position: { x: 7, z: 9 } })
-  events.emit('step', { intern: 'celeste', gait: 'walk', position: { x: 20, z: 10 } })
-  events.emit('step', { intern: 'aaron', gait: 'walk', position: { x: 7, z: 11 } })
+  events.emit('step', { intern: 'nia', gait: 'walk', position: { x: 13, z: 7 } })
+  events.emit('step', { intern: 'celeste', gait: 'walk', position: { x: 15, z: 6.5 } })
+  events.emit('step', { intern: 'aaron', gait: 'walk', position: { x: 13, z: 5 } })
   expect(played[0]).toEqual({ name: 'stepHard', options: { gain: 0.8, by: 'nia' } })
-  expect(played[1]).toMatchObject({ name: 'stepCarpet', options: { at: { x: 20, z: 10 } } })
+  expect(played[1]).toMatchObject({ name: 'stepCarpet', options: { at: { x: 15, z: 6.5 } } })
   expect(played[1]!.options!.muffle).toBeGreaterThan(0)
   expect(played[2]!.options!.muffle).toBe(0)
 })
@@ -106,12 +112,89 @@ test('a hidden exit is heard when its clue is given, and other notices stay sile
     { room: 'G3', position: { x: 0.8, z: 22.8 }, state: 'live' },
     { room: 'G4', position: { x: 14.8, z: 23.2 }, state: 'live' },
   ]
-  const last = state.notices.at(-1)?.id ?? 0
-  for (const [index, position] of [...state.exits.map(exit => exit.position), { x: 7, z: 7 }].entries())
-    state.notices.push({ id: last + index + 1, at: 0, kind: 'sound', text: 'A clue.', position })
-  frame()
-  frame()
+  for (const [room, position] of [...state.exits.map(exit => [exit.room, exit.position] as const), ['G1', { x: 7, z: 7 }] as const]) {
+    Object.assign(state.interns.nia, { room, position: { ...position } })
+    state.notices.push({ id: (state.notices.at(-1)?.id ?? 0) + 1, at: 0, kind: 'sound', text: 'A clue.', position })
+    frame()
+    frame()
+  }
   expect(names()).toEqual(['exitDraught', 'exitRattle'])
+})
+
+test('a rival is only heard as far as the rules let Nia hear', () => {
+  const { simulation } = follow()
+  const { state, events } = simulation
+  Object.assign(state.interns.nia, { room: 'G1', position: { x: 1, z: 1 } })
+  Object.assign(state.interns.celeste, { room: 'G4', position: { x: 25, z: 23 } })
+  events.emit('step', { intern: 'celeste', gait: 'sprint', position: { x: 25, z: 23 } })
+  events.emit('swing', { intern: 'celeste', heavy: true })
+  events.emit('outcome', { intern: 'celeste', outcome: 'escaped' })
+  expect(names()).toEqual(['paSlot'])
+  Object.assign(state.interns.celeste, { room: 'G1', position: { x: 3, z: 1 } })
+  events.emit('step', { intern: 'celeste', gait: 'walk', position: { x: 3, z: 1 } })
+  events.emit('step', { intern: 'celeste', gait: 'walk', position: { x: 6.5, z: 1 } })
+  const [near, far] = played.slice(1).map(({ options }) => options!.gain!)
+  expect(far).toBeLessThan(near!)
+})
+
+test('the music only knows what Nia knows', () => {
+  const { simulation, frame } = follow()
+  const { state } = simulation
+  const { nia, celeste, aaron, marisol } = state.interns
+  Object.assign(nia, { room: 'G1', position: { x: 7, z: 8 }, facing: 0 })
+  for (const rival of [celeste, aaron, marisol])
+    Object.assign(rival, { room: 'G4', position: { x: 25, z: 23 }, facing: 0, gait: 'walk' })
+
+  // Searching two rooms away, then beside her.
+  celeste.mood = 'searching'
+  frame()
+  expect(levels.tense ?? 0).toBe(0)
+  Object.assign(celeste, { room: 'G1', position: { x: 7, z: 11 } })
+  frame()
+  expect(levels.tense).toBe(1)
+
+  // Sure of somebody else, with her back to Nia, and then facing Nia.
+  Object.assign(celeste, { mood: 'confirmed', facing: 0 })
+  frame()
+  expect(levels.danger ?? 0).toBe(0)
+  expect(readHud(state).isWatched).toBe(false)
+  celeste.facing = Math.PI
+  frame()
+  frame()
+  expect(levels.danger).toBe(1)
+  expect(readHud(state).isWatched).toBe(true)
+  expect(names().filter(name => name === 'spotted')).toHaveLength(1)
+})
+
+test('the shrinking safe area sounds like gas outside it and hisses at its centre', () => {
+  const { simulation, frame } = follow()
+  const { state } = simulation
+  const { nia, celeste, aaron, marisol } = state.interns
+  Object.assign(nia, { room: 'G1', position: { x: 7, z: 8 } })
+  for (const rival of [celeste, aaron, marisol]) rival.outcome = 'dead'
+  state.open = ['G1']
+  state.pocket = { room: 'G1', centre: { x: 7, z: 9 }, radius: 3, startRadius: 9, shrinksAt: 0, endsAt: 60 }
+  state.notices.push({ id: 99, at: 0, kind: 'sound', text: 'Clean air.', position: { ...state.pocket.centre } })
+  frame()
+  expect(levels.gas).toBeLessThan(1)
+  expect(names()).toEqual(['vent'])
+  state.pocket.radius = 0.5
+  for (let tick = 0; tick < 110; tick++) frame()
+  expect(levels.gas).toBe(1)
+  expect(names()).toContain('cough')
+})
+
+test('sound is asked for again until the browser allows it', () => {
+  const { sound, frame } = follow()
+  isRunning = isReady = false
+  sound.start(1)
+  expect(requests).toBe(1)
+  for (let tick = 0; tick < 130; tick++) frame()
+  expect(requests).toBeGreaterThanOrEqual(3)
+  isRunning = true
+  const before = requests
+  for (let tick = 0; tick < 130; tick++) frame()
+  expect(requests).toBe(before)
 })
 
 test('letting go of a heal cuts its sound', () => {

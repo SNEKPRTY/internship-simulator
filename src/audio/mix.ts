@@ -8,9 +8,9 @@ export type Scene = 'title' | 'opening' | 'playing' | 'paused' | 'memory' | 'end
 export interface Moment {
   readonly scene: Scene
   readonly room: RoomId
-  /** A rival has a confirmed sighting. */
+  /** Somebody sees Nia, as the screen says. */
   readonly isHunted: boolean
-  /** A warning is counting down, or a rival nearby is looking for someone. */
+  /** A warning is counting down, or Nia notices a rival who is searching. */
   readonly isUneasy: boolean
   /** How strongly gas can be heard, from 0 to 1. */
   readonly gas: number
