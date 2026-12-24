@@ -40,7 +40,7 @@
 </section>
 
 <style>
-  .film { --bar: clamp(2.9rem, 9.5vh, 6rem); position: fixed; inset: 0; overflow: hidden; }
+  .film { --bar: clamp(2.9rem, 9.5vh, 6rem); position: fixed; inset: 0; overflow: hidden; touch-action: none; }
   .fade { position: absolute; inset: 0; background: #000; pointer-events: none; animation: fade 0.8s ease-out both; }
   @keyframes fade { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }
   .bar { position: absolute; inset: auto 0 0; height: var(--bar); background: #000; animation: close 0.7s ease-out both; }
@@ -57,7 +57,7 @@
   .ways { right: var(--edge-right); gap: 0.25rem; }
   .ways button {
     min-width: 2.75rem; min-height: 2.75rem; padding: 0 0.8rem; border: 0; background: none; color: var(--paper); cursor: pointer;
-    font: 600 1rem Archivo, system-ui, sans-serif; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    font: 600 1rem Archivo, system-ui, sans-serif; touch-action: none; -webkit-tap-highlight-color: transparent;
   }
   .ways button:hover { text-decoration: underline; text-underline-offset: 0.3em; }
   .ways button:focus-visible { outline-offset: -4px; }
