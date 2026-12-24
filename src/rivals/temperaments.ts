@@ -1,7 +1,7 @@
 import type { InternId } from '../simulation/types.ts'
 
 export type RivalId = Exclude<InternId, 'nia'>
-export type Line = 'noticed' | 'heard' | 'fight' | 'yields' | 'mercy' | 'refuses'
+export type Line = 'noticed' | 'heard' | 'fight' | 'avenges' | 'guards' | 'last' | 'spares' | 'yields' | 'mercy' | 'refuses'
 
 export type Temperament = {
   /**
@@ -54,6 +54,10 @@ export const temperaments: Record<RivalId, Temperament> = {
       yields: ['Celeste: Fine. You win this one.', 'Celeste: Enough. Let’s settle this.'],
       mercy: ['Celeste: Accepted. Now you owe me.', 'Celeste: Good choice. Go.'],
       refuses: ['Celeste: That’s not enough.', 'Celeste: You have nothing I need.'],
+      avenges: ['Celeste: I haven’t forgotten what you did.'],
+      guards: ['Celeste: That way out is mine.'],
+      last: ['Celeste: Last room, Nia. There aren’t places for all of us.'],
+      spares: ['Celeste: Stay down. Next time I finish it.'],
       fight: ['Celeste: Nothing personal.', 'Celeste: There are only two offers.'],
     },
   },
@@ -68,6 +72,10 @@ export const temperaments: Record<RivalId, Temperament> = {
       yields: ['Aaron: Okay! Okay. I give up.', 'Aaron: Please stop. I’m done.'],
       mercy: ['Aaron: Just go. Please.', 'Aaron: I never wanted this.'],
       refuses: ['Aaron: I can’t. I’m sorry.', 'Aaron: I don’t believe you.'],
+      avenges: ['Aaron: You did this. Stay away from me!'],
+      guards: ['Aaron: Please don’t leave us here.'],
+      last: ['Aaron: I’m sorry. There’s nowhere left to run.'],
+      spares: ['Aaron: I’m sorry. I didn’t want that.'],
       fight: ['Aaron: Leave me alone!', 'Aaron: I said stay back!'],
     },
   },
@@ -82,6 +90,10 @@ export const temperaments: Record<RivalId, Temperament> = {
       yields: ['Marisol: Stop. I yield.', 'Marisol: That’s enough. You win.'],
       mercy: ['Marisol: Go on. Get out of here.', 'Marisol: Hands down. We’re okay.'],
       refuses: ['Marisol: Not after what you did.', 'Marisol: You had your chance.'],
+      avenges: ['Marisol: I know what you did, Nia.'],
+      guards: ['Marisol: You’re not leaving without us.'],
+      last: ['Marisol: I’m sorry, Nia. There aren’t places for all of us.'],
+      spares: ['Marisol: We’re even. Stay down.'],
       fight: ['Marisol: You don’t get to do that.', 'Marisol: This ends now.'],
     },
   },
