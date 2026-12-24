@@ -1,0 +1,392 @@
+import { expect, test } from 'bun:test'
+import mitt from 'mitt'
+import { headingOf, stepCombat } from '../combat/combat.ts'
+import { move } from '../interns/movement.ts'
+import { walk } from '../interns/walk.ts'
+import { stepLockout } from '../lockout/schedule.ts'
+import { copierPosition, roomOf } from '../simulation/geometry.ts'
+import { direction, distance } from '../simulation/points.ts'
+import { seededRandom } from '../simulation/random.ts'
+import { createSimulation } from '../simulation/simulation.ts'
+import { startState } from '../simulation/starts.ts'
+import { idleInput, tickSeconds, type GameEvents, type InternId, type Mood, type Point } from '../simulation/types.ts'
+import type { World } from '../simulation/world.ts'
+import { stepRivals } from './rivals.ts'
+
+const away: Record<InternId, Point> = {
+  nia: { x: 1, z: 1 }, celeste: { x: 25.3, z: 1 }, aaron: { x: 1, z: 23 }, marisol: { x: 25.3, z: 22.5 },
+}
+
+/** Only the named interns take part. The rest have left the contest, so each test watches one thing. */
+function stage(places: Partial<Record<InternId, Point>>, seed = 5): World {
+  const random = seededRandom(seed)
+  const state = startState(seed, 'normal', random)
+  state.pickups = []
+  for (const intern of Object.values(state.interns)) {
+    const place = places[intern.id]
+    intern.position = { ...(place ?? away[intern.id]) }
+    intern.room = roomOf(intern.position)
+    if (!place) intern.outcome = 'incapacitated'
+  }
+  return { state, random, events: mitt<GameEvents>() }
+}
+
+function run(world: World, seconds: number, each: () => void = () => undefined) {
+  for (let tick = 0; tick < Math.round(seconds / tickSeconds); tick++) {
+    each()
+    stepRivals(world, idleInput, tickSeconds)
+    stepCombat(world, idleInput, tickSeconds)
+    world.state.now += tickSeconds
+  }
+}
+
+function moodsOf(world: World, id: InternId): Mood[] {
+  const moods: Mood[] = []
+  world.events.on('mood', ({ intern, to }) => { if (intern === id) moods.push(to) })
+  return moods
+}
+
+// ---- Sight ----
+
+test('a rival notices someone in front of them, first with doubt and then for sure', () => {
+  const world = stage({ celeste: { x: 7, z: 1 }, nia: { x: 7, z: 3.9 } })
+  const moods = moodsOf(world, 'celeste')
+  run(world, 3)
+  expect(moods.slice(0, 2)).toEqual(['attention', 'confirmed'])
+  expect(world.state.interns.celeste.mood).toBe('confirmed')
+})
+
+test('a rival does not notice someone quiet behind the reception desk', () => {
+  const world = stage({ marisol: { x: 7.5, z: 2 }, nia: { x: 7.5, z: 6.3 } })
+  world.state.interns.nia.gait = 'quiet'
+  run(world, 0.8)
+  expect(world.state.interns.marisol.mood).toBe('unaware')
+})
+
+test('standing up behind the same desk gets you seen', () => {
+  const world = stage({ marisol: { x: 7.5, z: 2 }, nia: { x: 7.5, z: 6.3 } })
+  world.state.interns.nia.gait = 'walk'
+  run(world, 0.8)
+  expect(world.state.interns.marisol.mood).not.toBe('unaware')
+})
+
+// ---- Hearing and search ----
+
+test('a rival looks towards a sound, walks to it and gives up when nobody is there', () => {
+  const world = stage({ marisol: { x: 20, z: 10.5 } })
+  const moods = moodsOf(world, 'marisol')
+  run(world, tickSeconds)
+  world.events.emit('diversion', { position: copierPosition })
+  let nearest = Infinity
+  run(world, 40, () => { nearest = Math.min(nearest, distance(world.state.interns.marisol.position, copierPosition)) })
+  expect(moods.slice(0, 4)).toEqual(['attention', 'investigating', 'searching', 'unaware'])
+  expect(nearest).toBeLessThan(2)
+})
+
+test('a sound out of earshot changes nothing', () => {
+  const world = stage({ marisol: { x: 1, z: 1 } })
+  run(world, tickSeconds)
+  world.events.emit('step', { intern: 'nia', gait: 'sprint', position: { x: 25, z: 22 } })
+  run(world, 1)
+  expect(world.state.interns.marisol.mood).toBe('unaware')
+})
+
+const hearsStepsAt = (gait: 'quiet' | 'sprint') => {
+  const world = stage({ marisol: { x: 7, z: 10.5 }, nia: { x: 7, z: 3 } })
+  run(world, tickSeconds)
+  world.events.emit('step', { intern: 'nia', gait, position: { ...world.state.interns.nia.position } })
+  world.state.interns.nia.outcome = 'incapacitated'
+  run(world, 0.2)
+  return world.state.interns.marisol.mood !== 'unaware'
+}
+
+test('running carries further than creeping', () => {
+  expect([hearsStepsAt('quiet'), hearsStepsAt('sprint')]).toEqual([false, true])
+})
+
+test('the copier does not pull a rival away from someone they can see', () => {
+  const world = stage({ celeste: { x: 16, z: 14 }, nia: { x: 16, z: 18 } })
+  run(world, 1.5)
+  expect(world.state.interns.celeste.mood).toBe('confirmed')
+  world.events.emit('diversion', { position: copierPosition })
+  run(world, 0.5)
+  expect(world.state.interns.celeste.mood).toBe('confirmed')
+})
+
+test('a hunter who loses sight searches the last place and does not know where you went', () => {
+  const world = stage({ celeste: { x: 3.8, z: 2 }, nia: { x: 3.8, z: 7 } })
+  const { celeste, nia } = world.state.interns
+  nia.health = 30
+  run(world, 1.2)
+  expect(celeste.mood).toBe('confirmed')
+  // Far from every sound and sightline.
+  nia.position = { x: 25.7, z: 23.5 }
+  nia.room = 'G4'
+  run(world, 1)
+  expect(celeste.mood).toBe('searching')
+  run(world, 3)
+  expect(distance(celeste.position, { x: 3.8, z: 7 })).toBeLessThan(5)
+  run(world, 25)
+  expect(celeste.mood).not.toBe('confirmed')
+})
+
+// ---- Rotation and closing rooms ----
+
+test('a rival with nothing to do goes from room to room', () => {
+  for (const id of ['celeste', 'aaron', 'marisol'] as const) {
+    const world = stage({ [id]: { x: 7, z: 2 } })
+    const seen = new Set<string>()
+    run(world, 120, () => { seen.add(world.state.interns[id].room) })
+    expect(seen.size).toBeGreaterThanOrEqual(3)
+  }
+})
+
+test('every rival leaves a closing room in time, badly hurt and tired', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const world = stage({ celeste: { x: 25, z: 1 }, aaron: { x: 1, z: 23 }, marisol: { x: 25, z: 22 } }, seed)
+    world.state.now = 58
+    const rivals = [world.state.interns.celeste, world.state.interns.aaron, world.state.interns.marisol]
+    for (const rival of rivals) Object.assign(rival, { health: 34, stamina: 0 })
+    for (let tick = 0; tick < 60 / tickSeconds; tick++) {
+      stepRivals(world, idleInput, tickSeconds)
+      stepLockout(world, idleInput, tickSeconds)
+    }
+    expect(world.state.open.length).toBe(3)
+    for (const rival of rivals) expect([seed, rival.id, world.state.open.includes(rival.room)]).toEqual([seed, rival.id, true])
+  }
+})
+
+test('nobody wanders into a room that is closing', () => {
+  const world = stage({ celeste: { x: 17, z: 3 }, aaron: { x: 7, z: 14 }, marisol: { x: 24, z: 14 } })
+  world.state.now = 60
+  stepLockout(world, idleInput, tickSeconds)
+  const closing = world.state.warning!.closing
+  const retained = Object.values(world.state.interns).filter(each => !each.outcome && !closing.includes(each.room))
+  expect(retained.length).toBeGreaterThan(0)
+  const entered: string[] = []
+  run(world, 40, () => { for (const rival of retained) if (closing.includes(rival.room)) entered.push(rival.id) })
+  expect(entered).toEqual([])
+})
+
+// ---- Heals ----
+
+const heal = (position: Point) => ({ id: 'heal-1', item: 'heal' as const, position })
+
+test('Celeste takes a heal she can see, and the pickup is really hers', () => {
+  const world = stage({ celeste: { x: 17, z: 6.9 } })
+  world.state.pickups = [heal({ x: 16, z: 10.5 })]
+  const taken: string[] = []
+  world.events.on('pickup', ({ intern, pickup }) => taken.push(`${intern} ${pickup}`))
+  run(world, 20)
+  expect(taken).toEqual(['celeste heal-1'])
+  expect(world.state.pickups[0]!.takenBy).toBe('celeste')
+  expect(world.state.interns.celeste.carrying).toEqual(['heal'])
+})
+
+const aaronTakesHealAt = (health: number) => {
+  const world = stage({ aaron: { x: 9.5, z: 13 } })
+  world.state.interns.aaron.health = health
+  world.state.pickups = [heal({ x: 9.5, z: 15.5 })]
+  run(world, 6)
+  return world.state.pickups[0]!.takenBy === 'aaron'
+}
+
+test('Aaron leaves a heal for someone else until he is hurt', () => {
+  expect([aaronTakesHealAt(100), aaronTakesHealAt(60)]).toEqual([false, true])
+})
+
+test('a hurt rival uses a heal, and being hit first keeps it in their hands', () => {
+  const world = stage({ marisol: { x: 7, z: 2 } })
+  const { marisol } = world.state.interns
+  Object.assign(marisol, { health: 30, carrying: ['heal'] })
+  const stages: string[] = []
+  world.events.on('heal', ({ stage: name }) => stages.push(name))
+  run(world, 1)
+  expect(marisol.healProgress).toBeGreaterThan(0)
+  marisol.health = 25
+  run(world, tickSeconds)
+  expect(marisol.healProgress).toBeUndefined()
+  expect(marisol.carrying).toEqual(['heal'])
+  run(world, 8)
+  expect(marisol.health).toBe(70)
+  expect(marisol.carrying).toEqual([])
+  expect(stages).toEqual(['started', 'stopped', 'started', 'finished'])
+})
+
+// ---- Temperaments ----
+
+test('Aaron keeps away from someone he meets', () => {
+  const world = stage({ aaron: { x: 7, z: 14.5 }, nia: { x: 7, z: 16 } })
+  const { aaron, nia } = world.state.interns
+  run(world, 5)
+  expect(distance(aaron.position, nia.position)).toBeGreaterThan(5)
+})
+
+const celesteGapTo = (health: number, open: World['state']['open']) => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 21 } })
+  const { celeste, nia } = world.state.interns
+  world.state.open = open
+  nia.health = health
+  run(world, 5)
+  return distance(celeste.position, nia.position)
+}
+
+test('Celeste only sizes people up until the first room has sealed, even a badly hurt one', () => {
+  expect(celesteGapTo(30, ['G1', 'G2', 'G3', 'G4'])).toBeGreaterThan(3)
+})
+
+test('after that Celeste closes in on a weak rival', () => {
+  expect(celesteGapTo(30, ['G2', 'G3', 'G4'])).toBeLessThan(2)
+})
+
+test('an even fight waits until a second room has sealed', () => {
+  expect(celesteGapTo(100, ['G2', 'G3', 'G4'])).toBeGreaterThan(3)
+  expect(celesteGapTo(100, ['G2', 'G4'])).toBeLessThan(2)
+})
+
+test('Celeste answers a blow at any time', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 21 } })
+  const { celeste, nia } = world.state.interns
+  run(world, 0.5)
+  world.events.emit('hit', { intern: 'celeste', by: 'nia', damage: 14 })
+  run(world, 5)
+  expect(distance(celeste.position, nia.position)).toBeLessThan(2)
+})
+
+const marisolComesWhen = (isHit: boolean) => {
+  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 16, z: 21 } })
+  const { marisol, nia } = world.state.interns
+  run(world, 0.5)
+  if (isHit) world.events.emit('hit', { intern: 'marisol', by: 'nia', damage: 12 })
+  run(world, 5)
+  return distance(marisol.position, nia.position) < 2
+}
+
+test('Marisol leaves people alone until one of them hits her', () => {
+  expect([marisolComesWhen(false), marisolComesWhen(true)]).toEqual([false, true])
+})
+
+test('Marisol goes after someone she saw hurt somebody else', () => {
+  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 16, z: 20 }, aaron: { x: 17, z: 21 } })
+  world.state.interns.aaron.knockedOutUntil = 999
+  run(world, 1)
+  world.events.emit('hit', { intern: 'aaron', by: 'nia', damage: 12 })
+  run(world, 5)
+  expect(distance(world.state.interns.marisol.position, world.state.interns.nia.position)).toBeLessThan(2)
+})
+
+test('in the last room even the careful ones come for the place', () => {
+  for (const id of ['aaron', 'marisol'] as const) {
+    const world = stage({ [id]: { x: 16, z: 13 }, nia: { x: 16, z: 20 } })
+    world.state.open = ['G4']
+    run(world, 6)
+    expect(distance(world.state.interns[id].position, world.state.interns.nia.position)).toBeLessThan(2)
+  }
+})
+
+// ---- Fights ----
+
+test('Celeste beats a weak rival down and then ends their round', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 18 }, marisol: { x: 1, z: 1 } })
+  world.state.interns.nia.health = 30
+  world.state.open = ['G1', 'G2', 'G4']
+  const events: string[] = []
+  world.events.on('knockout', ({ intern, by }) => events.push(`${by} knocked out ${intern}`))
+  world.events.on('outcome', ({ intern, outcome }) => events.push(`${intern} ${outcome}`))
+  run(world, 18)
+  expect(events).toEqual(['celeste knocked out nia', 'nia incapacitated', 'celeste released', 'marisol released'])
+})
+
+test('Aaron and Marisol leave a knocked-out intern alone while other rooms are open', () => {
+  for (const id of ['aaron', 'marisol'] as const) {
+    const world = stage({ [id]: { x: 16, z: 13 }, nia: { x: 16, z: 15 } })
+    const { nia } = world.state.interns
+    nia.knockedOutUntil = 999
+    run(world, 15)
+    expect(nia.outcome).toBeUndefined()
+  }
+})
+
+const countDodges = (id: 'aaron' | 'celeste') => {
+  let count = 0
+  for (let seed = 1; seed <= 40; seed++) {
+    const world = stage({ [id]: { x: 16, z: 14 }, nia: { x: 16, z: 15.5 } }, seed)
+    world.events.on('evade', ({ intern }) => { if (intern === id) count += 1 })
+    run(world, 0.4)
+    world.events.emit('swing', { intern: 'nia', heavy: true })
+    run(world, 0.1)
+  }
+  return count
+}
+
+test('Aaron dodges heavy swings more often than Celeste', () => {
+  expect(countDodges('aaron')).toBeGreaterThan(countDodges('celeste') + 5)
+})
+
+test('a rival drops a fight to get out of a closing room', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 15 }, marisol: { x: 1, z: 1 } })
+  const { celeste, nia } = world.state.interns
+  nia.health = 100
+  world.state.now = 100
+  world.state.warning = {
+    closing: ['G4'], retained: ['G1', 'G2', 'G3'], routes: { G4: ['G4', 'G2'] }, issuedAt: 60, sealsAt: 108,
+  }
+  run(world, 7.5, () => { nia.health = 100 })
+  expect(celeste.room).not.toBe('G4')
+})
+
+// ---- The whole round ----
+
+const readsPickupFrom = (nia: Point) => {
+  const world = stage({ celeste: { x: 17, z: 6.9 }, nia })
+  world.state.pickups = [heal({ x: 16, z: 10.5 })]
+  run(world, 6)
+  expect(world.state.pickups[0]!.takenBy).toBe('celeste')
+  return world.state.notices.some(notice => notice.text === 'Celeste took the heal.')
+}
+
+test('the player reads that a rival took the heal only when they could see it', () => {
+  // Nia faces +Z in both.
+  expect([readsPickupFrom({ x: 15, z: 4 }), readsPickupFrom({ x: 1, z: 1 })]).toEqual([true, false])
+})
+
+const playRound = () => {
+  const simulation = createSimulation(21, 'normal')
+  const { nia } = simulation.state.interns
+  for (let tick = 0; tick < 100 / tickSeconds; tick++)
+    simulation.step({ ...idleInput, sprint: tick % 300 < 60, move: direction(nia.position, { x: 7, z: 8 + (tick % 600) / 60 }) })
+  return JSON.stringify(simulation.state)
+}
+
+test('a rival who knocks out or loses track of nobody still replays the same round', () => {
+  expect(playRound()).toBe(playRound())
+})
+
+test('a heading and a facing agree', () => {
+  for (const heading of [{ x: 0, z: 1 }, { x: 1, z: 0 }, { x: -0.6, z: -0.8 }]) {
+    const world = stage({ marisol: { x: 7, z: 9 } })
+    walk(world, world.state.interns.marisol, heading, 'walk', tickSeconds)
+    const back = headingOf(world.state.interns.marisol.facing)
+    expect(distance(back, heading)).toBeLessThan(1e-5)
+  }
+  expect(move({ health: 100, stamina: 100, restedFor: 9 }, 'sprint', 0).heardWithin).toBe(14)
+})
+
+test('in whole rounds no awake rival is caught by the gas, and a fight can end the run', () => {
+  const endings = new Set<string>()
+  for (let seed = 1; seed <= 6; seed++) {
+    const simulation = createSimulation(seed, 'normal')
+    const { state, events } = simulation
+    const lastKnockout = new Map<InternId, number>()
+    const caught: string[] = []
+    events.on('knockout', ({ intern }) => lastKnockout.set(intern, state.now))
+    events.on('outcome', ({ intern, outcome }) => {
+      const wasOut = state.now - (lastKnockout.get(intern) ?? -Infinity) < 25
+      if (intern !== 'nia' && outcome === 'dead' && !wasOut && !state.open.includes(state.interns[intern].room)) caught.push(intern)
+    })
+    for (let tick = 0; tick < 320 / tickSeconds && state.phase === 'playing'; tick++) simulation.step(idleInput)
+    expect([seed, caught]).toEqual([seed, []])
+    endings.add(state.lostTo ?? state.phase)
+  }
+  expect(endings).toContain('fight')
+})

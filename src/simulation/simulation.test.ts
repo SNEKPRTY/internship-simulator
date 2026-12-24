@@ -42,6 +42,8 @@ test('a severely injured player with no stamina follows the warning out in time'
   for (const at of [{ x: 1, z: 1 }, { x: 25, z: 1 }, { x: 1, z: 23 }, { x: 25, z: 22 }]) {
     const simulation = createSimulation(5, 'before-warning-severe')
     simulation.state.interns.nia.position = at
+    // This measures the route and the clock, so nobody interferes. Knocked-out rivals still count towards the crowd.
+    for (const rival of Object.values(simulation.state.interns)) if (rival.id !== 'nia') rival.knockedOutUntil = Infinity
     run(simulation, 1 / 60)
     while (!simulation.state.warning) run(simulation, tickSeconds)
     const { sealsAt, closing } = simulation.state.warning

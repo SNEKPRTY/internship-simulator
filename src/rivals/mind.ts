@@ -1,0 +1,69 @@
+import { headingOf } from '../combat/combat.ts'
+import type { RoomId } from '../office/office.ts'
+import type { Intern, InternId, Point } from '../simulation/types.ts'
+
+/** What a rival knows about one other intern. It goes stale the moment they lose sight. */
+export type Contact = {
+  /** From 0 to 1. At 1 the rival is sure who it is and where. */
+  awareness: number
+  isConfirmed: boolean
+  isVisible: boolean
+  position: Point
+  room: RoomId
+  seenAt: number
+}
+
+/** A place worth checking. */
+export type Lead = {
+  at: Point
+  from: 'glimpse' | 'sound' | 'lost sight'
+  stage: 'look' | 'go' | 'search'
+  /** When the current stage ends, for the stages that run on time. */
+  until: number
+  spot?: Point
+  restsUntil?: number
+}
+
+export type Walk = { goal: Point; path: Point[]; nextPlanAt: number; open: string }
+
+/** What a rival remembers. It is separate from the shared state, so nobody can read what only they know. */
+export type Mind = {
+  contacts: Map<InternId, Contact>
+  grudges: Map<InternId, number>
+  lead?: Lead
+  walk?: Walk
+  retreat?: Point
+  refuge?: { issuedAt: number; at: Point }
+  isLeavingFor?: number
+  stroll?: { at: Point; staysUntil?: number }
+  glance?: { towards: Point; until: number }
+  visitedAt: Map<RoomId, number>
+  heals: Map<string, Point>
+  isFetching: boolean
+  healthBefore: number
+  nextStrikeAt: number
+  nextLineAt: number
+}
+
+const minds = new WeakMap<Intern, Mind>()
+
+/** Everybody comes to where they start, and looks ahead for a moment before they move. */
+export function mindOf(intern: Intern, now: number): Mind {
+  const known = minds.get(intern)
+  if (known) return known
+  const mind: Mind = {
+    contacts: new Map(), grudges: new Map(), visitedAt: new Map(), heals: new Map(),
+    isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: 0,
+    stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
+    glance: { towards: headingOf(intern.facing), until: now + 1.2 },
+  }
+  minds.set(intern, mind)
+  return mind
+}
+
+/** A knockout wipes what they were doing. They keep grudges, rooms and the supplies they saw. */
+export function loseTrack(mind: Mind) {
+  mind.contacts.clear()
+  for (const key of ['lead', 'walk', 'retreat', 'stroll', 'glance'] as const) mind[key] = undefined
+  mind.isFetching = false
+}
