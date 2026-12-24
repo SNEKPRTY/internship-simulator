@@ -7,7 +7,7 @@ import { idleInput, type GameEvents } from '../simulation/types.ts'
 import { activeInterns, type World } from '../simulation/world.ts'
 import type { Warning } from './lockout.ts'
 import { pacingFor } from './pacing.ts'
-import { lockoutWith } from './schedule.ts'
+import { stepLockout } from './schedule.ts'
 
 const full = pacingFor(12)
 
@@ -35,8 +35,7 @@ test('five warnings come on time, stay fixed and leave connected rooms, wherever
     const random = seededRandom(seed)
     const world: World = { state: startState(seed, 'normal', random), random, events: mitt<GameEvents>() }
     const { state } = world
-    state.open = [...roomIds]
-    const step = lockoutWith(full)
+    Object.assign(state, { roundRooms: roomIds, open: [...roomIds] })
     const warnings: Warning[] = []
     world.events.on('warning', () => warnings.push(state.warning!))
     const sizes: number[] = []
@@ -49,7 +48,7 @@ test('five warnings come on time, stay fixed and leave connected rooms, wherever
         for (const intern of activeInterns(world)) intern.room = state.open[Math.floor(random() * state.open.length)]!
       }
       if (state.warning) for (const intern of activeInterns(world)) intern.room = state.warning.retained[0]!
-      step(world, idleInput, 1)
+      stepLockout(world, idleInput, 1)
     }
     expect(warnings.map(({ issuedAt }) => issuedAt)).toEqual(full.contractions.map(({ at }) => at))
     expect(sizes).toEqual([10, 8, 6, 3])

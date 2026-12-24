@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { contractions } from '../lockout/schedule.ts'
+import { oneFloor } from '../lockout/pacing.ts'
 import { exitSockets, internRadius, barriersFor, roomOf, rooms } from '../simulation/geometry.ts'
 import { findPath } from '../simulation/navigation.ts'
 import { createStillRound } from '../lockout/still-round.ts'
@@ -62,7 +62,7 @@ test('all six places in the design have a clue of their own', () => {
 
 test('no exit exists before the first room seals', () => {
   const simulation = createStillRound(7, 'normal')
-  run(simulation, contractions[0].at + contractions[0].lead - 1)
+  run(simulation, oneFloor.contractions[0].at + oneFloor.contractions[0].lead - 1)
   expect(simulation.state.exits).toBeUndefined()
 })
 

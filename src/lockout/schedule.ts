@@ -1,9 +1,8 @@
 import { advanceContest } from '../round/contest.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
-import { rooms } from '../simulation/geometry.ts'
 import { activeInterns, notify, type System } from '../simulation/world.ts'
 import { issueWarning } from './lockout.ts'
-import { pacingFor, type Pacing } from './pacing.ts'
+import { pacingFor } from './pacing.ts'
 import { stepPocket } from './pocket.ts'
 
 /**
@@ -17,15 +16,13 @@ export const warningRules = {
   finalCall: 10,
 } as const
 
-const pacing = pacingFor(rooms.length)
-export const { contractions } = pacing
-
 const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })
 const namesOf = (closing: readonly RoomId[]) => listed.format(closing.map(room => roomNames[room]))
 
-/** The lockouts for one pacing. The game uses the one that fits its floor plan. */
-export const lockoutWith = ({ contractions: steps, pocket }: Pacing): System => (world, _input, seconds) => {
+/** Warn, seal and shrink, at the times that fit the size of the office this round began with. */
+export const stepLockout: System = (world, _input, seconds) => {
   const { state } = world
+  const { contractions: steps, pocket } = pacingFor(state.roundRooms.length)
   const next = steps.find(({ keep }) => keep < state.open.length)
   if (next && !state.warning && state.now >= next.at) {
     const open = new Set(state.open)
@@ -47,5 +44,3 @@ export const lockoutWith = ({ contractions: steps, pocket }: Pacing): System => 
   const route = state.warning?.routes[state.interns.nia.room]
   state.nextRoom = route?.[1]
 }
-
-export const stepLockout = lockoutWith(pacing)

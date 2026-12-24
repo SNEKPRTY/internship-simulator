@@ -1,5 +1,4 @@
 import { combatRules } from '../combat/combat.ts'
-import { rooms } from '../simulation/geometry.ts'
 import { distance } from '../simulation/points.ts'
 import type { Intern, InternId } from '../simulation/types.ts'
 import { isKnockedOut, type World } from '../simulation/world.ts'
@@ -20,7 +19,7 @@ const stanceRules = {
 /** With one room left there is nowhere to step aside to, and both places are still to be won. */
 export const isLastRoom = ({ state }: World) => state.open.length === 1
 
-const sealedRooms = ({ state }: World) => rooms.length - state.open.length
+const sealedRooms = ({ state }: World) => state.roundRooms.length - state.open.length
 
 /** What a glance at somebody says about the odds. The first seal opens the hunt, and each later one makes waiting worse. */
 function edgeOver(world: World, rival: Intern, other: Intern): number {

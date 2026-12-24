@@ -12,13 +12,13 @@ export type Pacing = {
   pocket: { waitSeconds: number; shrinkSeconds: number }
 }
 
-/** One floor plays a short round. */
-const oneFloor: Pacing = {
+/** One floor plays a short round. Its last room empties at under 0.3 metres a second, so even a severely injured intern keeps ahead quietly. */
+export const oneFloor: Pacing = {
   contractions: [{ at: 60, keep: 3, lead: 30 }, { at: 150, keep: 2, lead: 30 }, { at: 240, keep: 1, lead: 30 }],
   pocket: { waitSeconds: 20, shrinkSeconds: 60 },
 }
 /** Three floors play the full round from the design, 35 to 50 minutes when nobody ends it early. */
-const threeFloors: Pacing = {
+export const threeFloors: Pacing = {
   contractions: [
     { at: 7 * 60, keep: 10, lead: 75 },
     { at: 14 * 60, keep: 8, lead: 75 },

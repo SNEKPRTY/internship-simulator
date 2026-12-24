@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { barriersFor, internRadius, keepClear } from './geometry.ts'
 import { findPath } from './navigation.ts'
 import { direction, distance } from './points.ts'
-import { contractions } from '../lockout/schedule.ts'
+import { oneFloor } from '../lockout/pacing.ts'
 import { routeTo, type RoomId } from '../office/office.ts'
 import { createSimulation } from './simulation.ts'
 import { idleInput, startKinds, tickSeconds, type Simulation } from './types.ts'
@@ -64,14 +64,14 @@ test('a severely injured player with no stamina can leave any closing room in ti
           Object.assign(other, { room: goal, position: { x: 7, z: 6 }, knockedOutUntil: Infinity })
         Object.assign(state, {
           open: [...open],
-          warning: { closing: [room], retained: open.filter(each => each !== room), routes: { [room]: route }, issuedAt: 0, sealsAt: contractions[0].lead },
+          warning: { closing: [room], retained: open.filter(each => each !== room), routes: { [room]: route }, issuedAt: 0, sealsAt: oneFloor.contractions[0].lead },
         })
         run(simulation, 6)
         expect(nia.room).toBe(room)
         followRoute(simulation)
         expect(nia.room).toBe(goal)
         expect(nia.outcome).toBeUndefined()
-        expect(contractions[0].lead - state.now).toBeGreaterThan(5)
+        expect(oneFloor.contractions[0].lead - state.now).toBeGreaterThan(5)
       }
 })
 

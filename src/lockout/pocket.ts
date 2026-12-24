@@ -4,10 +4,9 @@ import { distance } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
 import type { GameState, Intern, InternId, Point, Pocket } from '../simulation/types.ts'
 import { activeInterns, notify, type World } from '../simulation/world.ts'
-import { pacingFor, type Pacing } from './pacing.ts'
+import type { Pacing } from './pacing.ts'
 
-/** On one floor the last room empties at under 0.3 metres a second. A severely injured intern is faster even when quiet. */
-export const pocketRules = { ...pacingFor(rooms.length).pocket, clearFloor: 1, cueEvery: 15 } as const
+export const pocketRules = { clearFloor: 1, cueEvery: 15 } as const
 
 /** Whether gas reaches an intern now, in a sealed room or outside the last safe pocket. */
 export const isInGas = ({ open, pocket }: GameState, intern: Intern) =>

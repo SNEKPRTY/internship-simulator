@@ -1,4 +1,5 @@
-import plan from './ground-floor.json' with { type: 'json' }
+import plan from './building.json' with { type: 'json' }
+import { beyond } from './beyond.ts'
 import { Kit, type Turn } from './kit.ts'
 import * as prop from './props.ts'
 
@@ -68,13 +69,13 @@ function lobby() {
   tube(k, 5, 11, top, 0, 0.8, 1)
   column(k, 'column-a', top); column(k, 'column-b', top)
 
-  counter(k, 'reception', L.steel, L.walnut)
+  counter(k, 'reception', L.brushed, L.brushed)
   const desk = footprint('reception')
   prop.monitor(k.at(6.6, desk.height, 5, 2)); prop.monitor(k.at(8.2, desk.height, 5, 2))
   prop.deskLamp(k.at(9.6, desk.height, 5.1)); glow(9.6, desk.height + 0.25, 5.1, warm, 2.6)
   prop.binders(k.at(5.2, desk.height, 5), 6); prop.papers(k.at(7.4, desk.height, 5.35))
   prop.chair(k.at(6.6, 0, 4.2), L.charcoal); prop.chair(k.at(8.2, 0, 4.2, 1), L.charcoal)
-  put(k, 'gate-post').box(L.steel, -0.15, 0, -0.32, 0.15, 0.97, 0.32, 0.02).box(L.black, -0.13, 0.971, -0.3, 0.13, 0.995, 0.3).box(L.amber, -0.05, 0.996, -0.24, 0.05, 1.003, -0.14)
+  put(k, 'gate-post').box(L.brushed, -0.15, 0, -0.32, 0.15, 0.97, 0.32, 0.02).box(L.black, -0.13, 0.971, -0.3, 0.13, 0.995, 0.3).box(L.amber, -0.05, 0.996, -0.24, 0.05, 1.003, -0.14)
   put(k, 'gate')
   for (const s of [-1, 1]) k.tube(L.chrome, 0.026, [[s * 0.72, 0.26, 0], [s * 0.72, 0.81, 0], [s * 0.04, 0.81, 0], [s * 0.04, 0.26, 0], [s * 0.72, 0.26, 0]])
 
@@ -105,8 +106,8 @@ function lobby() {
 
   prop.sofa(put(k, 'lobby-sofa', 1), 2.4)
   prop.plant(put(k, 'lobby-plant-a'), true); prop.plant(put(k, 'lobby-plant-b'), true)
-  prop.print(k.at(0.012, 1.4, 6.6, 1), 2.6, 1.9, 0); prop.print(k.at(13.988, 1.3, 6, 3), 2.4, 1.7, 1); prop.clock(k.at(5.9, 2.4, 0.012, 2))
-  prop.extinguisher(k.at(13.988, 0, 4.7, 3)); prop.binBag(k.at(0.55, 0, 8.3))
+  prop.print(k.at(0.012, 1.4, 6.6, 1), 2.6, 1.9, 0); prop.print(k.at(13.988, 1.3, 5.6, 3), 1.5, 1.6, 1); prop.clock(k.at(5.9, 2.4, 0.012, 2))
+  prop.extinguisher(k.at(13.988, 0, 4.6, 3)); prop.binBag(k.at(0.55, 0, 8.3))
   return k
 }
 
@@ -130,12 +131,35 @@ function meeting() {
   for (let i = 1; i < 4; i++) k.box(L.frame, -side.width / 2 + i * side.width / 4 - 0.004, 0.05, -side.depth / 2 - 0.004, -side.width / 2 + i * side.width / 4 + 0.004, side.height - 0.04, -side.depth / 2 - 0.0005)
   prop.deskLamp(k.at(15.8, side.height, 0.5)); glow(15.8, side.height + 0.25, 0.5, warm, 2.2)
   k.at(16.7, 1.25, 0.012, 2).box(L.black, -0.8, 0, -0.06, 0.8, 0.95, 0).box(L.screen, -0.77, 0.03, -0.066, 0.77, 0.92, -0.061)
-  k.at(23, 1.1, 0.012, 2); shutteredWindow(k, 3.4, 1.8)
+  lookBeyond(k)
   prop.sofa(put(k, 'meeting-sofa'), 2)
   prop.plant(put(k, 'meeting-plant-a')); prop.plant(put(k, 'meeting-plant-b'))
-  prop.print(k.at(18.5, 1.3, 11.988), 1.9, 1.3, 1); prop.print(k.at(14.012, 1.3, 7.4, 1), 2.2, 1.5, 0); prop.clock(k.at(25.988, 2.5, 9.6, 3))
+  prop.print(k.at(18.5, 1.3, 11.988), 1.9, 1.3, 1); prop.print(k.at(14.012, 1.3, 5.4, 1), 1.6, 1.4, 0); prop.clock(k.at(25.988, 2.5, 9.6, 3))
   prop.servicePanel(k.at(25.988, 0, 1.2, 3))
   return k
+}
+
+/** The window that should face the street, and the corridor it shows instead. */
+function lookBeyond(k: Kit) {
+  const { x0, x1, ceiling, length, window } = beyond, middle = (x0 + x1) / 2, half = (x1 - x0) / 2
+  prop.glazing(k.at(middle, 0, 0), window.x1 - window.x0, window.sill, window.top, 0.16)
+  // The same bay again and again, much further than the building goes. The lights give out one by one.
+  const bay = 4.2
+  for (let i = 0; i * bay + 3 < length; i++) {
+    const z = -2.6 - i * bay, isLit = i !== 3 && i < 6
+    k.at(middle, ceiling, z, 1).box(L.cream, -0.62, -0.05, -0.16, 0.62, -0.002, 0.16)
+    k.box(isLit ? L.tube : L.dusk, -0.56, -0.06, -0.11, 0.56, -0.051, 0.11)
+    if (isLit) lamps.push({ x: middle, y: ceiling - 0.09, z, width: 0.22, depth: 1.12, colour: daylight, power: 6.5 - i * 0.5 })
+    for (const [x, turn] of [[x0, 1], [x1, 3]] as const) {
+      k.at(x, 0, z - 1.6, turn).box(L.frame, -0.53, 0.001, -0.05, 0.53, 2.16, -0.002).box(i % 3 === 1 ? L.steelDark : L.oak, -0.47, 0.01, -0.07, 0.47, 2.1, -0.051).box(L.chrome, 0.34, 1, -0.1, 0.4, 1.05, -0.071)
+      if (i % 2 === 0) prop.print(k.at(x + (turn === 1 ? 0.012 : -0.012), 1.25, z + 0.7, turn), 0.8, 1, i / 2)
+    }
+  }
+  // At the far end, the light over a door is on.
+  k.at(middle, 0, -length, 2).box(L.frame, -0.6, 0.001, -0.06, 0.6, 2.2, -0.002).box(L.steelDark, -0.53, 0.01, -0.08, 0.53, 2.13, -0.061)
+  k.box(L.amber, -0.16, 2.34, -0.12, 0.16, 2.46, -0.002)
+  glow(middle, 2.3, 0.45 - length, amber, 7)
+  for (const x of [-1, 1]) k.at(middle + x * half, 0, -length / 2, x < 0 ? 1 : 3).box(L.frame, -length / 2, 0, -0.02, length / 2, 0.11, -0.002)
 }
 
 function admin() {
@@ -194,6 +218,10 @@ const kits = [lobby(), meeting(), admin(), mailroom()]
 for (const { a, b, height } of plan.portals) {
   const isAcross = a[1] === b[1]
   prop.doorway(kits[0]!.at((a[0]! + b[0]!) / 2, 0, (a[1]! + b[1]!) / 2, isAcross ? 0 : 1), 2, height)
+}
+for (const { a, b, sill, height } of plan.windows) {
+  const isAcross = a[1] === b[1]
+  prop.glazing(kits[0]!.at((a[0]! + b[0]!) / 2, 0, (a[1]! + b[1]!) / 2, isAcross ? 0 : 1), Math.abs(a[0]! - b[0]!) + Math.abs(a[1]! - b[1]!), sill, sill + height)
 }
 for (const [index, { loop }] of plan.sectors.entries()) prop.skirtRoom(kits[index]!, loop as [number, number][], plan.portals)
 

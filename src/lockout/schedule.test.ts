@@ -6,7 +6,10 @@ import { findPath, pathLength } from '../simulation/navigation.ts'
 import { direction, distance } from '../simulation/points.ts'
 import { createStillRound } from './still-round.ts'
 import { idleInput, tickSeconds, type Point, type Simulation } from '../simulation/types.ts'
-import { contractions, warningRules } from './schedule.ts'
+import { oneFloor } from './pacing.ts'
+import { warningRules } from './schedule.ts'
+
+const { contractions } = oneFloor
 
 const ground: RoomId[] = ['G1', 'G2', 'G3', 'G4']
 /** A clear place near the middle of each room. */

@@ -11,6 +11,7 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
+import { beyond, beyondSector } from './beyond.ts'
 import { catalogue, lamps } from './dressing.ts'
 import { findCovered, gather, lightDirectly, makeTracer, spreadLight, type Mesh } from './trace.ts'
 
@@ -27,7 +28,7 @@ const [folder] = process.argv.slice(2)
 
 /** Which procedural texture each finish uses in the game. */
 const looks: Record<string, string> = {
-  concrete: 'concrete', tile: 'tile', fabric: 'fabric', plaster: 'plaster', wood: 'wood', steel: 'steel', shutter: 'steel',
+  concrete: 'concrete', tile: 'tile', fabric: 'fabric', plaster: 'plaster', wood: 'wood', steel: 'steel', shutter: 'brushed',
   chrome: 'steel', brass: 'steel', iron: 'paint', rubber: 'paint', enamel: 'paint', glass: 'glass', emissive: 'glow',
 }
 
@@ -79,6 +80,8 @@ async function readBuild(build: string): Promise<Shape> {
   const shape = new Shape()
   const { quads, tris } = JSON.parse(readFileSync(join(build, 'surfaces.json'), 'utf8')) as { quads: Quad[], tris: Quad[] }
   for (const { role, verts, normal, material, tint } of [...quads, ...tris]) {
+    // The dressing draws its own panes and frames.
+    if (role === 'portal-mid' || material === 'glass') continue
     const faces = verts.length === 4 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]
     for (const face of faces) {
       const corners = face.map(i => verts[i]!)
@@ -117,8 +120,8 @@ async function share(mesh: Mesh, pass: number, light: Float32Array): Promise<Flo
 }
 
 /** Everything that changes the picture. A test compares it, so a changed plan cannot ship with an old bake. */
-export const sourceHash = () => createHash('sha256').update(readFileSync(new URL('./ground-floor.json', import.meta.url)))
-  .update(JSON.stringify(catalogue)).update(JSON.stringify(lamps)).digest('hex')
+export const sourceHash = () => createHash('sha256').update(readFileSync(new URL('./building.json', import.meta.url)))
+  .update(JSON.stringify(catalogue)).update(JSON.stringify(lamps)).update(JSON.stringify(beyondSector)).digest('hex')
 
 async function main() {
   if (!folder) throw new Error('Use: node plans/bake.ts <EnvironmentBuilder V2 folder>')
@@ -130,8 +133,16 @@ async function main() {
   // The dressing draws every piece in detail. With the plain blocks left in, the builder would remove any detailed face
   // that lies flush with one, such as a table top.
   const plan = join(work, 'plan.json')
-  const full = JSON.parse(readFileSync(new URL('./ground-floor.json', import.meta.url), 'utf8')) as object
-  writeFileSync(plan, JSON.stringify({ ...full, pieces: [] }))
+  const { windows, ...full } = JSON.parse(readFileSync(new URL('./building.json', import.meta.url), 'utf8')) as
+    { windows: object[], sectors: object[], portals: object[] }
+  const view = {
+    id: 'beyond-glass', kind: 'window', from: beyond.room, to: 'beyond', a: [beyond.window.x0, 0], b: [beyond.window.x1, 0],
+    sill: beyond.window.sill, height: beyond.window.top - beyond.window.sill,
+  }
+  writeFileSync(plan, JSON.stringify({
+    ...full, pieces: [], sectors: [...full.sectors, beyondSector],
+    portals: [...full.portals, ...windows, view],
+  }))
   execFileSync(process.execPath, [join(resolve(folder), 'tools/build.ts'), build, plan, '--anatomy', blueprints], { stdio: 'inherit' })
   const shape = await readBuild(build)
   rmSync(work, { recursive: true })

@@ -1,6 +1,6 @@
 import type { RoomId } from '../office/office.ts'
 import { endFor } from '../round/contest.ts'
-import { exitSockets, rooms } from '../simulation/geometry.ts'
+import { exitSockets } from '../simulation/geometry.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
 import { distance, length } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
@@ -135,7 +135,7 @@ export const stepExits: System = (world, input, seconds) => {
   const { state } = world
   const { nia } = state.interns
   stopIdleWork(world, seconds)
-  if (!state.exits && state.open.length < rooms.length) openExits(world)
+  if (!state.exits && state.open.length < state.roundRooms.length) openExits(world)
   for (const exit of state.exits ?? [])
     if (exit.state === 'live' && !state.open.includes(exit.room)) exit.state = 'sealed'
   giveClues(world)
