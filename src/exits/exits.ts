@@ -63,7 +63,8 @@ export function canNoticeExit({ state }: World, intern: Intern, exit: HiddenExit
     hasClearView(intern.position, { position: exit.position, isQuiet: false }, state)
 }
 
-const exitInReach = ({ state }: World, intern: Intern) =>
+/** The unlocked way out beside somebody. For Nia it comes before items and shelves, which would hide its prompt. */
+export const exitInReach = ({ state }: World, intern: Intern) =>
   canAct(intern) ? state.exits?.find(exit =>
     exit.state === 'live' && state.open.includes(exit.room) && exit.room === intern.room &&
     distance(exit.position, intern.position) <= exitRules.reach) : undefined

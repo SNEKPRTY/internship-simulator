@@ -30,7 +30,7 @@
   const captions = $derived(mostUseful(
     session.captions.filter(caption => isShown(caption, session.settings.captions)), isFighting || hud?.prompt || hud?.offer || hint ? 1 : 2))
   const watchWords = { attacks: 'is fighting you', watches: 'sees you', helps: 'is with you' }
-  const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Press once') : hud?.prompt?.text)
+  const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Tap once') : hud?.prompt?.text)
   const hitTurn = $derived(hud?.hitBy && bearing(hud.player.position, hud.hitBy.from, yaw))
   const cueTurn = $derived(session.cue && hud && bearing(hud.player.position, session.cue.from, yaw))
 </script>

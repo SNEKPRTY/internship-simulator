@@ -1,4 +1,5 @@
 import { isBusy } from '../combat/fighters.ts'
+import { exitInReach } from '../exits/exits.ts'
 import { walk } from '../interns/walk.ts'
 import { dropItem, handOf, loseItem, takeItem } from '../items/inventory.ts'
 import { itemNames, itemRules, withArticle } from '../items/rules.ts'
@@ -19,7 +20,7 @@ const pickupInReach = ({ state }: World): Pickup | undefined => {
 /** Take what is in reach. With full hands, the prompt says what would stay behind. */
 function offerPickup(world: World) {
   const { nia } = world.state.interns
-  const pickup = nia.surrender ? undefined : pickupInReach(world)
+  const pickup = nia.surrender || exitInReach(world, nia) ? undefined : pickupInReach(world)
   if (!pickup) return
   const name = itemNames[pickup.item]
   const hand = nia.carrying.length < itemRules.slots ? undefined : handOf(nia)

@@ -353,3 +353,16 @@ test('nobody who stands at a live exit hears its clue, because the prompt alread
   expect(simulation.state.prompt?.action).toBe('exit')
   expect(texts(simulation).slice(before)).not.toContain(exitClues[exit.room]!.text)
 })
+
+test('an unlocked way out comes before an item that lies beside it, and one press never does both', () => {
+  const simulation = withExits()
+  const { state } = simulation
+  const [exit] = exitsOf(simulation)
+  place(simulation, 'nia', exit.position)
+  state.pickups.push({ id: 'radio beside it', item: 'radio', position: { ...exit.position } })
+  run(simulation, 0.1)
+  expect(state.prompt?.action).toBe('exit')
+  run(simulation, 1, hold)
+  expect(state.interns.nia.carrying).toEqual([])
+  expect(state.interns.nia.exitProgress).toBeGreaterThan(0)
+})

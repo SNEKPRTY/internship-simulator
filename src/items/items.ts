@@ -1,4 +1,5 @@
 import { isBusy } from '../combat/fighters.ts'
+import { exitInReach } from '../exits/exits.ts'
 import { offerAction } from '../player/action.ts'
 import { length } from '../simulation/points.ts'
 import type { GameState, Input, Shelf } from '../simulation/types.ts'
@@ -20,7 +21,7 @@ function search(world: World, input: Input, seconds: number) {
     stopSearch(world, nia, current)
   }
   const shelf = shelfInReach(world, nia)
-  if (!shelf || isBusy(world, nia) || nia.finishing || nia.healProgress !== undefined) return
+  if (!shelf || exitInReach(world, nia) || isBusy(world, nia) || nia.finishing || nia.healProgress !== undefined) return
   const prompt = { action: 'search', text: `Hold to search the ${shelf.name}`, label: 'Search' } as const
   if (offerAction(world, prompt, shelf.id)) searches.set(state, shelf)
   if (searches.get(state) !== shelf || !state.prompt || state.prompt.action !== 'search') return
