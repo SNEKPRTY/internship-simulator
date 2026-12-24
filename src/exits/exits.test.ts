@@ -313,6 +313,21 @@ test('after the first room shuts, a bolted way out counts down without repeating
   expect(told).toEqual(['A hidden way out, bolted. Two of these unlock in 40 seconds.'])
 })
 
+test('a bolted way out in a sealed room promises nothing', () => {
+  // The lobby has no way out, so take the first round that seals another room.
+  const sealed = [1, 2, 3, 4, 5, 6, 7, 8].map(seed => {
+    const simulation = createStillRound(seed, 'normal')
+    const { state } = simulation
+    while (state.open.length === rooms.length) run(simulation, tickSeconds)
+    return { simulation, socket: Object.entries(exitSockets).find(([room]) => !state.open.includes(room as RoomId))?.[1] }
+  }).find(({ socket }) => socket)!
+  const { simulation, socket } = sealed
+  place(simulation, 'nia', socket!)
+  run(simulation, 0.5)
+  expect(texts(simulation).filter(text => text.includes('unlock in'))).toEqual([])
+  expect(texts(simulation)).toContain('This way out stays bolted. Look in another room.')
+})
+
 test('nobody who stands at a live exit hears its clue, because the prompt already says what it is', () => {
   const simulation = withExits()
   const [exit] = exitsOf(simulation)
