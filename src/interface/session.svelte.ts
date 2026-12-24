@@ -9,6 +9,7 @@ import { steerMenu } from './menus.ts'
 import { settingsStore } from './settings.ts'
 import { exposeTestHook } from './test-hook.ts'
 import { Sound } from '../audio/sound.ts'
+import { direction, facingOf } from '../simulation/points.ts'
 import { missingFile } from '../story/missing-file.ts'
 
 export type Phase = 'title' | 'opening' | 'playing' | 'paused' | 'memory' | 'ending' | 'result'
@@ -143,6 +144,10 @@ export class Session {
     this.#sceneFinished = true
     this.scene = undefined
     this.phase = 'playing'
+    // Whoever waits for an answer is in the picture when the round goes on.
+    const { offer, interns } = this.state
+    if (offer.state === 'open' && offer.terms)
+      this.controls.yaw = facingOf(direction(interns.nia.position, interns[offer.terms.offeredBy].position))
     this.#tick(idleInput)
     if (this.phase === 'playing') this.play()
   }
@@ -259,7 +264,7 @@ export class Session {
     else if (state.scenes.playing) {
       this.scene = state.scenes.playing
       // The scene says its own lines.
-      this.captions = []
+      this.captions = this.captions.filter(({ kind }) => kind !== 'speech')
       this.#stopFor('memory')
     }
   }
