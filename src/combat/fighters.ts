@@ -1,0 +1,66 @@
+import { roomOf } from '../simulation/geometry.ts'
+import { hasClearView } from '../simulation/perception.ts'
+import { direction, distance, dot } from '../simulation/points.ts'
+import type { Intern, InternId, Point } from '../simulation/types.ts'
+import { canAct, isKnockedOut, type World } from '../simulation/world.ts'
+import type { FinisherKind } from './rules.ts'
+
+/** What one intern is in the middle of. The shared state only shows the end times that others need. */
+export type Fighter = {
+  blow?: { heavy: boolean; landsAt: number }
+  dash?: Point
+  staggeredUntil?: number
+  finisher?: { target: Intern; kind: FinisherKind; startedAt: number }
+}
+const fighters = new WeakMap<Intern, Fighter>()
+
+export function fighterOf(intern: Intern): Fighter {
+  const known = fighters.get(intern)
+  if (known) return known
+  const fighter: Fighter = {}
+  fighters.set(intern, fighter)
+  return fighter
+}
+
+/** Whether an attack, an evade or a stagger holds someone. They cannot walk or start anything else. */
+export function isBusy({ state: { now } }: World, intern: Intern): boolean {
+  const ends = [intern.attackingUntil, intern.evadingUntil, fighterOf(intern).staggeredUntil]
+  return ends.some(end => end !== undefined && end > now)
+}
+
+/** Drop whatever somebody was doing. Stamina that is already spent stays spent. */
+export function interrupt(world: World, intern: Intern): void {
+  const fighter = fighterOf(intern)
+  if (intern.healProgress !== undefined) world.events.emit('heal', { intern: intern.id, stage: 'stopped' })
+  fighter.blow = fighter.dash = fighter.finisher = undefined
+  intern.attackingUntil = intern.evadingUntil = intern.healProgress = undefined
+}
+
+const rounded = (value: number) => Math.round(value * 1e6) / 1e6
+/** The opposite of `facingOf`. It rounds for the same reason. */
+export const headingOf = (facing: number): Point => ({ x: rounded(Math.sin(facing)), z: rounded(Math.cos(facing)) })
+
+/** Low furniture does not stop an arm. Walls, shut doors and tall furniture do. */
+export const canReach = ({ state }: World, from: Intern, to: Intern, metres: number) =>
+  distance(from.position, to.position) <= metres
+  && hasClearView(from.position, { position: to.position, isQuiet: false }, state.open)
+
+const nearest = (from: Intern, choices: Intern[]): Intern | undefined =>
+  choices.toSorted((left, right) => distance(from.position, left.position) - distance(from.position, right.position))[0]
+
+/** The nearest standing opponent in reach. `cone` is the cosine of the widest angle from the facing. */
+export function opponentInReach(world: World, attacker: Intern, metres: number, cone: number): Intern | undefined {
+  const heading = headingOf(attacker.facing)
+  return nearest(attacker, Object.values(world.state.interns).filter(other =>
+    other !== attacker && canAct(other) && canReach(world, attacker, other, metres)
+    && (distance(attacker.position, other.position) < 0.2
+      || dot(heading, direction(attacker.position, other.position)) >= cone)))
+}
+
+/** The nearest knocked-out intern in reach, on any side. */
+export const downedInReach = (world: World, attacker: Intern, metres: number): Intern | undefined =>
+  nearest(attacker, Object.values(world.state.interns).filter(other =>
+    other !== attacker && !other.outcome && isKnockedOut(other) && canReach(world, attacker, other, metres)))
+
+export const placeOf = ({ position }: Intern) => ({ position, room: roomOf(position) })
+export const nameOf = (id: InternId) => id[0]!.toUpperCase() + id.slice(1)
