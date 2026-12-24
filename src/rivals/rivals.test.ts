@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import mitt from 'mitt'
-import { headingOf, isBusy, stepCombat, strike } from '../combat/combat.ts'
+import { combatRules, headingOf, isBusy, stepCombat, strike } from '../combat/combat.ts'
 import { move } from '../interns/movement.ts'
 import { walk } from '../interns/walk.ts'
 import { stepLockout } from '../lockout/schedule.ts'
@@ -11,6 +11,7 @@ import { createSimulation } from '../simulation/simulation.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type HiddenExit, type InternId, type Mood, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
+import { mindOf } from './mind.ts'
 import { stepRivals } from './rivals.ts'
 import { temperaments } from './temperaments.ts'
 
@@ -482,6 +483,30 @@ test('Celeste leaves the first person she knocks out, and only finishes it the s
 
 test('somebody beaten once has time to wake and get away before Celeste comes for them again', () => {
   expect(metCelesteWeak(true, 45).knockedOutUntil).toBeUndefined()
+})
+
+test('after every knockout Nia gets a moment on her feet before the same rival hits her again', () => {
+  const world = stage({ yara: { x: 16, z: 13 }, nia: { x: 16, z: 14.4 } })
+  const { nia, yara } = world.state.interns
+  const { seconds, wakesWith } = combatRules.knockout
+  world.state.open = ['G2', 'G3', 'G4']
+  mindOf(yara, 0).beaten.add('nia')
+  Object.assign(nia, { knockedOutUntil: seconds, health: wakesWith })
+  run(world, tickSeconds)
+  world.events.emit('knockout', { intern: 'nia', by: 'yara' })
+  run(world, seconds)
+  nia.knockedOutUntil = undefined
+  let hits = 0
+  world.events.on('hit', () => { hits++ })
+  // Yara may have walked on, so put her back.
+  const meetFor = (time: number) => {
+    Object.assign(yara, { position: { x: 16, z: 13 }, room: 'G4', facing: 0 })
+    run(world, time)
+    return hits
+  }
+  expect(meetFor(14)).toBe(0)
+  run(world, 1)
+  expect(meetFor(5)).toBeGreaterThan(0)
 })
 
 /** Whether a rival ends the round of a downed Nia while every room is open. */

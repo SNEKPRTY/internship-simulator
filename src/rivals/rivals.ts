@@ -35,6 +35,8 @@ const actRules = {
   sparesFor: 20,
   /** Somebody beaten once is left alone until they have woken and had time to leave. */
   sparesBeatenFor: combatRules.knockout.seconds + 60,
+  /** After any later knockout they get this long, counted from the knockout. */
+  pausesFor: combatRules.knockout.seconds + 15,
   /** The least and most seconds they stand over somebody before they act. */
   hesitates: [1.5, 3],
   /** A beat to see the attack coming when they close in. */
@@ -294,6 +296,7 @@ function takeStock({ world, rival, mind, temperament }: Turn, knockouts: readonl
       mind.spared.delete(victim)
     }
     if (!mind.beaten.has(victim)) mind.spared.set(victim, world.state.now + actRules.sparesBeatenFor)
+    else mind.pauses.set(victim, world.state.now + actRules.pausesFor)
     mind.beaten.add(victim)
   }
 }
