@@ -56,7 +56,10 @@ export type GameState = {
   /** The next room on the player's way to safety, when their room is closing. */
   nextRoom?: RoomId
   pickups: Pickup[]
-  exit?: HiddenExit
+  /** Two of them once the first room has sealed. */
+  exits?: HiddenExit[]
+  /** When the copier last ran on the round clock. */
+  copierRanAt?: number
   offer: Offer
   scenes: SceneQueue
   notices: Notice[]

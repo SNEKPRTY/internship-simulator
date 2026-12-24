@@ -15,7 +15,7 @@ Coordinates are metres. Y is up. Facing and yaw are radians: 0 looks along +Z an
 | Browser suite | `e2e/`, `playwright.config.ts`, `docs/playtest-plan.md` | One short test |
 | Rivals | `src/rivals/` | Rivals only leave a closing room |
 | Combat | `src/combat/` | Nothing happens |
-| Lockout and hidden exits | `src/lockout/`, `src/exits/` | Three warnings at fixed times, no hidden exits |
+| Lockout and hidden exits | `src/lockout/`, `src/exits/` | Working. The rooms have no art for the exits yet |
 | Interface | `src/interface/App.svelte`, new components beside it, `controls.ts`, `hud.ts`, `menus.ts`, `settings.ts`, `style.css` | Plain text and buttons |
 | Story | `src/story/`, new screens in `src/interface/story/` | Scenes can play, but nobody makes the offer |
 
@@ -23,7 +23,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 ## Rules
 
-`src/simulation/simulation.ts` runs the systems in a fixed order: player, rivals, combat, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
+`src/simulation/simulation.ts` runs the systems in a fixed order: player, exits, rivals, combat, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
 
 - Use `world.random` for every choice.
 - Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.
