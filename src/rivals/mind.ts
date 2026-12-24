@@ -57,7 +57,10 @@ export type Mind = {
   /** When they will next think of shutting a door behind them. */
   nextShutAt?: number
   retreat?: Point
-  refuge?: { issuedAt: number; at: Point }
+  /** When they picked that place. */
+  retreatsSince?: number
+  /** `isStepping` lasts from the doorway of a closing room until they reach the place. */
+  refuge?: { issuedAt: number; at: Point; isStepping?: boolean }
   isLeavingFor?: number
   stroll?: { at: Point; staysUntil?: number }
   /** A shelf they mean to look through. */

@@ -51,7 +51,8 @@ test('J11 a defeat gives its cause, and the keyboard alone restarts the round', 
 })
 
 test('J11b the long shift plays the whole building, and so does its next try', async ({ page, game }) => {
-  await game.open()
+  // A Nia who only stands there loses this round.
+  await game.open(1)
   await expect(page.getByRole('button', { name: words.start })).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('button', { name: words.startLong })).toBeFocused()

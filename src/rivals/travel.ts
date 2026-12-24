@@ -24,11 +24,16 @@ const vaultSaves = 2.5
 const standsOff = internRadius + 0.1
 const nowhere: Point = { x: 0, z: 0 }
 
+/** Somebody in an open room only has to mind the doorway of a closing one in the last seconds. */
+const clearsDoorwayFor = 5
+
 /** Whether a sealing door could still catch them. */
 export function isExposed(world: World, rival: Intern): boolean {
-  const closing = world.state.warning?.closing
-  if (!closing) return false
-  return closing.includes(rival.room) || doors.some(door =>
+  const { warning, now } = world.state
+  if (!warning) return false
+  const { closing, sealsAt } = warning
+  if (closing.includes(rival.room)) return true
+  return sealsAt - now < clearsDoorwayFor && doors.some(door =>
     door.between.includes(rival.room) && door.between.some(room => closing.includes(room)) &&
     distance(rival.position, doorCentre(door)) < nearDoor + distance(door.a, door.b) / 2)
 }
