@@ -260,10 +260,11 @@ test('Aaron keeps away from someone he meets', () => {
   expect(distance(aaron.position, nia.position)).toBeGreaterThan(5)
 })
 
-const celesteGapTo = (health: number, open: World['state']['open']) => {
+const celesteGapTo = (health: number, open: World['state']['open'], now = 0, celesteHas = 100) => {
   const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 21 } })
   const { celeste, nia } = world.state.interns
-  world.state.open = open
+  Object.assign(world.state, { open, now })
+  celeste.health = celesteHas
   nia.health = health
   let nearest = Infinity
   run(world, 5, () => { nearest = Math.min(nearest, distance(celeste.position, nia.position)) })
@@ -272,6 +273,17 @@ const celesteGapTo = (health: number, open: World['state']['open']) => {
 
 test('Celeste only sizes people up until the first room has sealed, even a badly hurt one', () => {
   expect(celesteGapTo(30, ['G1', 'G2', 'G3', 'G4'])).toBeGreaterThan(3)
+})
+
+test('in a long opening Celeste starts to hunt after three minutes, but leaves an equal alone', () => {
+  const all = ['G1', 'G2', 'G3', 'G4'] as const
+  expect(celesteGapTo(30, [...all], 181)).toBeLessThan(2)
+  expect(celesteGapTo(100, [...all], 181)).toBeGreaterThan(3)
+})
+
+test('a badly hurt Celeste keeps away from somebody stronger and still goes for somebody weaker', () => {
+  expect(celesteGapTo(100, ['G2', 'G4'], 0, 24)).toBeGreaterThan(5)
+  expect(celesteGapTo(5, ['G2', 'G4'], 0, 24)).toBeLessThan(2)
 })
 
 test('after that Celeste closes in on a weak rival', () => {
@@ -446,7 +458,7 @@ test('Celeste gives up a chase she is not winning, and leaves the runner alone f
   expect(Math.max(...rests)).toBeGreaterThan(9)
 })
 
-const metCelesteWeak = (hasBeatenHerBefore: boolean) => {
+const metCelesteWeak = (hasBeatenHerBefore: boolean, secondsSince = 100) => {
   const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 18 } })
   const { nia } = world.state.interns
   world.state.open = ['G2', 'G4']
@@ -455,7 +467,7 @@ const metCelesteWeak = (hasBeatenHerBefore: boolean) => {
   if (hasBeatenHerBefore) {
     world.events.emit('knockout', { intern: 'nia', by: 'celeste' })
     run(world, tickSeconds)
-    world.state.now += 60
+    world.state.now += secondsSince
   }
   run(world, 15)
   return nia
@@ -466,6 +478,10 @@ test('Celeste leaves the first person she knocks out, and only finishes it the s
   expect(first.knockedOutUntil).toBeDefined()
   expect(first.outcome).toBeUndefined()
   expect(metCelesteWeak(true).outcome).toBe('incapacitated')
+})
+
+test('somebody beaten once has time to wake and get away before Celeste comes for them again', () => {
+  expect(metCelesteWeak(true, 45).knockedOutUntil).toBeUndefined()
 })
 
 /** Whether a rival ends the round of a downed Nia while every room is open. */

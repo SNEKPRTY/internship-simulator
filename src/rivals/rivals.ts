@@ -34,7 +34,7 @@ const actRules = {
   /** A runner who got away is left alone for this long. */
   sparesFor: 20,
   /** Somebody beaten once is left alone until they have woken and had time to leave. */
-  sparesBeatenFor: combatRules.knockout.seconds + 20,
+  sparesBeatenFor: combatRules.knockout.seconds + 60,
   /** The least and most seconds they stand over somebody before they act. */
   hesitates: [1.5, 3],
   /** A beat to see the attack coming when they close in. */

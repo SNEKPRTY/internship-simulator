@@ -8,6 +8,7 @@ import { seededRandom } from '../simulation/random.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type InternId, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
+import { makeTruce } from './dealings.ts'
 import { mindOf } from './mind.ts'
 import { stepRivals } from './rivals.ts'
 
@@ -59,6 +60,23 @@ test('two rivals who meet under pressure sometimes agree on a truce, out loud', 
     return [heard(world, /Celeste: .*truce/i) ? 'asked' : 'silent', ...trust(world)].join()
   })
   expect(new Set(results)).toEqual(new Set(['asked,trusts,trusts', 'asked,,', 'silent,,']))
+})
+
+/** In how many rounds Celeste and Aaron agree, when Aaron may already have promised June the same. */
+const countTruces = (open: World['state']['open'], hasPartner: boolean) => seeds.filter(seed => {
+  const world = meeting(seed, open)
+  if (hasPartner) {
+    Object.assign(world.state.interns.june, { outcome: undefined, knockedOutUntil: 999, position: { x: 25, z: 1 }, room: 'G2' })
+    makeTruce(world, world.state.interns.june, world.state.interns.aaron)
+  }
+  run(world, 2)
+  return trust(world).includes('trusts')
+}).length
+
+test('once half of the rooms are shut, nobody who has a partner makes a second promise', () => {
+  expect(countTruces(['G2', 'G3', 'G4'], true)).toBeGreaterThan(0)
+  expect(countTruces(['G2', 'G4'], false)).toBeGreaterThan(0)
+  expect(countTruces(['G2', 'G4'], true)).toBe(0)
 })
 
 test('nobody offers a truce before the first warning', () => {
