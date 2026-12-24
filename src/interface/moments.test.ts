@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { handoffScene, missingFile, saturdayScene } from '../story/missing-file.ts'
-import { addCaption, mostUseful, soundSceneOf, type Caption } from './moments.ts'
+import { addCaption, mostUseful, soundSceneOf, splitSpeaker, type Caption } from './moments.ts'
+import { internNames } from './words.ts'
 
 const line = (id: number, kind: Caption['kind']): Caption => ({ id, kind, text: `line ${id}`, until: 9 })
 
@@ -24,4 +25,14 @@ test('a sound gives way first when there is little room for words', () => {
   expect(mostUseful([said, sound], 1)).toEqual([said])
   expect(mostUseful([said, sound, newer], 2)).toEqual([said, newer])
   expect(mostUseful([sound], 1)).toEqual([sound])
+})
+
+test('a line by anybody in the cast shows who says it', () => {
+  for (const name of Object.values(internNames)) {
+    const speaker = name.split(' ')[0]!
+    expect(splitSpeaker(`${speaker}: I'll check that myself.`)).toEqual({ speaker, line: "I'll check that myself." })
+    expect(splitSpeaker(`${name}: Wait.`)).toEqual({ speaker, line: 'Wait.' })
+  }
+  expect(splitSpeaker('PA: Now closing: Lobby.')).toEqual({ speaker: 'PA', line: 'Now closing: Lobby.' })
+  expect(splitSpeaker('Note: nobody speaks.')).toEqual({ line: 'Note: nobody speaks.' })
 })
