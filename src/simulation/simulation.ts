@@ -15,7 +15,7 @@ import type { System, World } from './world.ts'
 /** The order is part of the rules. The clock comes last, so everyone has moved before a room seals. */
 const systems: readonly System[] = [stepPlayer, stepExits, stepRivals, stepCombat, stepStory, stepLockout]
 
-function decidePhase(state: GameState) {
+export function decidePhase(state: GameState) {
   const { nia } = state.interns
   if (nia.outcome === 'released' || nia.outcome === 'escaped') state.phase = 'won'
   else if (nia.outcome || state.slots === 0) {

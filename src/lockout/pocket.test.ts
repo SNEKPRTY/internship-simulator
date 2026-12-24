@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import type { RoomId } from '../office/office.ts'
 import { barriersFor, internRadius, roomOf, rooms } from '../simulation/geometry.ts'
 import { distance } from '../simulation/points.ts'
-import { createSimulation } from '../simulation/simulation.ts'
+import { createStillRound } from './still-round.ts'
 import { idleInput, tickSeconds, type InternId, type Point, type Simulation } from '../simulation/types.ts'
 import { isInGas, pocketRules } from './pocket.ts'
 import { contractions } from './schedule.ts'
@@ -18,12 +18,12 @@ const corner: Partial<Record<RoomId, Point>> = { G1: { x: 1, z: 11 }, G2: { x: 1
 
 /** Play until only the given room is open, with everybody alive in it. */
 function inLastRoom(last: RoomId, seed = 7) {
-  const simulation = createSimulation(seed, 'normal')
+  const simulation = createStillRound(seed, 'normal')
   const { state } = simulation
   state.now = 1000
   state.open = ([last === 'G1' ? 'G2' : last === 'G2' ? 'G4' : last === 'G4' ? 'G3' : 'G1', last] as RoomId[]).toSorted()
   for (const id of everyone) place(simulation, id, corner[last]!)
-  while (!state.pocket) simulation.step(idleInput)
+  while (!state.pocket && state.phase === 'playing') simulation.step(idleInput)
   expect(state.open).toEqual([last])
   return simulation
 }
@@ -46,7 +46,7 @@ test.each(['G1', 'G2', 'G3', 'G4'] as RoomId[])('the safe pocket in %s starts ar
 })
 
 test('no pocket exists while two rooms are open', () => {
-  const simulation = createSimulation(7, 'normal')
+  const simulation = createStillRound(7, 'normal')
   step(simulation, contractions[1].at + contractions[1].lead + 1)
   expect(simulation.state.pocket).toBeUndefined()
 })
@@ -67,7 +67,7 @@ test('gas hurts only those outside the pocket', () => {
   const { state } = simulation
   for (const id of everyone) place(simulation, id, state.pocket!.centre)
   place(simulation, 'aaron', corner.G1!)
-  while (!isInGas(state, state.interns.aaron)) simulation.step(idleInput)
+  while (!isInGas(state, state.interns.aaron) && state.phase === 'playing') simulation.step(idleInput)
   step(simulation, 1)
   expect(state.interns.aaron.health).toBeLessThan(90)
   expect(state.interns.nia.health).toBe(100)
