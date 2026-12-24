@@ -20,6 +20,8 @@ export type Beat = {
   shot: Shot
   /** Where the camera ends up. It holds still when this is missing. */
   to?: Shot
+  /** Where and when, for the shot that opens a scene. */
+  place?: string
   speaker?: string
   line?: string
   /** A line has a reading time of its own when this is missing. */
@@ -77,6 +79,8 @@ export function openFilm(beats: readonly Beat[], isStill = false) {
   return {
     get beat() { return beat() },
     get index() { return index },
+    /** How much of the beat is over, from 0 to 1. */
+    get progress() { return Math.min(1, elapsed / secondsFor(beat())) },
     get isDone() { return index >= beats.length },
     get shot(): Shot {
       const { shot, to } = beat()

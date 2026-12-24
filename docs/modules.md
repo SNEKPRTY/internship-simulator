@@ -68,6 +68,15 @@ These limits are our own choices, not the design's:
 
 Load files with a relative address such as `office/rooms.bin`, because a preview may not sit at the root.
 
+## Cutscenes
+
+A scene waits in `state.scenes` until the story starts it, and only a playing scene stops the round clock. `src/interface/story/StoryScene.svelte` picks the screen for each name.
+
+- `src/view/story/film.ts` plays beats: a shot, where the camera ends up, and at most one line. `placeCamera` widens or moves a shot so that a phone still shows what it needs.
+- Scenes in the real rooms are in `live-scenes.ts`. `session.film` draws them, and `Look.shot`, `poses` and `healHeldBy` stage them without touching the round.
+- Memories have a set of their own in `night-set.ts` and `night-stage.ts`. `session.filmStage` draws it.
+- `Cutscene.svelte` holds the bars, the subtitle, Next and Skip. Buttons over things in the picture are its children.
+
 ## Sound
 
 `src/audio/sound.ts` turns `GameEvents` and the state into sound, so a piece that emits an event is heard without more code. `manifest.ts` lists every sound with its loudness and reach. To replace a placeholder, save a new MP3 under the same name in `public/audio/`. A loop must hold its `seconds` plus half a second that repeats its start.

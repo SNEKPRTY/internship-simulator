@@ -22,9 +22,9 @@
 
 <!-- The picture behind this is the 3D view. -->
 <section class="film on-dark" data-menu aria-label="Cutscene">
-  <i class="bar top" aria-hidden="true"></i><i class="bar" aria-hidden="true"></i>
+  <i class="fade" aria-hidden="true"></i><i class="bar top" aria-hidden="true"></i><i class="bar" aria-hidden="true"></i>
   {@render children?.()}
-  {#if place}<p class="place">{place}</p>{/if}
+  {#if place}<p class="place" class:raised={line}>{place}</p>{/if}
   <div class="live" class:asks={task} aria-live="polite">
     {#if task}<p class="task">{task}</p>{/if}
   </div>
@@ -41,10 +41,13 @@
 
 <style>
   .film { --bar: clamp(2.9rem, 9.5vh, 6rem); position: fixed; inset: 0; overflow: hidden; }
+  .fade { position: absolute; inset: 0; background: #000; pointer-events: none; animation: fade 0.8s ease-out both; }
+  @keyframes fade { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }
   .bar { position: absolute; inset: auto 0 0; height: var(--bar); background: #000; animation: close 0.7s ease-out both; }
   .bar.top { inset: 0 0 auto; }
   @keyframes close { from { height: 0; } }
   .place { position: absolute; left: var(--edge-left); bottom: calc(var(--bar) + 1rem); font-size: 1.35rem; font-weight: 650; text-shadow: 0 1px 6px #000; animation: place 4.5s both; }
+  .place.raised { bottom: auto; top: calc(var(--bar) + 1rem); }
   @keyframes place { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
   .live, .ways { position: absolute; top: 0; min-height: var(--bar); display: flex; align-items: center; }
   .live { left: var(--edge-left); right: calc(var(--edge-right) + 13rem); }
