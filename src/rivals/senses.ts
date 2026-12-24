@@ -22,30 +22,31 @@ export const senseRules = {
 } as const
 
 type Noise = { at: Point; room: RoomId; within: number; by?: InternId; isAlarming: boolean }
-type Blow = { victim: InternId; by: InternId }
+export type Blow = { victim: InternId; by: InternId }
 export type Swing = { by: InternId; isHeavy: boolean }
-export type Heard = { noises: Noise[]; blows: Blow[]; swings: Swing[] }
+export type Heard = { noises: Noise[]; blows: Blow[]; swings: Swing[]; knockouts: Blow[] }
 
 const ears = new WeakMap<World, Heard>()
 
 /** Everything that made a sound since the last call. The first call starts listening. */
 export function listen(world: World): Heard {
   const known = ears.get(world)
-  const now: Heard = { noises: [], blows: [], swings: [] }
+  const now: Heard = { noises: [], blows: [], swings: [], knockouts: [] }
   if (known) {
     now.noises = known.noises.splice(0)
     now.blows = known.blows.splice(0)
     now.swings = known.swings.splice(0)
+    now.knockouts = known.knockouts.splice(0)
     return now
   }
-  const heard: Heard = { noises: [], blows: [], swings: [] }
+  const heard: Heard = { noises: [], blows: [], swings: [], knockouts: [] }
   ears.set(world, heard)
   const { events, state } = world
   const make = (at: Point, within: number, by?: InternId, isAlarming = true) =>
     heard.noises.push({ at: { ...at }, room: roomOf(at), within, by, isAlarming })
   const makeAt = (id: InternId, within: number) => make(state.interns[id].position, within, id)
   events.on('step', ({ intern, gait, position }) => make(position, footstepRadius(state.interns[intern], gait), intern, false))
-  events.on('diversion', ({ position }) => make(position, copierRules.heardWithin))
+  events.on('diversion', ({ position, by }) => make(position, copierRules.heardWithin, by))
   events.on('swing', ({ intern, heavy }) => {
     makeAt(intern, senseRules.swingHeardWithin)
     heard.swings.push({ by: intern, isHeavy: heavy })
@@ -54,7 +55,10 @@ export function listen(world: World): Heard {
     makeAt(intern, combatRules.hitHeardWithin)
     heard.blows.push({ victim: intern, by })
   })
-  events.on('knockout', ({ intern }) => makeAt(intern, senseRules.knockoutHeardWithin))
+  events.on('knockout', ({ intern, by }) => {
+    makeAt(intern, senseRules.knockoutHeardWithin)
+    heard.knockouts.push({ victim: intern, by })
+  })
   events.on('finisher', ({ intern, kind }) => makeAt(intern, combatRules.finishers[kind].heardWithin))
   return now
 }
@@ -99,6 +103,7 @@ export function feelBlows(world: World, rival: Intern, mind: Mind, blows: readon
     if (by === rival.id || attacker.outcome) continue
     const caresForOthers = temperaments[rival.id as RivalId].attitude === 'neighbour'
     if (!isMe && !(caresForOthers && mind.contacts.get(by)?.isConfirmed)) continue
+    mind.spared.delete(by)
     mind.grudges.set(by, state.now + senseRules.grudgeSeconds)
     if (isMe)
       mind.contacts.set(by, {
