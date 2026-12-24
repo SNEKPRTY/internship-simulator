@@ -108,7 +108,8 @@
     change(askForHelp(memory))
     play(shots => [
       { shot: shots.monitor, speaker: 'Priya', line: memory.reply },
-      { shot: shots.across, to: shots.acrossNear, seconds: 4.6, cue: 'priya answers' },
+      { shot: shots.across, to: shots.acrossNear, seconds: 2.6, cue: 'priya answers' },
+      { shot: shots.friend, to: shots.friendNear, seconds: 2.8 },
       { shot: shots.nia, to: shots.niaNear, speaker: 'Nia, thinking', line: 'I asked. Nobody had to be blamed for it.', cue: 'looks up' },
     ], () => session.finishScene())
   }

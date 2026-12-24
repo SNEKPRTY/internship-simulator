@@ -23,13 +23,13 @@ export const itemNames: Record<Item, string> = { heal: 'heal', radio: 'radio' }
 export const withArticle = (item: Item) => `${/^[aeiou]/.test(itemNames[item]) ? 'an' : 'a'} ${itemNames[item]}`
 
 /** Where people stand to search each one. The furniture itself is in the floor plan. */
-export const shelfPlaces: readonly { id: string; name: string; position: Point }[] = [
+export const shelfPlaces: readonly { id: string; name: string; position: Point; alsoFrom?: readonly Point[] }[] = [
   { id: 'shelf reception', name: 'reception desk', position: { x: 7.5, z: 4 } },
   { id: 'shelf credenza', name: 'sideboard', position: { x: 16.5, z: 1.3 } },
   { id: 'shelf cabinet', name: 'cabinet', position: { x: 24.1, z: 6.5 } },
   { id: 'shelf files-west', name: 'filing cabinet', position: { x: 1.35, z: 19 } },
   { id: 'shelf files-south', name: 'filing cabinet', position: { x: 5.7, z: 22.7 } },
   { id: 'shelf pigeonholes', name: 'pigeonholes', position: { x: 17, z: 13.4 } },
-  { id: 'shelf stock-a', name: 'shelf', position: { x: 16.5, z: 17 } },
-  { id: 'shelf stock-b', name: 'shelf', position: { x: 22, z: 17.5 } },
+  { id: 'shelf stock-a', name: 'shelf', position: { x: 16.5, z: 17 }, alsoFrom: [{ x: 16.5, z: 15.2 }, { x: 18.5, z: 15.2 }, { x: 18.5, z: 17.5 }] },
+  { id: 'shelf stock-b', name: 'shelf', position: { x: 22, z: 17.5 }, alsoFrom: [{ x: 22, z: 20 }, { x: 20, z: 17.5 }, { x: 20, z: 20 }] },
 ]

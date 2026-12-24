@@ -3,7 +3,7 @@ import { giveItem, handOf } from '../items/inventory.ts'
 import { itemNames, withArticle } from '../items/rules.ts'
 import { offerAction } from '../player/action.ts'
 import { direction, distance, facingOf, length } from '../simulation/points.ts'
-import type { GameEvents, Input, Intern, Surrender } from '../simulation/types.ts'
+import type { GameEvents, Input, Intern, InternId, Surrender } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
 import { canReach, interrupt, isBusy, nameOf } from './fighters.ts'
 import { combatRules } from './rules.ts'
@@ -15,6 +15,11 @@ export const hasJustYielded = (to: Intern, { surrender: offered }: Intern, struc
 type Stage = GameEvents['surrender']['stage']
 /** When somebody's last surrender ended, on the round clock. */
 const endedAt = new WeakMap<Intern, number>()
+/** What the screen offered Nia to give up and to whom, and when she pressed the button for exactly that. */
+type Yielding = { to: InternId; offers: Surrender['offers']; pressedAt?: number }
+const yieldings = new WeakMap<Intern, Yielding>()
+/** When the button last did something else, such as opening a door. */
+const otherPromptAt = new WeakMap<Intern, number>()
 const rules = combatRules.surrender
 /** What Nia still holds down from before her surrender. */
 const held = new WeakMap<Surrender, { isMoving: boolean; isHealing: boolean }>()
@@ -60,6 +65,8 @@ export function acceptSurrender(world: World, by: Intern, intern: Intern): boole
   const hasRoom = offers === 'leave' || giveItem(world, intern, by, offers)
   if (!hasRoom && by.id === 'nia')
     notify(world, { kind: 'status', text: `Your pockets are full, so the ${itemNames[offers]} lies on the floor.` })
+  if (by.id === 'nia') intern.madeUpWithNiaAt = world.state.now
+  if (intern.id === 'nia') by.madeUpWithNiaAt = world.state.now
   end(world, intern, 'accepted')
   return true
 }
@@ -97,6 +104,7 @@ function strikerOf(world: World): Intern | undefined {
   const { nia } = interns
   if (!nia.lastHit || now - nia.lastHit.at > rules.offeredFor || now - (endedAt.get(nia) ?? -Infinity) < rules.restsFor) return undefined
   const striker = interns[nia.lastHit.by]
+  if (nia.lastHit.at <= (striker.madeUpWithNiaAt ?? -Infinity)) return undefined
   return canAct(striker) && !striker.surrender && canReach(world, nia, striker, rules.within) ? striker : undefined
 }
 
@@ -117,13 +125,46 @@ export function answerYielding(world: World): void {
   if (offerAction(world, { action: 'surrender', text, label: 'Accept' }, yielding.id)) acceptSurrender(world, nia, yielding)
 }
 
-/** Let a badly hurt Nia offer her own. It runs after vaults and doors, because a way out matters more. */
-export const stepYield: System = world => {
-  if (!isFree(world)) return
+/** Whom a badly hurt Nia could yield to, also while she still reels from the blow. */
+function yieldsTo(world: World): Intern | undefined {
   const { nia } = world.state.interns
-  const striker = nia.health < movementRules.severeBelow ? strikerOf(world) : undefined
-  if (!striker) return
+  const isAble = canAct(nia) && !nia.finishing && !nia.surrender && nia.health < movementRules.severeBelow
+  return isAble ? strikerOf(world) : undefined
+}
+
+/** Whether yielding matters more than forcing an exit, which takes long and stops at the next blow. */
+export function yieldsBeforeExits(world: World): boolean {
+  const { now, interns: { nia } } = world.state
+  return nia.lastHit !== undefined && now - nia.lastHit.at < rules.beforeExitsFor
+    && nia.exitProgress === undefined && yieldsTo(world) !== undefined
+}
+
+/** Let a badly hurt Nia offer her own. It runs after vaults and doors, because a way out matters more. */
+export const stepYield: System = (world, { attack, heavy, evade }) => {
+  const { state } = world
+  const { now, interns: { nia } } = state
+  if (state.prompt) otherPromptAt.set(nia, now)
+  const striker = yieldsTo(world)
+  if (!striker) {
+    yieldings.delete(nia)
+    return
+  }
   const hand = handOf(nia)
+  const offers = hand ?? 'leave'
+  // A press counts only for the person and the item that the screen named, so any change starts again.
+  // Once it counts, a door that takes the button when she can act again does not undo it.
+  let offered = yieldings.get(nia)
+  if (offered?.to !== striker.id || offered.offers !== offers) {
+    // A press right after the words change was still meant for the old ones.
+    if (offered) otherPromptAt.set(nia, now)
+    offered = { to: striker.id, offers }
+    yieldings.set(nia, offered)
+  }
   const text = hand ? `Surrender your ${itemNames[hand]} to ${nameOf(striker.id)}` : `Surrender to ${nameOf(striker.id)}`
-  if (offerAction(world, { action: 'surrender', text, label: 'Yield' }, striker.id)) surrender(world, nia, striker, hand ?? 'leave')
+  const isPressed = offerAction(world, { action: 'surrender', text, label: 'Yield' }, `${striker.id} ${offers}`)
+  if (isPressed && now - (otherPromptAt.get(nia) ?? -Infinity) >= rules.readFor) offered.pressedAt = now
+  if (attack || heavy || evade) offered.pressedAt = undefined
+  if (now - (offered.pressedAt ?? -Infinity) > rules.pressLasts || isBusy(world, nia)) return
+  yieldings.delete(nia)
+  surrender(world, nia, striker, offers)
 }

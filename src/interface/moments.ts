@@ -1,8 +1,18 @@
 import type { Notice } from '../simulation/types.ts'
 import { handoffScene, missingFile, saturdayScene } from '../story/missing-file.ts'
 import type { Phase } from './session.svelte.ts'
+import { internNames } from './words.ts'
 
 export type Caption = { id: number; kind: Notice['kind']; speaker?: string; text: string; until: number }
+
+const firstNames = Object.values(internNames).map(name => name.split(' ')[0])
+const speakers = new RegExp(`^(PA|HR|${firstNames.join('|')})(?: \\w+)?: (.*)$`, 's')
+
+/** Who says a line, when the line starts with a name. */
+export function splitSpeaker(text: string): { speaker?: string; line: string } {
+  const [, speaker, line] = speakers.exec(text) ?? []
+  return { speaker, line: line ?? text }
+}
 
 /** Status and story lines show even when captions of sounds and voices are off. */
 export const isShown = ({ kind }: Pick<Caption, 'kind'>, hasCaptions: boolean) => hasCaptions || kind === 'status' || kind === 'story'

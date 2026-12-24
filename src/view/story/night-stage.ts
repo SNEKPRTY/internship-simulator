@@ -35,7 +35,7 @@ const niaPoses: Record<string, Pose> = {
 }
 niaPoses['on the phone'] = { ...niaPoses.tired, spine_01: [0.05, 0, 0], spine_04: [0.05, 0, 0], head: [-0.02, 0.12, -0.12], upperarm_l: [-0.85, 0, -0.05], lowerarm_l: [-2.4, -0.35, 0] }
 const waiting: Pose = {
-  spine_03: [0.06, 0, 0], head: [0.14, 0, 0], upperarm_l: [-0.45, 0, -0.12], lowerarm_l: [-1.35, -1.05, 0], upperarm_r: [-0.5, 0, 0.12], lowerarm_r: [-1.45, 1.05, 0],
+  spine_03: [0.06, 0, 0], head: [0.14, 0, 0], upperarm_l: [-0.12, 0, -0.1], lowerarm_l: [-0.95, -0.72, 0], upperarm_r: [-0.16, 0, 0.1], lowerarm_r: [-1.02, 0.72, 0],
 }
 const raisesHand: Pose = { ...niaPoses['looks up'], upperarm_r: [-0.4, 0, -0.9], lowerarm_r: [-0.3, 0, -1.7] }
 const suit: Outfit = { skin: 0xb98a6c, hair: 0x77736c, jacket: 0x343c46, trousers: 0x272c33, shoes: 0x14110f, accent: 0xdfe1da, style: 'cropped', tie: 0x6e2f35 }
@@ -84,6 +84,8 @@ function shotsFor(isTall: boolean) {
     lateNear: { from: [-0.4, 1.95, 2.8], at: [0, 0.95, 0], fov: 32, width: 1.5 },
     across: { from: [0.75, 1.5, -1.25], at: [-1.7, 1.05, 4.4], fov: 40, width: 2.6 },
     acrossNear: { from: [0.6, 1.45, -1.1], at: [-2.3, 1.05, 5.2], fov: 34, width: 2.4 },
+    friend: { from: [-1.75, 1.5, 5.75], at: [-3.25, 1.12, 6.95], fov: 34, width: 1 },
+    friendNear: { from: [-1.95, 1.45, 5.95], at: [-3.25, 1.13, 6.95], fov: 33, width: 0.9 },
     mess: readingShot({ x: -0.03, z: 0.04, turn: 0 }, isTall ? 0.52 : 0.7, 0.44),
     signature: readingShot({ x: 0, z: 0.05, turn: 0 }, 0.3, 0.28),
     log: readingShot({ x: 0, z: 0.06, turn: 0 }, 0.42, 0.33),

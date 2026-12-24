@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { combatRules, stepYield } from '../combat/combat.ts'
 import { contractions } from '../lockout/schedule.ts'
 import { exitSockets, internRadius, barriersFor, roomOf, rooms } from '../simulation/geometry.ts'
 import { findPath } from '../simulation/navigation.ts'
@@ -330,4 +331,38 @@ test('nobody who stands at a live exit hears its clue, because the prompt alread
   run(simulation, exitRules.clueEvery * 1.5)
   expect(simulation.state.prompt?.action).toBe('exit')
   expect(texts(simulation).slice(before)).not.toContain(exitClues[exit.room]!.text)
+})
+
+test('just after a blow, a badly hurt Nia beside an exit is offered a surrender before the exit', () => {
+  const simulation = withExits()
+  const { state } = simulation
+  const [exit] = exitsOf(simulation)
+  const { nia, celeste } = state.interns
+  place(simulation, 'nia', exit.position)
+  place(simulation, 'celeste', exit.position)
+  run(simulation, 1)
+  expect(state.prompt).toMatchObject({ action: 'exit' })
+  nia.health = 30
+  nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
+  const step = (input: Input) => {
+    simulation.step(input)
+    stepYield({ ...simulation, random: () => 0 }, input, tickSeconds)
+  }
+  const shownFrom = state.now
+  while (state.now < shownFrom + combatRules.surrender.readFor + tickSeconds * 2) step(idleInput)
+  expect(state.prompt).toMatchObject({ action: 'surrender' })
+  step(hold)
+  expect(nia.surrender).toMatchObject({ to: celeste.id })
+  expect(nia.exitProgress).toBeUndefined()
+})
+
+test('the exit comes back a moment later when Nia does not surrender', () => {
+  const simulation = withExits()
+  const { state } = simulation
+  const [exit] = exitsOf(simulation)
+  place(simulation, 'nia', exit.position)
+  place(simulation, 'celeste', exit.position)
+  Object.assign(state.interns.nia, { health: 30, lastHit: { by: 'celeste', at: state.now, heavy: false } })
+  run(simulation, combatRules.surrender.beforeExitsFor + 0.1)
+  expect(state.prompt).toMatchObject({ action: 'exit' })
 })

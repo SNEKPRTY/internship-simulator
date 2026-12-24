@@ -13,7 +13,7 @@ import type { Loss } from './words.ts'
 import { direction, facingOf } from '../simulation/points.ts'
 import { hasOffer } from '../story/offer.ts'
 import { guardBack } from './back-guard.ts'
-import { addCaption, soundSceneOf, type Caption } from './moments.ts'
+import { addCaption, soundSceneOf, splitSpeaker, type Caption } from './moments.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31)
@@ -26,7 +26,6 @@ export type Result =
   | { won: false; loss: Loss; minutes: string }
 
 const mostTicksPerFrame = 6
-const speakers = /^(PA|HR|Nia|Celeste|Aaron|Marisol)(?: \w+)?: (.*)$/s
 
 export class Session {
   phase = $state<Phase>('title')
@@ -338,8 +337,9 @@ export class Session {
     for (const notice of state.notices) {
       if (notice.id <= this.#seenNotice) continue
       this.#seenNotice = notice.id
-      const [, named, line] = speakers.exec(notice.text) ?? []
-      let text = line ?? notice.text
+      if (!notice.text) continue
+      const { speaker: named, line } = splitSpeaker(notice.text)
+      let text = line
       const until = this.#clock + Math.min(9, 2.4 + text.length * 0.06)
       if (notice.position) this.cue = { id: notice.id, from: { ...notice.position }, until: this.#clock + 2.6 }
       if (notice.position && notice.kind === 'sound') {

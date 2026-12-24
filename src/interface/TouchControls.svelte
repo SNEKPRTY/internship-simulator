@@ -109,7 +109,7 @@
     <button class="evade" tabindex="-1" {@attach hold('evade')}>Evade</button>
     <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
     <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
-    {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" {@attach hold('place')}>Radio</button>{/if}
+    {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" aria-label="Slide the radio ahead" {@attach hold('place')}>Slide</button>{/if}
     {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal<small>hold</small></button>{/if}
   {/if}
   {#if prompt && !session.hud?.offer && !isDown}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.label ?? words[prompt.action] ?? 'Hold'}</button>{/if}

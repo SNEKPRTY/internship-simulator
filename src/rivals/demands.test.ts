@@ -42,7 +42,10 @@ test('Celeste demands the heal that Nia holds, and only fights when she is ignor
   run(world, latest, () => said(world, /put that heal down/i))
   expect(said(world, /put that heal down/i)).toBe(true)
   const askedAt = world.state.now
+  expect(world.state.demand).toMatchObject({ by: 'celeste', item: 'heal' })
+  expect(world.state.demand!.until - askedAt).toBeCloseTo(demandRules.waits, 1)
   run(world, 20, () => swings.length > 0)
+  expect(world.state.demand).toBeUndefined()
   expect(swings[0]! - askedAt).toBeGreaterThan(demandRules.waits)
 })
 
@@ -165,4 +168,28 @@ test('a moment with only one line can come twice in a row', () => {
   mindOf(celeste, world.state.now).lastLine = only
   run(world, 10, () => world.state.notices.some(({ kind }) => kind === 'speech'))
   expect(world.state.notices.filter(({ kind }) => kind === 'speech').map(({ text }) => text)).toEqual([only!])
+})
+
+test('after the warning, a Nia who does not strike back has time to recover', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const world = followed(['heal'], seed)
+    run(world, latest + 20, () => said(world, /that was your warning/i))
+    expect(said(world, /that was your warning/i)).toBe(true)
+    let blows = 0
+    world.events.on('hit', ({ intern }) => { if (intern === 'nia') blows++ })
+    run(world, 100)
+    expect(blows).toBe(0)
+  }
+})
+
+test('the screen knows when Nia has put the item down, although Celeste has not seen it', () => {
+  const world = followed(['heal', 'radio'])
+  world.state.interns.nia.inHand = 'heal'
+  run(world, latest, () => said(world, /put that heal down/i))
+  run(world, tickSeconds)
+  expect(world.state.demand).toMatchObject({ item: 'heal', isGiven: false })
+  Object.assign(world.state.interns.nia, { position: { x: 6, z: 20.5 }, room: 'G3' })
+  dropItem(world, world.state.interns.nia)
+  run(world, 0.5)
+  expect(world.state.demand).toMatchObject({ item: 'heal', isGiven: true })
 })
