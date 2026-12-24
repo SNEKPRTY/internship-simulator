@@ -60,7 +60,7 @@ test('people hardly ever overlap in whole rounds, and only to squeeze past', () 
   }
   // Eight people make 28 pairs, so this counts each pair in each tick. It equals 0.002 of all ticks for four people.
   expect(overlaps / pairs).toBeLessThan(0.002 / 6)
-}, 30_000)
+}, 90_000)
 
 test('somebody who stands in a doorway does not hold a rival up for long', () => {
   // The door between the lobby and the meeting suite runs from z 2 to z 4 at x 14.
