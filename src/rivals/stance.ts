@@ -23,7 +23,7 @@ const stanceRules = {
 } as const
 
 /** Once the last safe area shrinks there is nowhere to step aside to, and the places are still to be won. */
-const isFinalStand = ({ state: { pocket, now } }: World) => pocket !== undefined && now >= pocket.shrinksAt
+export const isFinalStand = ({ state: { pocket, now } }: World) => pocket !== undefined && now >= pocket.shrinksAt
 
 const sealedRooms = ({ state }: World) => rooms.length - state.open.length
 
