@@ -48,7 +48,7 @@
     <g class="stair" class:shut={isShut} class:next={hud.route[0] === from && hud.route[1] === to}>
       <rect x={minX} y={minZ} width={maxX - minX} height={maxZ - minZ} />
       {#each [1, 2, 3, 4, 5] as step (step)}<path d="M{minX + (maxX - minX) * step / 6} {minZ}V{maxZ}" />{/each}
-      {#if large}<text class="state" x={(minX + maxX) / 2} y={minZ - 0.3}>{way}</text>{/if}
+      {#if large}<text class="state" x={(minX + maxX) / 2} y={minZ - 0.3}>{isShut ? 'Closed' : way}</text>{/if}
     </g>
   {/each}
   {#if pocket}

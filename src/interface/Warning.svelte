@@ -28,7 +28,7 @@
     <div class="lamp" aria-hidden="true"></div>
     <div role="alert" class="words">
       <strong>{closing.rooms}</strong>
-      <span>{closing.inside ? 'This room is closing' : closing.isOne ? 'You are not in this room. Stay out of it' : 'You are not in these rooms. Stay out of them'}</span>
+      <span>{closing.inside ? closing.isOne ? 'This room is closing' : 'Your room is closing' : closing.isOne ? 'You are not in this room. Stay out of it' : 'You are not in these rooms. Stay out of them'}</span>
     </div>
     <div class="time" role="timer" aria-label="Time until it closes">{clock(closing.seconds)}</div>
     {#if closing.inside && closing.next}{@render way('Go to', closing.next, closing.final ? `, then ${closing.final}` : '')}{/if}

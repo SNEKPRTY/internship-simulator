@@ -149,8 +149,8 @@ export function readHud(state: GameState): Hud {
       rooms: listed.format(warning.closing.map(room => nameFrom(nia.room, room))), isOne: warning.closing.length === 1,
       seconds: Math.max(0, Math.ceil(warning.sealsAt - state.now)),
       inside: isClosing(nia.room),
-      next: next && roomNames[next],
-      final: final && final !== next ? roomNames[final] : undefined,
+      next: next && nameFrom(nia.room, next),
+      final: final && final !== next ? nameFrom(nia.room, final) : undefined,
     },
     pocket: pocket && {
       room: roomNames[pocket.room], centre: { ...pocket.centre }, radius: Math.max(0, pocket.radius),

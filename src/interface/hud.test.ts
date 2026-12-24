@@ -204,6 +204,9 @@ test('the warning says which floor the closing rooms are on, and how many there 
   const state = roundAt(1)
   state.warning = { closing: ['B2', 'G2'], retained: ['G1', 'G3', 'G4'], routes: {}, issuedAt: 0, sealsAt: state.now + 30 }
   expect(readHud(state).closing).toMatchObject({ isOne: false, rooms: `${roomNames.B2} (basement) and ${roomNames.G2}` })
+  state.interns.nia.room = 'G2'
+  state.warning = { ...state.warning, routes: { G2: ['G2', 'G1', 'U1'] } }
+  expect(readHud(state).closing).toMatchObject({ inside: true, next: roomNames.G1, final: `${roomNames.U1} (upper floor)` })
   state.warning = { ...state.warning, closing: ['G2'] }
   expect(readHud(state).closing).toMatchObject({ isOne: true, rooms: roomNames.G2 })
 })
