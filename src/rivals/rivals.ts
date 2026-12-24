@@ -75,7 +75,10 @@ function say({ world, rival, mind, temperament }: Turn, line: Line) {
   if (now < (mind.nextLineAt[line] ?? 0) || !canAct(nia)) return
   if (!canHear(nia, rival, actRules.lineWithin, world.state)) return
   mind.nextLineAt[line] = now + actRules.linesRestFor[line]
-  const text = pick(world.random, temperament.lines[line].filter(each => each !== mind.lastLine))
+  const variants = temperament.lines[line]
+  const fresh = variants.filter(each => each !== mind.lastLine)
+  // Some moments have only one line, which may come twice in a row.
+  const text = pick(world.random, fresh.length ? fresh : variants)
   mind.lastLine = text
   notify(world, { kind: 'speech', text, position: { ...rival.position } })
 }
