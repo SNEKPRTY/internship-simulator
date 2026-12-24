@@ -39,7 +39,7 @@
   small { font-size: 0.9rem; color: var(--ink-soft); }
   button:hover small, button:active small { color: inherit; }
   kbd { font: inherit; font-weight: 750; }
-  @media (max-width: 40rem) { ul { grid-template-columns: 1fr; } }
+  @media (max-width: 40rem) and (orientation: portrait) { ul { grid-template-columns: 1fr; } }
   @media (max-height: 30rem) {
     .offer { padding: 0.6rem 0.7rem; gap: 0.3rem; font-size: 0.9rem; line-height: 1.3; }
     h2 { font-size: 1.05rem; }
