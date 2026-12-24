@@ -1,7 +1,7 @@
 import { barriersAlong, barriersFor, crossSeam, internRadius, levelAt, onMapOf, rooms, type Barriers } from './geometry.ts'
 import { distance, segmentTouches } from './points.ts'
 import type { Point } from './types.ts'
-import type { RoomId } from '../office/office.ts'
+import { roomIds, type RoomId } from '../office/office.ts'
 
 /** Fine enough to find every gap that a body fits through. */
 const cellSize = 0.25
@@ -27,7 +27,7 @@ const isBySeam = Uint8Array.from(everyCell, cell => {
   const centre = centreOf(cell)
   return steps.some(([across, along]) => {
     const beside = { x: centre.x + across * cellSize, z: centre.z + along * cellSize }
-    return crossSeam(centre, beside) !== beside
+    return crossSeam(centre, beside, roomIds) !== beside
   }) ? 1 : 0
 })
 
@@ -111,7 +111,7 @@ const done = new Uint8Array(columns * rows)
 const writtenBy = new Uint32Array(columns * rows)
 let search = 0
 
-function cellRoute(start: number, goal: number, grid: Uint8Array): number[] | undefined {
+function cellRoute(start: number, goal: number, grid: Uint8Array, open: readonly RoomId[]): number[] | undefined {
   const goalColumn = goal % columns
   const goalRow = Math.floor(goal / columns)
   const goalLevel = levelOfCell[goal]
@@ -146,7 +146,7 @@ function cellRoute(start: number, goal: number, grid: Uint8Array): number[] | un
       const nextRow = row + along
       if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue
       const beside = nextRow * columns + nextColumn
-      const next = isBySeam[cell] ? cellOf(crossSeam(centreOf(cell), centreOf(beside))) : beside
+      const next = isBySeam[cell] ? cellOf(crossSeam(centreOf(cell), centreOf(beside), open)) : beside
       const isNew = writtenBy[next] !== search
       if (!grid[next] || (!isNew && done[next])) continue
       if (across && along && (!grid[row * columns + nextColumn] || !grid[nextRow * columns + column])) continue
@@ -170,7 +170,7 @@ export function findPath(from: Point, to: Point, open: readonly RoomId[]): Point
   const start = nearestFreeCell(from, grid)
   const goal = nearestFreeCell(to, grid)
   if (start === undefined || goal === undefined) return undefined
-  const route = cellRoute(start, goal, grid)?.map(centreOf)
+  const route = cellRoute(start, goal, grid, open)?.map(centreOf)
   if (!route) return undefined
   if (canWalkStraight(route.at(-1)!, to, barriers)) route.push(to)
   const path: Point[] = []

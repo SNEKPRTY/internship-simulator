@@ -148,14 +148,19 @@ const stairAt = (point: Point, level: number) => {
   return plan.stairs.find(stair => x > stair.x0 && x < stair.x1 && point.z > stair.z0 && point.z < stair.z1)
 }
 
-/** Going up a stair past its middle continues on the next floor's map, and going down on the one below. */
-export function crossSeam(from: Point, to: Point): Point {
+/**
+ * Going up a stair past its middle continues on the next floor's map, and going down on the one below.
+ * A stair to a sealed room shuts exactly there, so whoever stands on an open room's half can always walk back.
+ */
+export function crossSeam(from: Point, to: Point, open: readonly RoomId[]): Point {
   const level = levelAt(from)
   const stair = level < 0 ? undefined : stairAt(to, level)
   if (!stair) return to
   const seam = levels[level]!.x + middleOf(stair)
   const next = from.x < seam && to.x >= seam ? level + 1 : from.x >= seam && to.x < seam ? level - 1 : level
-  return next === level || !levels[next] ? to : { x: to.x + levels[next].x - levels[level]!.x, z: to.z }
+  if (next === level || !levels[next]) return to
+  const isOpen = [level, next].every(each => open.some(room => stair.rooms.includes(room) && levelOf(room) === each))
+  return isOpen ? { x: to.x + levels[next].x - levels[level]!.x, z: to.z } : { x: from.x, z: to.z }
 }
 
 /** The same place in the building, named on the map that `from` is on. Use it to head for a point past a stair's seam. */
@@ -219,10 +224,8 @@ export function barriersFor(open: readonly RoomId[]): Barriers {
   const shut = doors
     .filter(door => !isLinkOpen({ ends: door.between, kind: 'door' }, openRooms))
     .map(door => thicken(door.a, door.b))
-  const shutStairs = flights.filter(({ between }) => !between.every(room => openRooms.has(room)))
-    .flatMap(({ foot, head }) => [foot, head])
   const tall = [
-    ...walls, ...shut, ...shutStairs, ...stairSides.tall, ...solids.filter(isTall).map(solid => solid.bounds),
+    ...walls, ...shut, ...stairSides.tall, ...solids.filter(isTall).map(solid => solid.bounds),
   ]
   const low = [...stairSides.low, ...solids.filter(solid => !isTall(solid)).map(solid => solid.bounds)]
   const all: Boxes = { tall, low, glazed, seams, standing: [...tall, ...low, ...glazed] }
