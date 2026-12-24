@@ -83,15 +83,17 @@
     <i style:translate="{thumb?.right ?? 0}px {thumb?.down ?? 0}px"></i>
   </div>
 </div>
-<div class="pad" role="group" aria-label="Touch controls">
+<div class="pad" class:offered={session.hud?.offer} role="group" aria-label="Touch controls">
   <button class="pause" tabindex="-1" {@attach hold('pause')}>Pause</button>
-  <button class="quiet" tabindex="-1" aria-pressed={gait === 'quiet'} {@attach hold('quiet')}>Quiet</button>
-  <button class="sprint" tabindex="-1" aria-pressed={gait === 'sprint'} {@attach hold('sprint')}>Sprint</button>
-  <button class="evade" tabindex="-1" {@attach hold('evade')}>Evade</button>
-  <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
-  <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
-  {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}
-  {#if prompt}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.action === 'take' ? 'Take' : 'Hold'}</button>{/if}
+  {#if !session.hud?.offer}
+    <button class="quiet" tabindex="-1" aria-pressed={gait === 'quiet'} {@attach hold('quiet')}>Quiet</button>
+    <button class="sprint" tabindex="-1" aria-pressed={gait === 'sprint'} {@attach hold('sprint')}>Sprint</button>
+    <button class="evade" tabindex="-1" {@attach hold('evade')}>Evade</button>
+    <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
+    <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
+    {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}
+  {/if}
+  {#if prompt && !session.hud?.offer}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.action === 'take' ? 'Take' : 'Hold'}</button>{/if}
 </div>
 
 <style>
@@ -119,5 +121,5 @@
   .pause { bottom: auto; --x: 11.25rem; top: var(--edge-top); width: 3.75rem; height: 2.75rem; border-radius: 2px; }
   @media (max-height: 30rem) { .pause { --x: 7.1rem; top: max(0.6rem, env(safe-area-inset-top)); } }
   /* Below the small floor plan. */
-  @media (max-width: 40rem) { .pause { --x: 0rem; top: calc(var(--edge-top) + 7.75rem); width: 6.5rem; } }
+  @media (max-width: 40rem) { .pause { --x: 0rem; top: calc(var(--edge-top) + 7.75rem); width: 6.5rem; } .offered .pause { top: var(--edge-top); } }
 </style>

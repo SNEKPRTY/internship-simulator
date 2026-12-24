@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { nameOf, offerChoices } from './controls.ts'
+  import { nameOf } from './controls.ts'
   import FloorMap from './FloorMap.svelte'
   import { bearing } from './hud.ts'
+  import OfferPanel from './OfferPanel.svelte'
   import type { Session } from './session.svelte.ts'
   import TouchControls from './TouchControls.svelte'
   import Warning from './Warning.svelte'
-  import { choiceNames } from './words.ts'
 
   let { session }: { session: Session } = $props()
   const { hud, device, yaw } = $derived(session)
   const verb = $derived(session.settings.gaitButtons === 'tap' ? 'Tap' : 'Hold')
   const hint = $derived.by(() => {
-    if (!hud || hud.prompt || hud.offerChoices || hud.knockedOutFor) return undefined
+    if (!hud || hud.prompt || hud.offer || hud.knockedOutFor) return undefined
     if (!session.learned.moved) return device === 'touch' ? 'Drag on the left to walk. Drag on the right to look.'
       : `${nameOf('move', device)} to walk. ${nameOf('look', device)} to look.`
     if (hud.health < 100 && hud.heals && hud.healProgress === undefined) return device === 'touch' ? 'Hold the Heal button to use your heal.' : `Hold ${nameOf('heal', device)} to use your heal.`
@@ -26,7 +26,7 @@
   {#if hud.severe}<div class="hurt" aria-hidden="true"></div>{/if}
   {#if device === 'touch' && !hud.knockedOutFor}<TouchControls {session} />{/if}
 
-  <div class="play on-dark" class:touch={device === 'touch'}>
+  <div class="play on-dark" class:touch={device === 'touch'} class:offered={hud.offer}>
     <section class="status" aria-label="Status">
       <div class="bar health" class:severe={hud.severe}>
         <span>Health <b>{Math.ceil(hud.health)}</b></span>
@@ -42,7 +42,7 @@
         <span><b>{hud.placesLeft}</b> {hud.placesLeft === 1 ? 'offer' : 'offers'} open</span>
         {#if hud.heals}<span><b>{hud.heals}</b> {hud.heals === 1 ? 'heal' : 'heals'}</span>{/if}
       </p>
-      {#if hud.isWatched}
+      {#if hud.isWatched && !hud.offer}
         <p class="seen">
           <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9C7 0 21 0 27 9C21 18 7 18 1 9Z" /><circle cx="14" cy="9" r="4.5" /></svg>
           Someone sees you
@@ -74,15 +74,7 @@
       {:else if hud.prompt}
         <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{hud.prompt.text}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}
-      {#if hud.offerChoices}
-        <div class="offer" role="dialog" tabindex="-1" aria-label="A Heal for Your Word">
-          {#each offerChoices.filter(choice => hud.offerChoices?.includes(choice)) as choice (choice)}
-            <button class="button" onclick={() => session.choose(choice)}>
-              {#if nameOf(choice, device)}<kbd>{nameOf(choice, device)}</kbd>{/if}{choiceNames[choice]}
-            </button>
-          {/each}
-        </div>
-      {/if}
+      {#if hud.offer}<OfferPanel words={hud.offer} {device} onchoose={choice => session.choose(choice)} />{/if}
       {#if session.settings.captions && session.captions.length}
         <section class="captions" aria-live="polite" aria-label="Captions">
           {#each session.captions as caption (caption.id)}
@@ -141,7 +133,7 @@
     background: var(--glass); color: var(--muted); font: 450 0.85rem/1.2 Archivo, system-ui, sans-serif;
   }
   .map span { display: block; margin-top: 0.4rem; text-align: center; }
-  .cue { position: absolute; inset: 15% 0 0; margin: auto; width: min(56vmin, 30rem); fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; animation: cue 2.6s ease-out forwards; }
+  .cue { position: absolute; inset: 22% 0 0; margin: auto; width: min(56vmin, 30rem); fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; animation: cue 2.6s ease-out forwards; }
   @keyframes cue { 70% { opacity: 1; } 100% { opacity: 0; } }
   .centre { grid-area: 1 / 2 / -1 / 3; display: grid; gap: 0.75rem; justify-items: center; align-content: end; text-align: center; }
   .prompt, .hint, .out, .healing { padding: 0.5rem 0.9rem; background: var(--glass); }
@@ -152,7 +144,6 @@
     display: inline-block; min-width: 1.7em; margin-right: 0.6rem; padding: 0.05rem 0.4rem; border: 1px solid currentColor;
     border-radius: 3px; font: inherit; font-weight: 700; text-align: center;
   }
-  .offer { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; width: 100%; }
   .captions { display: grid; gap: 0.3rem; justify-items: center; font-size: 1.125rem; line-height: 1.35; }
   .captions p { padding: 0.2rem 0.6rem; background: rgb(8 12 10 / 0.82); }
   .captions b { margin-right: 0.5rem; color: var(--muted); }
@@ -187,15 +178,17 @@
     .map { width: 6.5rem; }
     .touch .status { min-height: 10.5rem; align-content: start; }
     .centre { grid-area: centre; }
-    .offer { grid-template-columns: 1fr; }
   }
   /* Thumbs own the bottom corners, so words move to the middle or above them. */
   .touch .centre { padding-inline: 0; }
   @media (max-width: 40rem) { .touch .centre { padding-bottom: 14rem; } }
+  /* An offer needs reading, so the fighting buttons step aside for it and the words say it once. */
+  .touch.offered .captions { display: none; }
+  @media (max-width: 40rem) { .touch.offered .centre { padding-bottom: 7.5rem; } .touch.offered .status { min-height: 0; } .touch.offered .map { visibility: hidden; } }
   @media (min-width: 40.01rem) and (max-height: 30rem) {
     .touch.play { grid-template-columns: 11rem minmax(0, 1fr) 11rem; }
     .touch .centre { margin-inline: 0 3.5rem; }
-    .touch .offer { grid-template-columns: 1fr 1fr; }
-    .touch .offer .button { font-size: 0.9rem; padding: 0.4rem 0.6rem; }
+    .touch.offered .centre { grid-column: 2 / -1; margin: 0; z-index: 1; }
+    .touch.offered .map { visibility: hidden; }
   }
 </style>

@@ -1,6 +1,7 @@
 import { movementRules } from '../interns/movement.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
-import type { GameState, Intern, OfferChoice, Point, Prompt } from '../simulation/types.ts'
+import { describeOffer, type OfferWords } from '../story/words.ts'
+import type { GameState, Intern, Point, Prompt } from '../simulation/types.ts'
 
 export const groundRooms = ['G1', 'G2', 'G3', 'G4'] as const satisfies readonly RoomId[]
 export type RoomState = 'open' | 'closing' | 'sealed'
@@ -21,7 +22,7 @@ export type Hud = {
   rooms: { id: RoomId; name: string; state: RoomState; isNext: boolean }[]
   route: RoomId[]
   player: { position: Point; facing: number; room: RoomId }
-  offerChoices?: OfferChoice[]
+  offer?: OfferWords
 }
 
 /** Plain values for one frame. The rules change their state in place, so nothing here may point into it. */
@@ -59,7 +60,7 @@ export function readHud(state: GameState): Hud {
     })),
     route: route.length ? route : next ? [nia.room, next] : [],
     player: { position: { ...nia.position }, facing: nia.facing, room: nia.room },
-    offerChoices: state.offer.state === 'open' ? [...state.offer.choices] : undefined,
+    offer: describeOffer(state),
   }
 }
 

@@ -1,12 +1,7 @@
-import type { InternId, OfferChoice } from '../simulation/types.ts'
+import type { InternId } from '../simulation/types.ts'
 
 export const internNames: Record<InternId, string> = {
   nia: 'Nia Brooks', celeste: 'Celeste Desai', aaron: 'Aaron Park', marisol: 'Marisol Vega',
-}
-
-export const choiceNames: Record<OfferChoice, string> = {
-  'back-accusation': 'Back the accusation', 'limited-account': 'Say only what you saw',
-  'ask-witness': 'Ask who saw it', 'walk-away': 'Walk away',
 }
 
 /** What ended the round and one thing to try next time. */

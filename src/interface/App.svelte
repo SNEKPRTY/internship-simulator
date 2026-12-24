@@ -2,12 +2,12 @@
   import { onMount } from 'svelte'
   import Ending from './Ending.svelte'
   import Help from './Help.svelte'
-  import { takeFocus } from './menus.ts'
   import Pause from './Pause.svelte'
   import PlayScreen from './PlayScreen.svelte'
   import Result from './Result.svelte'
   import { Session } from './session.svelte.ts'
   import Settings from './Settings.svelte'
+  import MissingFile from './story/MissingFile.svelte'
   import Title from './Title.svelte'
   import WakeUp from './WakeUp.svelte'
 
@@ -33,10 +33,7 @@
     {:else if session.phase === 'playing'}{#key session.round}<PlayScreen {session} />{/key}
     {:else if session.phase === 'paused'}<Pause {session} />
     {:else if session.phase === 'memory'}
-      <div class="sheet" data-menu>
-        <h2>The Missing File</h2>
-        <button class="button push" {@attach takeFocus} onclick={() => session?.finishMemory()}>Come back to the office</button>
-      </div>
+      <MissingFile device={session.device} lessMotion={session.settings.lessMotion} onfinish={() => session?.finishMemory()} />
     {:else if session.phase === 'ending'}<Ending {session} />
     {:else if session.phase === 'result'}<Result {session} />{/if}
   </div>
