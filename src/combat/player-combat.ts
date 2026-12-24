@@ -21,6 +21,8 @@ type Memory = {
 const memories = new WeakMap<Intern, Memory>()
 /** A press just before the last move ends still counts. */
 const pressLasts = 0.4
+/** A shot waits a little longer for the pistol to come up. */
+const shotLasts = 0.8
 
 const isYieldingToNia = ({ state: { interns: { nia }, now } }: World) => (other: Intern) => hasJustYielded(nia, other, now)
 
@@ -30,8 +32,9 @@ function memoryOf(nia: Intern): Memory {
   return memory
 }
 
-const pressedIn = (input: Input): Move | undefined =>
-  input.evade ? 'evade' : input.heavy ? 'heavy' : input.attack ? 'light' : undefined
+/** The button that raises a pistol is the heavy attack too, so it must not swallow a shot. */
+const pressedIn = (input: Input, isPistolUp: boolean): Move | undefined =>
+  input.evade ? 'evade' : input.heavy && !(isPistolUp && input.attack) ? 'heavy' : input.attack ? 'light' : undefined
 
 /** Heavy attack hits whoever still stands in reach. Only without them does it kill somebody who is down. */
 const killable = (world: World, nia: Intern) =>
@@ -58,7 +61,7 @@ function begin(world: World, nia: Intern, move: Move, input: Input) {
     return
   }
   if (move === 'evade') evade(world, nia, input.move)
-  else strike(world, nia, move === 'heavy')
+  else strike(world, nia, move === 'heavy', { towards: input.look })
 }
 
 /** Fire at the middle of the picture. An empty pistol reloads instead, if there is anything to load. */
@@ -131,8 +134,9 @@ export function stepPlayerCombat(world: World, input: Input): void {
   const isSurprised = !nia.isAiming && internsOf(world).some(isYielding)
     && !opponentInReach(world, nia, combatRules.heavy.reach, -1, { spares: isYielding })
   if (isSurprised && memory.pressed?.move !== 'evade') memory.pressed = undefined
-  const move = pressedIn(isSurprised ? { ...input, attack: false, heavy: false } : input)
-  if (move) memory.pressed = { move, until: state.now + pressLasts }
+  const isPistolUp = input.aim !== undefined && handOf(nia) === 'pistol'
+  const move = pressedIn(isSurprised ? { ...input, attack: false, heavy: false } : input, isPistolUp)
+  if (move) memory.pressed = { move, until: state.now + (isPistolUp && move === 'light' ? shotLasts : pressLasts) }
   if (isBusy(world, nia)) return
   const { pressed } = memory
   memory.pressed = undefined

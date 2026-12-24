@@ -33,6 +33,7 @@ function run(world: World, seconds: number, each: () => void = () => undefined) 
   }
 }
 const heard = ({ state }: World, words: RegExp) => state.notices.some(({ kind, text }) => kind === 'speech' && words.test(text))
+const heardOf = ({ state }: World, words: RegExp) => state.notices.some(({ text }) => words.test(text))
 const facing = { north: Math.PI, south: 0 }
 
 /** Nia has just hit a rival who is badly hurt and stands in front of her. */
@@ -145,15 +146,15 @@ test('a rival who accepts a surrender leaves Nia alone, whatever came before it'
   expect(accepted).toBeGreaterThan(20)
 })
 
-test.each(['let go', 'was let go by'] as const)('Celeste fights Aaron without hitting Nia, whom she %s, when Nia stands between them', how => {
+test.each(['let go', 'was let go by'] as const)('Celeste fights Aaron without hitting Nia, whom she %s, when Nia stands nearer', how => {
   let blows = 0
   for (const seed of seeds) {
-    const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16.2, z: 13.7 }, aaron: { x: 16, z: 14.2 } }, seed)
+    const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16.4, z: 13.7 }, aaron: { x: 16, z: 14.2 } }, seed)
     const { nia, celeste, aaron } = world.state.interns
     const mind = mindOf(celeste, world.state.now)
     const hold = () => {
       Object.assign(celeste, { position: { x: 16, z: 13 }, facing: facing.south })
-      Object.assign(nia, { position: { x: 16.2, z: 13.7 }, facing: facing.south })
+      Object.assign(nia, { position: { x: 16.4, z: 13.7 }, facing: facing.south })
       // He steps back out of every other swing, which leaves Nia alone in reach.
       const isBack = swings % 2 === 1 && celeste.attack !== undefined
       Object.assign(aaron, { position: { x: 16, z: isBack ? 17 : 14.2 }, health: 60, knockedOutUntil: undefined })
@@ -171,4 +172,79 @@ test.each(['let go', 'was let go by'] as const)('Celeste fights Aaron without hi
     blows += hurt.length
   }
   expect(blows).toBeGreaterThan(5)
+})
+
+test('attackers take turns at one person, whoever that is, and still get their blows in', () => {
+  for (const victim of ['nia', 'june'] as const) {
+    let hits = 0
+    for (const seed of seeds.slice(0, 4)) {
+      const at = { x: 19, z: 8 }
+      const places = { [victim]: at, celeste: { x: 19, z: 9.2 }, aaron: { x: 20.2, z: 8 }, marisol: { x: 17.8, z: 8 }, yara: { x: 19, z: 6.8 } }
+      const world = stage(places, seed)
+      const { interns } = world.state
+      let last: { by: InternId; at: number } | undefined
+      world.events.on('swing', ({ intern }) => {
+        if (intern === victim) return
+        const { now } = world.state
+        if (last && last.by !== intern) expect(now - last.at).toBeGreaterThan(1)
+        last = { by: intern, at: now }
+      })
+      world.events.on('hit', ({ intern }) => { if (intern === victim) hits++ })
+      const attackers = ['celeste', 'aaron', 'marisol', 'yara'] as const
+      run(world, 6, () => {
+        Object.assign(interns[victim], { position: { ...at }, health: 100, knockedOutUntil: undefined })
+        for (const id of attackers) {
+          const friends = Object.fromEntries(attackers.map(other => [other, 'trusts']))
+          Object.assign(interns[id], { health: 100, regards: { ...friends, [victim]: 'blames' } })
+        }
+      })
+    }
+    expect(hits).toBeGreaterThan(4)
+  }
+})
+
+test('whoever joins a fight against one person says so and waits before the first blow', () => {
+  for (const seed of seeds.slice(0, 6)) {
+    const world = stage({ nia: { x: 16, z: 13 }, celeste: { x: 16, z: 14.2 }, yara: { x: 21, z: 13 } }, seed)
+    const { state } = world
+    const { nia, celeste, yara } = state.interns
+    celeste.regards = { nia: 'blames', yara: 'trusts' }
+    yara.regards = { celeste: 'trusts' }
+    const swings: { by: InternId; at: number }[] = []
+    world.events.on('swing', ({ intern }) => swings.push({ by: intern, at: state.now }))
+    const hold = () => Object.assign(nia, { position: { x: 16, z: 13 }, health: 100 })
+    run(world, 4, hold)
+    yara.regards = { celeste: 'trusts', nia: 'blames' }
+    let toldAt: number | undefined
+    run(world, 8, () => {
+      hold()
+      if (heardOf(world, /^Yara joins the fight/)) toldAt ??= state.now
+    })
+    const first = swings.find(({ by }) => by === 'yara')
+    expect(toldAt).toBeDefined()
+    if (first) expect(first.at - toldAt!).toBeGreaterThan(1)
+  }
+})
+
+test('a rival who refuses a surrender lowers Nia’s hands, says why and gives them a moment', () => {
+  let refusals = 0
+  for (const seed of seeds) {
+    const world = stage({ celeste: { x: 16, z: 14.2 }, nia: { x: 16, z: 13 } }, seed)
+    const { state } = world
+    const { nia, celeste } = state.interns
+    nia.health = 30
+    celeste.regards = { nia: 'blames' }
+    run(world, 0.2)
+    surrender(world, nia, celeste, 'leave')
+    let refusedAt: number | undefined
+    let hitAt: number | undefined
+    world.events.on('surrender', ({ stage: how }) => { if (how === 'refused') refusedAt = state.now })
+    world.events.on('hit', ({ intern }) => { if (intern === 'nia') hitAt ??= state.now })
+    run(world, 5)
+    if (refusedAt === undefined) continue
+    refusals++
+    expect(heardOf(world, /^Celeste refuses your surrender/)).toBe(true)
+    if (hitAt !== undefined) expect(hitAt - refusedAt).toBeGreaterThan(1)
+  }
+  expect(refusals).toBeGreaterThan(2)
 })

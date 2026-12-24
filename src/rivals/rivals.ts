@@ -1,4 +1,4 @@
-import { beginFinisher, blowOf, combatRules, evade, finishingOf, headingOf, isBusy, lower, strike } from '../combat/combat.ts'
+import { beginFinisher, blowOf, combatRules, evade, finishingOf, hasGrace, headingOf, isBlocked, isBusy, isStruckAt, lower, strike } from '../combat/combat.ts'
 import { shutDoorAgainst } from '../doors/doors.ts'
 import { dropItem, giveItem, isWeapon, loseItem, takeItem } from '../items/inventory.ts'
 import { itemNames, itemRules } from '../items/rules.ts'
@@ -48,6 +48,11 @@ const actRules = {
   sizesUpFor: 0.5,
   /** The least and most seconds between a blow from whoever they fight and their answer. */
   answersWithin: [0.4, 0.8],
+  /** Attackers take turns: nobody strikes at a person this soon after somebody else did. */
+  turnLasts: 1.2,
+  /** Whoever waits for a turn, or for raised hands, stays where they are from this close. */
+  waitsWithin: 2.5,
+  joinsWithin: 4,
   /** The pause between turning on Nia and the first blow, and the break after which it counts as a new fight. */
   warnsFor: 1.2,
   isNewFightAfter: 5,
@@ -105,6 +110,16 @@ function follow(turn: Turn, at: Point, from: Lead['from']) {
   mind.lead = from === 'lost sight' || isAlreadyMoving
     ? { at, from: mind.lead?.from === 'lost sight' ? 'lost sight' : from, stage: 'go', until: Infinity }
     : { at, from, stage: 'look', until: mind.lead?.until ?? world.state.now + temperament.pause }
+}
+
+/** Whoever joins a fight against one person waits before the first blow, and Nia is told when it is against her. */
+function joinFight({ world, rival, mind }: Turn, other: Intern) {
+  const { now } = world.state
+  const isKnown = mind.joined?.id === other.id && now - mind.joined.at < actRules.isNewFightAfter
+  mind.joined = { id: other.id, at: now }
+  if (isKnown || !isStruckAt(world, other, rival, actRules.isNewFightAfter)) return
+  mind.nextStrikeAt = Math.max(mind.nextStrikeAt, now + actRules.warnsFor)
+  if (other.id === 'nia') notify(world, { kind: 'status', text: `${nameOf(rival.id)} joins the fight against you.`, position: { ...rival.position } })
 }
 
 /** Before the first blow, Nia hears why and has a moment to answer it. */
@@ -357,13 +372,21 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     beginFinisher(world, rival, other, finisherFor(world, rival, mind, id))
     return true
   }
+  if (metres < actRules.joinsWithin && contact.isVisible) joinFight(turn, other)
+  const isTheirTurn = !isStruckAt(world, other, rival, actRules.turnLasts)
+  if (metres < actRules.waitsWithin && contact.isVisible && (hasGrace(world, rival, other) || !isTheirTurn)) {
+    mind.chase = undefined
+    stand(world, rival, seconds, contact.position)
+    return true
+  }
   if (takeShot(world, rival, mind, { id, contact, stance: 'fight' })) {
     mind.chase = undefined
     // Raising the pistol turns them already.
     stand(world, rival, seconds, rival.isAiming ? undefined : contact.position)
     return true
   }
-  if (metres > blowOf(rival, false).reach * 0.8) {
+  // Somebody in the way would stop the blow, so they step around them.
+  if (metres > blowOf(rival, false).reach * 0.8 || (metres > 0.7 && isBlocked(world, rival, other))) {
     if (mind.chase?.id !== id) mind.chase = { id, since: now }
     if (now - mind.chase.since > temperament.chaseSeconds) {
       mind.chase = undefined

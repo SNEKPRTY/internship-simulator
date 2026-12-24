@@ -109,7 +109,7 @@ test('the PA speaks every line that a real round can show', () => {
   const kinds = new Set<string>()
   for (const start of ['normal', 'before-warning'] as const) {
     // In this round somebody also gets out through a hidden exit.
-    const { state, step } = createSimulation(1, start)
+    const { state, step } = createSimulation(3, start)
     let seen = 0
     for (let tick = 0; tick < 60 * 400 && state.phase === 'playing'; tick++) {
       // Nobody falls, so the round reaches every kind of line.

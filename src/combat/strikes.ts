@@ -4,7 +4,7 @@ import { canSee } from '../simulation/perception.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
-import { blowOf, canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger, type Aim } from './fighters.ts'
+import { blowOf, canReach, fighterOf, hasGrace, headingOf, interrupt, isBusy, opponentInReach, stagger, type Aim } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
 import { hasJustYielded, refuseSurrender } from './surrender.ts'
@@ -29,16 +29,22 @@ function paceOf(attacker: Intern, now: number, seconds: number): number {
   return slowed
 }
 
-/** The same aim, which also spares whoever put their hands up too late for the attacker to have seen it. */
-const sparingYielders = (attacker: Intern, struckAt: number, { at, spares }: Aim = {}): Aim => ({
-  at, spares: other => hasJustYielded(attacker, other, struckAt) || (spares?.(other) ?? false),
+/** The same aim, which also spares whoever put their hands up too late for the attacker to have seen it, or has a moment's grace. */
+const sparingYielders = (world: World, attacker: Intern, struckAt: number, { at, spares }: Aim = {}): Aim => ({
+  at, spares: other => hasJustYielded(attacker, other, struckAt) || hasGrace(world, attacker, other) || (spares?.(other) ?? false),
 })
 
+/** Whoever is in front, or else whoever touches the attacker on some side. A jump gets away from that. */
+const strikeable = (world: World, attacker: Intern, reach: number, cone: number, touchCone: number, aim: Aim) =>
+  opponentInReach(world, attacker, reach, cone, aim)
+  ?? opponentInReach(world, attacker, combatRules.touching, touchCone, { ...aim, spares: other => other.evadingUntil !== undefined || (aim.spares?.(other) ?? false) })
+
 /** Nothing to say when nobody was near enough to be the target, or when Nia could not see them. */
-function whyMissed(world: World, attacker: Intern, reach: number, { spares }: Aim): 'out of reach' | 'missed' | undefined {
+function whyMissed(world: World, attacker: Intern, reach: number, { spares }: Aim): NonNullable<Intern['lastMiss']>['why'] | undefined {
   const isUnseen = ({ position, gait }: Intern) => attacker.id === 'nia'
     && !canSee(attacker.position, headingOf(attacker.facing), { position, isQuiet: gait === 'quiet' }, world.state)
   const seen: Aim = { spares: other => isUnseen(other) || (spares?.(other) ?? false) }
+  if (opponentInReach(world, attacker, reach, cones.land, { spares: other => isUnseen(other) || !hasGrace(world, attacker, other) })) return 'hands up'
   if (opponentInReach(world, attacker, reach, -1, seen)) return 'missed'
   const further = attacker.id === 'nia' ? tellsNiaWithin : tellsMissWithin
   return opponentInReach(world, attacker, reach + further, cones.land, seen) && 'out of reach'
@@ -50,12 +56,16 @@ export function strike(world: World, attacker: Intern, heavy: boolean, aim?: Aim
   if (!canAct(attacker) || isBusy(world, attacker) || attacker.stamina < rules.stamina) return false
   interrupt(world, attacker)
   const { now } = world.state
-  const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim, sparingYielders(attacker, now, aim))
+  const spared = sparingYielders(world, attacker, now, aim)
+  const inView = (metres: number) => aim?.towards && opponentInReach(world, attacker, metres, cones.land, { ...spared, towards: aim.towards })
+  const target = inView(rules.reach + aimBeyondReach)
+    ?? strikeable(world, attacker, rules.reach + aimBeyondReach, cones.aim, -1, spared)
+    ?? inView(rules.reach + tellsNiaWithin)
   if (target) attacker.facing = facingOf(direction(attacker.position, target.position))
   attacker.stamina -= rules.stamina
   attacker.attackingUntil = now + rules.seconds * (heavy ? 1 : paceOf(attacker, now, rules.seconds))
   attacker.attack = { heavy, landsAt: now + rules.landsAfter }
-  Object.assign(fighterOf(attacker), { isBlowDue: true, aim, struckAt: now })
+  Object.assign(fighterOf(attacker), { isBlowDue: true, aim, struckAt: now, target: target?.id, graceUntil: undefined })
   world.events.emit('swing', { intern: attacker.id, heavy })
   return true
 }
@@ -130,8 +140,8 @@ export function continueStrikes(world: World, seconds: number): void {
     if (!attack || !fighter.isBlowDue || attack.landsAt > world.state.now) return []
     fighter.isBlowDue = false
     const { reach } = blowOf(attacker, attack.heavy)
-    const aim = sparingYielders(attacker, fighter.struckAt ?? 0, fighter.aim)
-    const target = opponentInReach(world, attacker, reach, cones.land, aim)
+    const aim = sparingYielders(world, attacker, fighter.struckAt ?? 0, fighter.aim)
+    const target = strikeable(world, attacker, reach, cones.land, cones.aim, aim)
     if (target) return [{ attacker, target, heavy: attack.heavy }]
     const why = whyMissed(world, attacker, reach, aim)
     if (why) attacker.lastMiss = { at: world.state.now, why }

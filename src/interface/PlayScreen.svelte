@@ -14,6 +14,7 @@
   let { session }: { session: Session } = $props()
   const { hud, device, yaw } = $derived(session)
   const verb = $derived(session.settings.gaitButtons === 'tap' ? 'Tap' : 'Hold')
+  const missWords = { missed: 'You missed', 'out of reach': 'Out of reach', 'hands up': 'They have surrendered' }
   const isFighting = $derived(hud !== undefined && isInFight(hud))
   const floors = $derived(hud && session.isMapLarge ? floorsWith(hud.rooms) : [])
   const hint = $derived.by(() => {
@@ -78,7 +79,7 @@
       {#if hud.inGas}<p class="breathing" role="alert">{hud.isTrapped ? 'The doors are shut and the gas is in. There is no way out.' : 'You are breathing gas. Get out.'}</p>{/if}
       {#if hud.hasEvaded}<p class="word" role="status">You evaded the blow</p>
       {:else if hud.hitBy && hitTurn !== undefined}<p class="word danger" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}{#if hud.struck}. You hit {hud.struck.id === hud.hitBy.id ? 'them too' : nameOfIntern[hud.struck.id]}{/if}</p>
-      {:else if hud.missed}<p class="word">{hud.missed === 'missed' ? 'You missed' : 'Out of reach'}</p>
+      {:else if hud.missed}<p class="word">{missWords[hud.missed]}</p>
       {:else if hud.struck}<p class="word" role="status">You hit {nameOfIntern[hud.struck.id]}</p>
       {:else if hud.watcher && !hud.offer && !hud.knockedOutFor}
         <p class="word" class:danger={hud.watcher.manner === 'attacks'}>
@@ -144,7 +145,7 @@
       {#if session.teachesFighting}
         <p class="lesson" role="status">
           {#if device === 'touch'}<span><b>{hud.pistol?.isAiming ? 'Fire' : 'Strike'}</b> to hit back</span> <span><b>Evade</b> to dodge</span>
-          {:else}<span><kbd>{nameOf('light', device)}</kbd>Strike</span> <span><kbd>{nameOf('evade', device)}</kbd>Evade</span>{/if}
+          {:else}<span><kbd>{nameOf('light', device)}</kbd>{hud.pistol?.isAiming ? 'Fire' : 'Strike'}</span> <span><kbd>{nameOf('evade', device)}</kbd>Evade</span>{/if}
         </p>
       {/if}
       {#if hud.reading && !isFighting && !hud.demand && !hud.offer && !hud.knockedOutFor}
