@@ -12,12 +12,12 @@ import { canHear, canSee, hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
 import type { Intern, Mood, Point } from '../simulation/types.ts'
-import { canAct, internsOf, isKnockedOut, notify, type System, type World } from '../simulation/world.ts'
+import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
 import { stepDealings } from './dealings.ts'
-import { press } from './demands.ts'
-import { loseTrack, mindOf, type Lead, type Mind } from './mind.ts'
+import { press, settleDemand } from './demands.ts'
+import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
-import { chooseFocus, finisherFor, type Focus } from './stance.ts'
+import { chooseFocus, finisherFor, isFinalStand, type Focus } from './stance.ts'
 import { answerSurrender, listenForSurrenders, rememberSurrenders, yieldTo } from './surrenders.ts'
 import { temperaments, type Line, type RivalId, type Temperament } from './temperaments.ts'
 import { goTo, isExposed, secondsTo, spotIn, spotNear, stand, walkable } from './travel.ts'
@@ -37,6 +37,9 @@ const actRules = {
   hesitates: [1.5, 3],
   /** A beat to see the attack coming when they close in. */
   sizesUpFor: 0.5,
+  /** The pause between turning on Nia and the first blow, and the break after which it counts as a new fight. */
+  warnsFor: 1.2,
+  isNewFightAfter: 5,
   /** Nobody asks who is there this soon after seeing somebody. */
   remembersFor: 15,
   seesHealsWithin: 9,
@@ -48,7 +51,7 @@ const actRules = {
   /** A lost target is assumed to have kept walking for about this far. */
   lineWithin: 14,
   /** Footsteps are common, so a rival rarely says anything about them. */
-  linesRestFor: { noticed: 20, heard: 45, fight: 12, yields: 5, mercy: 5, refuses: 5 },
+  linesRestFor: { noticed: 20, heard: 45, fight: 12, avenges: 12, guards: 12, last: 60, spares: 0, yields: 5, mercy: 5, refuses: 5 },
 } as const
 
 /** Everything one rival needs in one tick. */
@@ -83,15 +86,30 @@ function follow(turn: Turn, at: Point, from: Lead['from']) {
     : { at, from, stage: 'look', until: mind.lead?.until ?? world.state.now + temperament.pause }
 }
 
+/** Before the first blow, Nia hears why and has a moment to answer it. */
+function turnOnNia(turn: Turn, { contact }: Focus) {
+  const { world, rival, mind } = turn
+  const { now } = world.state
+  const isStillAtIt = now - (mind.foughtNiaAt ?? -Infinity) < actRules.isNewFightAfter
+  mind.foughtNiaAt = now
+  if (isStillAtIt || contact.isDown) return
+  const hasJustHitThem = rival.lastHit?.by === 'nia' && now - rival.lastHit.at < 2
+  if (!hasJustHitThem) mind.nextStrikeAt = Math.max(mind.nextStrikeAt, now + actRules.warnsFor)
+  if (mind.insists) return
+  const isSore = (mind.grudges.get('nia') ?? -1) > now || rival.regards?.nia === 'blames'
+  say(turn, isFinalStand(world) ? 'last' : contact.isLeaving ? 'guards' : isSore ? 'avenges' : 'fight')
+}
+
 /** Turn what they saw and heard into somebody to deal with, or a place to check. */
 function notice(turn: Turn, before: Focus | undefined, heard: Point | undefined): Focus | undefined {
   const { world, rival, mind } = turn
   const focus = chooseFocus(world, rival, mind)
   if (focus) {
     mind.lead = undefined
+    if (focus.id === 'nia' && focus.stance === 'fight') turnOnNia(turn, focus)
     const isSore = (mind.grudges.get(focus.id) ?? -1) > world.state.now || rival.regards?.[focus.id] === 'blames'
-    if (focus.id === 'nia' && rival.mood !== 'confirmed' && (focus.stance === 'fight' || !isSore))
-      say(turn, focus.stance === 'fight' ? 'fight' : 'noticed')
+    if (focus.id === 'nia' && rival.mood !== 'confirmed' && focus.stance !== 'fight' && !isSore)
+      say(turn, 'noticed')
     setMood(turn, 'confirmed')
     return focus
   }
@@ -185,7 +203,7 @@ function stopHealing({ world, rival }: Turn) {
 function useHeal(turn: Turn, focus: Focus | undefined, isHurtNow: boolean): boolean {
   const { world, rival, temperament, seconds } = turn
   const isThreatened = focus && focus.stance !== 'ignore' && focus.stance !== 'follow'
-    && distance(rival.position, focus.contact.position) < actRules.keepsAway && !isKnockedOut(world.state.interns[focus.id])
+    && distance(rival.position, focus.contact.position) < actRules.keepsAway && !focus.contact.isDown
   // The heal on offer has to stay real, so only a bad injury is worth spending it.
   const usesBelow = world.state.offer.state === 'open' ? movementRules.severeBelow : temperament.usesHealBelow
   const wants = rival.carrying.includes('heal') && rival.health < usesBelow && !isThreatened
@@ -205,10 +223,12 @@ function useHeal(turn: Turn, focus: Focus | undefined, isHurtNow: boolean): bool
 }
 
 /** The first time they beat somebody, they leave them down. A second time they may not. */
-function takeStock({ world, rival, mind }: Turn, knockouts: readonly Blow[]) {
+function takeStock({ world, rival, mind, temperament }: Turn, knockouts: readonly Blow[]) {
   for (const { victim, by } of knockouts) {
     if (victim === rival.id) mind.beatenBy.set(by, world.state.now + actRules.sparesBeatenFor)
     if (by !== rival.id) continue
+    if (victim === 'nia' && !mind.beaten.has(victim) && !isFinalStand(world))
+      notify(world, { kind: 'speech', text: temperament.lines.spares[0]!, position: { ...rival.position } })
     if (!mind.beaten.has(victim)) mind.spared.set(victim, world.state.now + actRules.sparesBeatenFor)
     mind.beaten.add(victim)
   }
@@ -219,7 +239,7 @@ function rob({ world, rival, mind, temperament, seconds }: Turn): boolean {
   if (temperament.attitude !== 'opportunist' || rival.carrying.includes('heal') || rival.carrying.length >= itemRules.slots) return false
   for (const [id, contact] of mind.contacts) {
     const other = world.state.interns[id]
-    if (!contact.isConfirmed || !isKnockedOut(other) || !other.carrying.includes('heal') || rival.regards?.[id] === 'trusts') continue
+    if (!contact.isConfirmed || !contact.isDown || !other.carrying.includes('heal') || rival.regards?.[id] === 'trusts') continue
     if (goTo(world, rival, mind, contact.position, 'walk', seconds, actRules.reach) === 'moving') return true
     if (distance(rival.position, other.position) > playerRules.reach || !hasOpenWay(rival.position, other.position, world.state)) continue
     giveItem(world, other, rival, 'heal')
@@ -247,7 +267,7 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
   const { now } = world.state
   const other = world.state.interns[id]
   const metres = distance(rival.position, contact.position)
-  if (isKnockedOut(other)) {
+  if (contact.isDown) {
     if (metres > combatRules.finishers.reach * 0.7) return goTo(world, rival, mind, contact.position, 'walk', seconds, 0.6) !== 'blocked'
     stand(world, rival, seconds, contact.position)
     if (mind.standsOver?.id !== id) {
@@ -497,11 +517,20 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (!leave(turn, false) && !searchSupplies(turn)) stroll(turn)
 }
 
+const scenesPlayed = new WeakMap<World, number>()
+function hasSceneEnded(world: World): boolean {
+  const played = world.state.scenes.played.length
+  const before = scenesPlayed.get(world) ?? played
+  scenesPlayed.set(world, played)
+  return played > before
+}
+
 /** Rivals perceive, decide and move. Blows and finishers then play out in combat. */
 export const stepRivals: System = (world, _input, seconds) => {
   const { noises, blows, swings, knockouts } = listen(world)
   const yieldings = listenForSurrenders(world)
   rememberSurrenders(world, yieldings)
+  const isFreshFromScene = hasSceneEnded(world)
   for (const rival of internsOf(world)) {
     if (rival.id === 'nia' || rival.outcome) continue
     const mind = mindOf(rival, world.state.now)
@@ -517,11 +546,13 @@ export const stepRivals: System = (world, _input, seconds) => {
       continue
     }
     mind.visitedAt.set(rival.room, world.state.now)
+    if (isFreshFromScene) mind.nextStrikeAt = Math.max(mind.nextStrikeAt, world.state.now + startsCalmFor)
     const before = chooseFocus(world, rival, mind)
     look(world, rival, mind, seconds)
     feelBlows(world, rival, mind, blows)
     for (const { by } of swings) if (mind.contacts.get(by)?.isConfirmed) mind.dangers.add(by)
     noticeExits(turn)
+    settleDemand(world, rival, mind)
     const focus = notice(turn, before, hear(world, rival, mind, noises))
     rival.watching = focus?.contact.isVisible ? focus.id : undefined
     const isHurtNow = rival.health < mind.healthBefore

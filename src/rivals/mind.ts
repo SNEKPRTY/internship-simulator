@@ -13,6 +13,11 @@ export type Contact = {
   position: Point
   room: RoomId
   seenAt: number
+  /** How they looked then. */
+  health: number
+  stamina: number
+  isDown: boolean
+  isLeaving: boolean
 }
 
 /** A place worth checking. */
@@ -58,6 +63,11 @@ export type Mind = {
   isTempted: boolean
   /** What they have asked Nia for, and when they next mean to, once for each number of open rooms. */
   demand?: Demand
+  /** The demand that Nia ignored, while they still press it. */
+  insists?: Demand
+  /** The last moment they were fighting Nia. */
+  foughtNiaAt?: number
+  hasMadeThePoint?: boolean
   pressing?: { open: number; at: number; isDone?: boolean }
   isFetching: boolean
   healthBefore: number
@@ -89,6 +99,9 @@ export type Mind = {
   lastLine?: string
 }
 
+/** Nobody strikes in the first moments of a round, or right after a scene. */
+export const startsCalmFor = 1.5
+
 const minds = new WeakMap<Intern, Mind>()
 
 /** Everybody comes to where they start, and looks ahead for a moment before they move. */
@@ -97,7 +110,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   if (known) return known
   const mind: Mind = {
     contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
-    isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: {},
+    isFetching: false, healthBefore: intern.health, nextStrikeAt: now + startsCalmFor, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
   }

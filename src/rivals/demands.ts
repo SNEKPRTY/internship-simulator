@@ -20,9 +20,11 @@ export const demandRules = {
   /** Whoever gave in is left alone for this long, and whoever did not is after it for at most this long. */
   leavesAloneFor: 40,
   insistsFor: 14,
+  /** Once they have cost her this much health, they have made their point. */
+  hurtsUpTo: 25,
 } as const
 
-export type Demand = { item?: Item; room: RoomId; until: number }
+export type Demand = { item?: Item; room: RoomId; until: number; healthThen: number }
 
 /**
  * Somebody ruthless who follows Nia ends it with a demand: what she holds, or the room. She can put it down, go, or
@@ -39,19 +41,49 @@ export function press(world: World, rival: Intern, mind: Mind, temperament: Temp
   }
   // Everybody has the first stretch to find their feet, and a closing room or the last one is threat enough.
   const isQuietTime = !state.warning && !state.pocket && open.length < 4 && state.offer.state !== 'open'
-  if (!isQuietTime || mind.pressing.isDone || now < mind.pressing.at) return false
+  if (!isQuietTime || mind.hasMadeThePoint || mind.pressing.isDone || now < mind.pressing.at) return false
   if (focus?.id !== 'nia' || focus.stance !== 'follow' || !focus.contact.isVisible || !canAct(nia)) return false
   if (distance(rival.position, focus.contact.position) > demandRules.speaksWithin)
     return goTo(world, rival, mind, focus.contact.position, 'walk', seconds, demandRules.speaksWithin * 0.9) !== 'blocked'
   const item = handOf(nia)
   mind.pressing.isDone = true
-  mind.demand = { room: nia.room, until: now + demandRules.waits, ...(item && { item }) }
+  mind.demand = { room: nia.room, until: now + demandRules.waits, healthThen: nia.health, ...(item && { item }) }
   speak(world, rival, item ? `Put that ${itemNames[item]} down and step away, Nia. I won’t ask twice.` : 'This room is mine, Nia. Walk out, or I walk you out.')
   return true
 }
 
 const speak = (world: World, rival: Intern, words: string) =>
   notify(world, { kind: 'speech', text: `${rival.id[0]!.toUpperCase()}${rival.id.slice(1)}: ${words}`, position: { ...rival.position } })
+
+const isPutDown = ({ state }: World, mind: Mind, { item }: Demand) =>
+  item !== undefined && mind.contacts.get('nia')?.isVisible === true && !state.interns.nia.carrying.includes(item)
+
+function hasLeft({ state: { now } }: World, rival: Intern, mind: Mind, { item, room }: Demand): boolean {
+  const contact = mind.contacts.get('nia')
+  if (item !== undefined) return false
+  if (!contact?.isVisible) return now - (contact?.seenAt ?? 0) > 1
+  return contact.room !== room || distance(rival.position, contact.position) > demandRules.isGoneAt
+}
+
+/** They stop as soon as they have what they wanted, late or not. */
+export function settleDemand(world: World, rival: Intern, mind: Mind): void {
+  const { insists } = mind
+  if (!insists) return
+  const { now } = world.state
+  if (now > (mind.grudges.get('nia') ?? 0) || (rival.lastHit?.by === 'nia' && rival.lastHit.at > insists.until)) {
+    mind.insists = undefined
+    return
+  }
+  const contact = mind.contacts.get('nia')
+  const hasMadeThePoint = contact?.isVisible && !contact.isDown && insists.healthThen - contact.health >= demandRules.hurtsUpTo
+  if (hasMadeThePoint) {
+    mind.hasMadeThePoint = true
+    speak(world, rival, 'That was your warning. Stay out of my way.')
+  } else if (!isPutDown(world, mind, insists) && !hasLeft(world, rival, mind, insists)) return
+  mind.insists = undefined
+  mind.grudges.delete('nia')
+  mind.spared.set('nia', now + demandRules.leavesAloneFor)
+}
 
 function awaitAnswer(world: World, rival: Intern, mind: Mind, demand: Demand, focus: Focus | undefined, seconds: number): boolean {
   const { now, interns: { nia } } = world.state
@@ -60,12 +92,9 @@ function awaitAnswer(world: World, rival: Intern, mind: Mind, demand: Demand, fo
     mind.demand = undefined
     return false
   }
+  const hasPutItDown = isPutDown(world, mind, demand)
   const contact = mind.contacts.get('nia')
-  const hasPutItDown = demand.item !== undefined && contact?.isVisible === true && !nia.carrying.includes(demand.item)
-  const hasLeft = demand.item === undefined && (!contact?.isVisible
-    ? now - (contact?.seenAt ?? 0) > 1
-    : contact.room !== demand.room || distance(rival.position, contact.position) > demandRules.isGoneAt)
-  if (hasPutItDown || hasLeft) {
+  if (hasPutItDown || hasLeft(world, rival, mind, demand)) {
     mind.demand = undefined
     mind.spared.set('nia', now + demandRules.leavesAloneFor)
     if (hasPutItDown) speak(world, rival, 'Smart. Now go.')
@@ -73,6 +102,7 @@ function awaitAnswer(world: World, rival: Intern, mind: Mind, demand: Demand, fo
   }
   if (now >= demand.until) {
     mind.demand = undefined
+    mind.insists = demand
     mind.grudges.set('nia', now + demandRules.insistsFor)
     speak(world, rival, 'Your choice, then.')
     return false

@@ -87,3 +87,38 @@ test('Celeste makes one demand for each room that seals', () => {
   run(world, 60)
   expect(said(world, /mine/i)).toBe(false)
 })
+
+test('somebody who ignores the demand is hurt, but not knocked out over it', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const world = followed(['heal'], seed)
+    run(world, latest + 20)
+    expect(said(world, /that was your warning/i)).toBe(true)
+    expect(world.state.interns.nia.health).toBeLessThan(100)
+    expect(world.state.interns.nia.knockedOutUntil).toBeUndefined()
+  }
+})
+
+test('a rival who turns on Nia says why, and gives her a moment before the first blow', () => {
+  const world = followed()
+  world.state.interns.celeste.regards = { nia: 'blames' }
+  const swings: number[] = []
+  world.events.on('swing', () => swings.push(world.state.now))
+  run(world, 10, () => said(world, /haven.t forgotten/i))
+  const saidAt = world.state.now
+  run(world, 10, () => swings.length > 0)
+  expect(swings[0]! - saidAt).toBeGreaterThan(1)
+})
+
+test('nobody strikes right after a scene', () => {
+  const world = followed()
+  const { celeste, nia } = world.state.interns
+  celeste.regards = { nia: 'blames' }
+  nia.position = { x: 11.5, z: 2.2 }
+  run(world, 6, () => world.state.now > 99)
+  const swings: number[] = []
+  world.events.on('swing', () => swings.push(world.state.now))
+  world.state.scenes = { waiting: [], played: ['handoff'] }
+  const endedAt = world.state.now
+  run(world, 10, () => swings.length > 0)
+  expect(swings[0]! - endedAt).toBeGreaterThan(1.4)
+})
