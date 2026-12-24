@@ -72,6 +72,8 @@ export type Mind = {
   isFetching: boolean
   healthBefore: number
   nextStrikeAt: number
+  /** When the last blow landed that they mean to answer. */
+  answeredAt?: number
   /** Whom they stand over, and when they make up their mind. */
   standsOver?: { id: InternId; decidesAt: number }
   /** When they saw who hit whom, as `by>victim`. */
