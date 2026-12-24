@@ -13,7 +13,7 @@ export type Figure = {
 }
 
 /** The share of the splats that a figure needs at this many metres. */
-export const shareAt = (metres: number) => Math.min(1, Math.max(0.15, 1.6 / metres))
+export const shareAt = (metres: number) => Math.min(1, Math.max(0.15, 2.2 / metres))
 
 function createGeometry(cloud: SplatCloud) {
   const quad = new THREE.InstancedBufferGeometry()

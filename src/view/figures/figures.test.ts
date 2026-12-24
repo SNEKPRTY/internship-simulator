@@ -50,7 +50,7 @@ test('distance and walls lower the number of splats', () => {
     return geometry.instanceCount
   }
   expect(drawnFrom(1)).toBe(1000)
-  expect(drawnFrom(8)).toBeLessThan(300)
+  expect(drawnFrom(8)).toBeLessThan(350)
   isHidden = true
   expect(drawnFrom(1)).toBe(0)
 })

@@ -9,10 +9,10 @@ import { openPack, type CharacterPack } from './pack.ts'
 import { createSplatFigure, type Figure } from './splat-figure.ts'
 
 const outfits: Record<InternId, Outfit> = {
-  nia: { skin: 0x8f5434, hair: 0x211d20, jacket: 0x2f6466, trousers: 0x343136, shoes: 0x262122 },
-  celeste: { skin: 0xad6c43, hair: 0x231d20, jacket: 0x6d2a55, trousers: 0x322d33, shoes: 0x1f1b1e },
-  aaron: { skin: 0xd99a6c, hair: 0x28211f, jacket: 0xaab0ca, trousers: 0x403d3f, shoes: 0x1f1c1d },
-  marisol: { skin: 0xcf8558, hair: 0x35241f, jacket: 0xa24b49, trousers: 0x4a403e, shoes: 0x33251f },
+  nia: { skin: 0x8f5434, hair: 0x211d20, jacket: 0x2f6466, trousers: 0x343136, shoes: 0x262122, accent: 0xefe2cd, style: 'bun' },
+  celeste: { skin: 0xad6c43, hair: 0x231d20, jacket: 0x6d2a55, trousers: 0x322d33, shoes: 0x1f1b1e, accent: 0xf3e8d6, style: 'bob' },
+  aaron: { skin: 0xd99a6c, hair: 0x28211f, jacket: 0xaab0ca, trousers: 0x403d3f, shoes: 0x1f1c1d, accent: 0x2c4a86, style: 'short' },
+  marisol: { skin: 0xcf8558, hair: 0x35241f, jacket: 0xa24b49, trousers: 0x4a403e, shoes: 0x33251f, accent: 0xf1e3d3, style: 'ponytail' },
 }
 
 /** A soft spot under each intern, so they stand on the floor without a shadow map. */
@@ -67,7 +67,7 @@ export async function openFigures(load: () => Promise<CharacterPack | null> = ()
         holder.visible = intern.outcome !== 'escaped'
         holder.position.set(intern.position.x, 0, intern.position.z)
         holder.rotation.y = intern.facing
-        figure.update(seconds, read(intern, now, seconds))
+        figure.update(seconds, read(intern, now, seconds, intern.lastHit && interns[intern.lastHit.by].position))
       }
     },
     dispose() {

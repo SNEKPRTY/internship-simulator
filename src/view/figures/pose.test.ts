@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mannequinRig } from './mannequin.ts'
 import { PoseSolver, type Motion, type Pose } from './pose.ts'
 
-const motions: Motion[] = ['idle', 'walk', 'quiet', 'sprint', 'aim', 'use', 'light', 'heavy', 'evade', 'hurt', 'knockedOut', 'incapacitated', 'dead', 'surrender']
+const motions: Motion[] = ['idle', 'walk', 'quiet', 'sprint', 'aim', 'use', 'light', 'heavy', 'evade', 'hurt', 'shoved', 'knockedOut', 'incapacitated', 'dead', 'surrender', 'restrain', 'finish']
 const speeds: Partial<Record<Motion, number>> = { walk: 3, quiet: 1.7, sprint: 5.4 }
 
 function settle(motion: Motion, seconds = 2) {
@@ -90,4 +90,17 @@ test('a scene can set a joint over any motion, and let go of it again', () => {
   expect(hand()).toBeGreaterThan(lowered + 0.3)
   for (let i = 0; i < 60; i++) pose.update(1 / 60, { motion: 'idle', speed: 0, injured: false })
   expect(hand()).toBeCloseTo(lowered, 1)
+})
+
+test('a heavy attack waits overhead and comes down when the blow lands', () => {
+  const pose = new PoseSolver(mannequinRig)
+  const at: number[] = []
+  for (let i = 1; i <= 69; i++) {
+    pose.update(1 / 60, { motion: 'heavy', speed: 0, injured: false, length: 1.15, landsAfter: 0.55, action: 1 })
+    at.push(height(pose, 'hand_r'))
+  }
+  const head = height(settle('idle'), 'head')
+  // Raised in the middle of the wind-up, and down again by the time of the blow.
+  for (const frame of [18, 21, 24]) expect(at[frame]).toBeGreaterThan(head + 0.2)
+  expect(at[34]).toBeLessThan(head - 0.3)
 })

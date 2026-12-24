@@ -88,7 +88,9 @@ export async function openPack(baseUrl: string, fetcher: (url: string) => Promis
     if (!response.ok || !response.headers.get('content-type')?.includes('json')) return null
     return response.json()
   }
-  const [manifest, cast] = await Promise.all([json('manifest.json'), json('cast.json')])
+  // One after the other, so a build without the pack asks for only one missing file.
+  const manifest = await json('manifest.json')
+  const cast = manifest && await json('cast.json')
   if (!manifest || !cast) return null
   const resources = new Map(manifestShape.parse(manifest).resources.map(resource => [resource.id, resource]))
   const actors = new Map(castShape.parse(cast).actors.map(actor => [actor.id, actor]))

@@ -4,7 +4,8 @@ import type { Rig } from './pack.ts'
 
 export type Motion =
   | 'idle' | 'walk' | 'quiet' | 'sprint' | 'aim' | 'use'
-  | 'light' | 'heavy' | 'evade' | 'hurt' | 'knockedOut' | 'incapacitated' | 'dead' | 'surrender'
+  | 'light' | 'heavy' | 'evade' | 'hurt' | 'shoved' | 'knockedOut' | 'incapacitated' | 'dead' | 'surrender'
+  | 'restrain' | 'finish'
 
 export type PoseInput = {
   motion: Motion
@@ -14,6 +15,8 @@ export type PoseInput = {
   injured: boolean
   /** Seconds a one-shot action takes. It has a natural length when this is missing. */
   length?: number
+  /** Seconds from the start of an attack until its blow lands. */
+  landsAfter?: number
   /** Differs between two actions in a row, so the second one starts again. */
   action?: number
   /** Joints that a scene sets itself, over whatever the motion does. */
@@ -37,7 +40,9 @@ const GAITS = {
 /** Slower travel takes shorter steps as well as fewer. */
 const strideAt = (kind: GaitKind, speed: number) =>
   GAITS[kind].stride * max(0.45, min(1.1, 0.45 + 0.55 * speed / GAITS[kind].speed))
-const LENGTH: Partial<Record<Motion, number>> = { light: 0.38, heavy: 0.75, evade: 0.45, hurt: 0.4 }
+const LENGTH: Partial<Record<Motion, number>> = { light: 0.6, heavy: 1.15, evade: 0.4, hurt: 0.45, shoved: 0.45, finish: 2 }
+/** The share of an attack that is wind-up, when the rules do not say. */
+const LANDS: Partial<Record<Motion, number>> = { light: 0.33, heavy: 0.48 }
 const { sin, cos, acos, atan2, sqrt, PI, min, max, exp } = Math
 const clamp01 = (x: number) => max(0, min(1, x))
 const ease = (x: number) => { const t = clamp01(x); return t * t * (3 - 2 * t) }
@@ -87,20 +92,49 @@ function gait(phase: number, kind: GaitKind, legs: { l: Leg, r: Leg }, stride: n
   }
 }
 
-function action(motion: Motion, t: number, time: number): Pose {
+/** An attack in two parts: how far it is drawn back, and how far it has gone through. The blow lands at `lands`. */
+function swing(t: number, lands: number, release: number) {
+  const go = ease((t - lands * release) / (lands * (1 - release)))
+  return { back: ease(t / (lands * release * 0.7)) * (1 - go), through: go * (1 - ease((t - lands - 0.15) / (0.85 - lands))) }
+}
+
+function action(motion: Motion, t: number, time: number, lands: number): Pose {
   switch (motion) {
     case 'aim': return { spine_04: [0.04, 0.12, 0], upperarm_r: [-1.42, -0.12, 0.1], lowerarm_r: [-0.08, 0, 0],
       upperarm_l: [-1.2, -0.5, -0.05], lowerarm_l: [-0.55, 0, 0], thigh_l: [-0.22, 0, 0], calf_l: [0.3, 0, 0], thigh_r: [0.12, 0, 0] }
     case 'use': return { spine_03: [0.24, 0, 0], head: [0.2, 0, 0], upperarm_r: [-0.85 + 0.06 * sin(time * 7), -0.15, 0.1],
       lowerarm_r: [-0.75, 0, 0], upperarm_l: [-0.7, 0.15, -0.1], lowerarm_l: [-0.95 + 0.06 * sin(time * 7), 0, 0] }
-    case 'light': { const h = beat(t, 0.4); return { spine_04: [0.1 * h, 0.5 * h - 0.12, 0], upperarm_r: [-1.45 * h - 0.2, -0.25 * h, 0.1],
-      lowerarm_r: [-1.6 + 1.45 * h, 0, 0], upperarm_l: [-0.5, 0, -0.1], lowerarm_l: [-1.7, 0, 0], thigh_l: [-0.35 * h, 0, 0], calf_l: [0.35 * h, 0, 0], thigh_r: [0.25 * h, 0, 0] } }
-    case 'heavy': { const up = beat(clamp01(t / 0.62), 0.75), hit = beat(clamp01((t - 0.4) / 0.6), 0.35)
-      return { spine_04: [-0.22 * up + 0.5 * hit, -0.5 * up + 0.55 * hit, 0], upperarm_r: [-2.6 * up - 1.0 * hit, 0, 0.15], lowerarm_r: [-1.2 * up - 0.15, 0, 0],
-        upperarm_l: [-0.6, 0, -0.2], lowerarm_l: [-1.4, 0, 0], thigh_l: [-0.5 * hit, 0, 0], calf_l: [0.6 * hit, 0, 0], thigh_r: [0.35 * hit, 0, 0] } }
+    // A wide hook. The arm swings out past the body, so it shows from behind as well.
+    case 'light': { const { back, through } = swing(t, lands, 0.5)
+      return { pelvis: [0, -0.2 * back + 0.25 * through, 0], spine_01: [0.05 * back + 0.2 * through, 0, 0], spine_04: [0.12 * through, -0.55 * back + 0.75 * through, 0], head: [-0.15 * through, 0.35 * back - 0.6 * through, 0],
+        upperarm_r: [0.25 * back - 1.5 * through, 0, -1.25 * back - 0.25 * through], lowerarm_r: [-1.1 * back - 0.25 * through, 0, 0],
+        upperarm_l: [-0.7 + 0.8 * through, 0, -0.15 - 0.3 * through], lowerarm_l: [-1.8, 0, 0],
+        thigh_l: [-0.2 * back - 0.75 * through, 0, 0], calf_l: [0.3 * back + 0.75 * through, 0, 0], thigh_r: [0.05 * back + 0.5 * through, 0, 0], calf_r: [0.15, 0, 0], foot_r: [0.2 * through, 0, 0] } }
+    // Both fists go high overhead and wait there, which is the warning. Then the whole body comes down.
+    case 'heavy': { const { back, through } = swing(t, lands, 0.8)
+      return { spine_01: [-0.22 * back + 0.4 * through, 0, 0], spine_04: [-0.2 * back + 0.4 * through, 0, 0], head: [0.25 * back - 0.45 * through, 0, 0],
+        upperarm_r: [-2.75 * back - 0.95 * through, 0, 0.12], lowerarm_r: [-0.75 * back - 0.2 * through, 0, 0], upperarm_l: [-2.75 * back - 0.95 * through, 0, -0.12], lowerarm_l: [-0.75 * back - 0.2 * through, 0, 0],
+        thigh_l: [-0.25 * back - 0.95 * through, 0, 0], calf_l: [0.25 * back + 1.15 * through, 0, 0], foot_l: [-0.2 * through, 0, 0],
+        thigh_r: [0.2 * back + 0.35 * through, 0, 0], calf_r: [0.1 * back + 0.5 * through, 0, 0], foot_r: [-0.2 * back - 0.3 * through, 0, 0] } }
+    // Down on one knee, pressing with both hands.
+    case 'restrain': { const push = 0.5 + 0.5 * sin(time * 5)
+      return { spine_01: [0.4, 0, 0], spine_04: [0.3 + 0.1 * push, 0, 0], head: [0.1, 0.12 * sin(time * 1.3), 0], thigh_l: [-1.45, 0, 0], calf_l: [1.5, 0, 0], foot_l: [-0.05, 0, 0],
+        thigh_r: [0.1, 0, 0], calf_r: [1.5, 0, 0], foot_r: [0.7, 0, 0], upperarm_l: [-1.05 + 0.12 * push, 0, 0.12], lowerarm_l: [-0.25 - 0.2 * push, 0, 0], upperarm_r: [-1.05 + 0.12 * push, 0, -0.12], lowerarm_r: [-0.25 - 0.2 * push, 0, 0] } }
+    // Standing over somebody, with one slow, final blow.
+    case 'finish': { const up = ease(t / 0.45), down = ease((t - 0.84) / 0.1), high = up * (1 - down)
+      return { spine_01: [0.15 - 0.3 * high + 0.55 * down, 0, 0], spine_04: [-0.15 * high + 0.4 * down, 0, 0], head: [0.35 * high, 0, 0],
+        upperarm_r: [-2.8 * high - 0.8 * down, 0, 0.15], lowerarm_r: [-0.6 * high - 0.1, 0, 0], upperarm_l: [-2.8 * high - 0.8 * down, 0, -0.15], lowerarm_l: [-0.6 * high - 0.1, 0, 0],
+        thigh_l: [-0.4 - 0.9 * down, 0, 0], calf_l: [0.5 + 0.9 * down, 0, 0], foot_l: [-0.1, 0, 0], thigh_r: [0.15 - 0.1 * down, 0, 0], calf_r: [0.2 + 1.1 * down, 0, 0], foot_r: [-0.35 + 0.2 * down, 0, 0] } }
     case 'evade': { const h = beat(t, 0.35); return { spine_01: [0.45 * h, 0, 0.28 * h], thigh_l: [-0.95 * h, 0, 0], calf_l: [1.35 * h, 0, 0], foot_l: [-0.4 * h, 0, 0],
       thigh_r: [-0.35 * h, 0, 0.25 * h], calf_r: [0.8 * h, 0, 0], foot_r: [-0.35 * h, 0, 0], upperarm_l: [-0.9 * h, 0, -0.1], lowerarm_l: [-1.6 * h, 0, 0], upperarm_r: [-0.7 * h, 0, 0.1], lowerarm_r: [-1.6 * h, 0, 0] } }
-    case 'hurt': { const h = beat(t, 0.2); return { spine_03: [-0.3 * h, 0.25 * h, 0], head: [0.3 * h, 0.2 * h, 0], upperarm_l: [-0.6 * h, 0, -0.1], lowerarm_l: [-1.2 * h, 0, 0], upperarm_r: [0.3 * h, 0, 0.25 * h] } }
+    // Knocked back on the heels with the arms thrown open.
+    case 'hurt': { const h = beat(t, 0.22)
+      return { spine_01: [-0.25 * h, 0, 0], spine_03: [-0.35 * h, 0.35 * h, 0], head: [-0.35 * h, 0.35 * h, 0.15 * h], upperarm_l: [-0.7 * h, 0, 0.9 * h - 0.1], lowerarm_l: [-0.9 * h, 0, 0],
+        upperarm_r: [-0.4 * h, 0, 0.1 - 1 * h], lowerarm_r: [-0.9 * h, 0, 0], thigh_l: [-0.55 * h, 0, 0], calf_l: [0.35 * h, 0, 0], thigh_r: [0.3 * h, 0, 0], calf_r: [0.45 * h, 0, 0] } }
+    // Struck from behind: thrown forward over the front foot.
+    case 'shoved': { const h = beat(t, 0.22)
+      return { spine_01: [0.35 * h, 0, 0], spine_04: [0.3 * h, -0.2 * h, 0], head: [-0.5 * h, 0, 0], upperarm_l: [0.5 * h, 0, 0.6 * h - 0.1], lowerarm_l: [-0.7 * h, 0, 0],
+        upperarm_r: [0.5 * h, 0, 0.1 - 0.7 * h], lowerarm_r: [-0.7 * h, 0, 0], thigh_l: [-0.8 * h, 0, 0], calf_l: [0.8 * h, 0, 0], thigh_r: [0.35 * h, 0, 0], calf_r: [0.3 * h, 0, 0] } }
     case 'surrender': return { spine_03: [0.05, 0, 0], upperarm_l: [-0.25, 0, 1.25], lowerarm_l: [-0.2, 0, 1.45], upperarm_r: [-0.25, 0, -1.25], lowerarm_r: [-0.2, 0, -1.45] }
     // On the back with one knee up and a heaving chest: this one will get up again.
     case 'knockedOut': { const breath = 0.5 + 0.5 * sin(time * 2.6)
@@ -200,7 +234,8 @@ export class PoseSolver {
     else if (motion === 'quiet') this.write(gait(0.05, kind, this.legs, 0.4))
     const length = LENGTH[motion] && (input.length ?? LENGTH[motion])
     const acting = !length || this.elapsed < length
-    if (acting) this.write(action(motion, length ? this.elapsed / length : 1, this.time))
+    const lands = length && input.landsAfter ? min(0.8, max(0.1, input.landsAfter / length)) : LANDS[motion] ?? 0.4
+    if (acting) this.write(action(motion, length ? this.elapsed / length : 1, this.time, lands))
     if (injured && !isDown) this.limp(moving)
     if (input.pose) this.write(input.pose)
 
