@@ -128,7 +128,7 @@ test('the copier does not pull a rival away from someone they can see', () => {
 })
 
 test('a hunter who loses sight searches the last place and does not know where you went', () => {
-  const world = stage({ celeste: { x: 3.8, z: 2 }, nia: { x: 3.8, z: 7 } })
+  const world = stage({ celeste: { x: 12, z: 1 }, nia: { x: 12, z: 6 } })
   const { celeste, nia } = world.state.interns
   nia.health = 30
   run(world, 1.2)
@@ -139,7 +139,7 @@ test('a hunter who loses sight searches the last place and does not know where y
   run(world, 1)
   expect(celeste.mood).toBe('searching')
   run(world, 3)
-  expect(distance(celeste.position, { x: 3.8, z: 7 })).toBeLessThan(5)
+  expect(distance(celeste.position, { x: 12, z: 6 })).toBeLessThan(5)
   run(world, 6)
   expect(celeste.mood).not.toBe('confirmed')
   expect(celeste.room).not.toBe('G4')

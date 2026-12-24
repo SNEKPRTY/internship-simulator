@@ -9,15 +9,15 @@ Coordinates are metres. Y is up. Facing and yaw are radians: 0 looks along +Z an
 | Piece | Owns | Stand-in today |
 | --- | --- | --- |
 | Foundation | `src/simulation/`, `src/office/`, `src/round/`, `src/interns/`, `src/player/`, `src/view/view.ts`, `src/view/camera.ts`, `src/interface/session.svelte.ts`, `src/interface/test-hook.ts`, `package.json`, the lockfile, `.github/`, `scripts/`, `docs/` | Walking, warnings, gas, places, release |
-| Characters | `src/view/figures/`, `public/figures/` | Capsules |
-| Rooms | `src/view/office/`, `plans/`, `public/office/` | Plain boxes from the collision shapes |
+| Characters | `src/view/figures/`, `public/figures/` | Mannequins, when the private interns are not served |
+| Rooms | `src/view/office/`, `plans/`, `public/office/` | None |
 | Sound | `src/audio/`, `tools/audio/`, `public/audio/` | Placeholder recordings made from code |
 | Browser suite | `e2e/`, `playwright.config.ts`, `docs/playtest-plan.md` | One short test |
 | Rivals | `src/rivals/` | None |
-| Combat | `src/combat/` | Nothing happens |
+| Combat | `src/combat/` | None |
 | Lockout and hidden exits | `src/lockout/`, `src/exits/` | Working. The rooms have no art for the exits yet |
-| Interface | `src/interface/App.svelte`, new components beside it, `controls.ts`, `hud.ts`, `menus.ts`, `settings.ts`, `style.css` | Plain text and buttons |
-| Story | `src/story/`, new screens in `src/interface/story/` | Scenes can play, but nobody makes the offer |
+| Interface | `src/interface/App.svelte`, new components beside it, `controls.ts`, `hud.ts`, `menus.ts`, `settings.ts`, `style.css` | None |
+| Story | `src/story/`, new screens in `src/interface/story/` | None |
 
 Change a file that another piece owns only for a one-line connection, and say so in the pull request. Ask the foundation for a change to the contract or a dependency. New fields should be optional, so other branches keep building.
 
@@ -66,6 +66,14 @@ node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
 A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door, so keep windows in the dressing.
+
+## Look of the screens
+
+Shared colours and classes are in `src/interface/style.css`. Amber (`--lamp`) is reserved for closing rooms.
+
+## One file to play
+
+`bun tools/package.ts <build folder> <new file.html> [folder=address ...]` puts a finished build in one HTML file that opens without a server. A file that includes the private interns must never be uploaded or committed.
 
 ## Page address
 

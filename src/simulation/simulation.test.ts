@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { barriersFor, internRadius } from './geometry.ts'
+import { barriersFor, internRadius, keepClear } from './geometry.ts'
 import { findPath } from './navigation.ts'
 import { direction, distance } from './points.ts'
 import { contractions } from '../lockout/schedule.ts'
@@ -80,7 +80,9 @@ test('gas beats a wake-up on the same tick, for every whole second', () => {
     const simulation = createSimulation(5, 'before-warning')
     const { state } = simulation
     while (!state.warning) run(simulation, tickSeconds)
-    const { sealsAt } = state.warning
+    const { sealsAt, closing } = state.warning
+    const [room] = closing
+    Object.assign(state.interns.nia, { room, position: { ...farCorners[room as GroundRoom] } })
     while (sealsAt - state.now > seconds + tickSeconds / 2) run(simulation, tickSeconds)
     state.interns.nia.knockedOutUntil = state.now + seconds
     run(simulation, seconds + tickSeconds)
@@ -109,4 +111,17 @@ test('every start plays on without an error', () => {
     run(simulation, 5)
     expect(simulation.state.now).toBeGreaterThan(4.9)
   }
+})
+
+test('nobody and nothing starts inside the furniture', () => {
+  for (const start of startKinds)
+    for (let seed = 1; seed <= 12; seed++) {
+      const { state } = createSimulation(seed, start)
+      const places = [...Object.values(state.interns), ...state.pickups].map(each => each.position)
+      for (const place of places) {
+        const clear = keepClear(place, barriersFor(state.open))
+        expect(distance(place, clear)).toBeLessThan(0.001)
+        expect(findPath(state.interns.nia.position, place, state.open)).toBeDefined()
+      }
+    }
 })
