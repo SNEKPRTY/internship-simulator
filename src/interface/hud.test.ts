@@ -48,6 +48,15 @@ test('the last safe circle shows, and standing outside it counts as gas', () => 
   expect(readHud(state).inGas).toBe(true)
 })
 
+test('the slots show what is carried, what is in the hand and what is free', () => {
+  const state = roundAt(1)
+  state.interns.nia.carrying.push('radio')
+  expect(readHud(state).slots).toEqual([{ name: 'radio', isInHand: true }, { name: undefined, isInHand: false }])
+  state.interns.nia.carrying.push('heal')
+  state.interns.nia.inHand = 'heal'
+  expect(readHud(state).slots.map(({ isInHand }) => isInHand)).toEqual([false, true])
+})
+
 test('a blow shows who struck for a moment, in both directions', () => {
   const state = roundAt(1)
   const { nia, celeste } = state.interns
@@ -63,6 +72,8 @@ test('only somebody who is looking at the player counts as watching', () => {
   const { nia, aaron } = state.interns
   aaron.position = { x: nia.position.x, z: nia.position.z - 1.8 }
   Object.assign(aaron, { mood: 'confirmed', facing: 0 })
+  // Standing still would let the furniture between them hide her.
+  nia.gait = 'walk'
   expect(readHud(state).watcher?.id).toBe('aaron')
   aaron.facing = Math.PI
   expect(readHud(state).watcher).toBeUndefined()

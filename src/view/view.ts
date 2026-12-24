@@ -3,6 +3,9 @@ import type { GameState } from '../simulation/types.ts'
 import { openFollowCamera, type Look } from './camera.ts'
 import { openFigures } from './figures/figures.ts'
 import { openOffice } from './office/office-view.ts'
+import { openDoorLeaves } from '../doors/door-view.ts'
+import { openItems } from '../items/item-view.ts'
+import { openTraces } from '../traces/trace-view.ts'
 import { placeCamera } from './story/film.ts'
 
 export type View = {
@@ -37,7 +40,7 @@ export async function openView(canvas: HTMLCanvasElement): Promise<View> {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(playFov, 1, 0.05, 80)
   const follow = openFollowCamera(camera)
-  const parts: ViewPart[] = await Promise.all([openOffice(), openFigures()])
+  const parts: ViewPart[] = await Promise.all([openOffice(), openFigures(), openItems(), openTraces(), openDoorLeaves()])
   for (const part of parts) scene.add(part.group)
   scene.background = new THREE.Color(0x070a09)
   let stageBefore: Stage | undefined

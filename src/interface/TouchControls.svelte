@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PlayAction } from './controls.ts'
   import type { Session } from './session.svelte.ts'
+  import type { Prompt } from '../simulation/types.ts'
 
   let { session }: { session: Session } = $props()
   const reach = 56
@@ -22,7 +23,8 @@
     if (isDown) letGo()
     return letGo
   })
-  const words = $derived({
+  /** The rules name most actions. The rest get the word that fits how this player holds buttons. */
+  const words: Partial<Record<Prompt['action'], string>> = $derived({
     take: 'Take', diversion: 'Start', talk: 'Talk', incapacitate: 'Finish',
     exit: session.settings.gaitButtons === 'tap' ? 'Force' : 'Hold',
   })
@@ -107,9 +109,10 @@
     <button class="evade" tabindex="-1" {@attach hold('evade')}>Evade</button>
     <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
     <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
+    {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" {@attach hold('place')}>Radio</button>{/if}
     {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}
   {/if}
-  {#if prompt && !session.hud?.offer && !isDown}<button class="action" tabindex="-1" {@attach hold('action')}>{words[prompt.action]}</button>{/if}
+  {#if prompt && !session.hud?.offer && !isDown}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.label ?? words[prompt.action] ?? 'Hold'}</button>{/if}
 </div>
 
 <style>
@@ -133,6 +136,7 @@
   .sprint { --x: 0.4rem; --y: 5.5rem; }
   .quiet { --x: 8.85rem; --y: 4.25rem; }
   .heal { --x: 9.75rem; --y: 0rem; background: var(--pen); }
+  .radio { --x: 0.4rem; --y: 9.75rem; }
   .action { --x: 4.9rem; --y: 8.45rem; background: var(--pen); border-color: #fff; }
   .pause { z-index: 1; bottom: auto; --x: 11.25rem; top: var(--edge-top); width: 3.75rem; height: 2.75rem; border-radius: 2px; }
   @media (max-height: 30rem) { .pause { --x: 7.1rem; top: max(0.6rem, env(safe-area-inset-top)); } }

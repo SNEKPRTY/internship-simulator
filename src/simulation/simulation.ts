@@ -1,19 +1,22 @@
 import mitt from 'mitt'
 import { stepCombat } from '../combat/combat.ts'
+import { stepDoors } from '../doors/doors.ts'
 import { stepExits } from '../exits/exits.ts'
 import { isInGas } from '../lockout/pocket.ts'
+import { stepItems } from '../items/items.ts'
 import { stepLockout } from '../lockout/schedule.ts'
 import { stepPlayer } from '../player/player.ts'
 import { stepRivals } from '../rivals/rivals.ts'
 import { isClockPaused } from '../story/missing-file.ts'
 import { stepScene, stepStory } from '../story/offer.ts'
+import { stepTraces } from '../traces/traces.ts'
 import { seededRandom } from './random.ts'
 import { startState } from './starts.ts'
 import { tickSeconds, type CreateSimulation, type GameEvents, type GameState } from './types.ts'
 import type { System, World } from './world.ts'
 
 /** The order is part of the rules. The clock comes last, so everyone has moved before a room seals. */
-const systems: readonly System[] = [stepPlayer, stepExits, stepRivals, stepCombat, stepStory, stepLockout]
+const systems: readonly System[] = [stepPlayer, stepItems, stepExits, stepRivals, stepCombat, stepTraces, stepStory, stepDoors, stepLockout]
 
 export function decidePhase(state: GameState) {
   const { nia } = state.interns

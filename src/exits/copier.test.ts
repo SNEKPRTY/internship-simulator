@@ -79,3 +79,16 @@ test('Nia only reads about a copier she could hear', () => {
   runBy(simulation, 'aaron')
   expect(simulation.state.notices).toHaveLength(0)
 })
+
+test('the last use keeps its time and its user, and no message names them', () => {
+  const { simulation } = atCopier()
+  const { state } = simulation
+  place(simulation, 'aaron', beside)
+  runBy(simulation, 'aaron')
+  const ranAt = state.now
+  run(simulation, 20)
+  expect(state).toMatchObject({ copierRanAt: ranAt, copierRanBy: 'aaron' })
+  expect(state.notices.some(({ text }) => text.includes('Aaron'))).toBe(false)
+  runBy(simulation, 'nia')
+  expect(state.copierRanBy).toBe('nia')
+})

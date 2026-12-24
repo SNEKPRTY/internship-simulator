@@ -1,11 +1,15 @@
 import type { RoomId } from '../office/office.ts'
-import { roomOf } from '../simulation/geometry.ts'
+import { giveItem } from '../items/inventory.ts'
+import { copierPosition, roomOf } from '../simulation/geometry.ts'
 import { canHear, canSee, hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { Intern, InternId, OfferChoice, Pickup, Point } from '../simulation/types.ts'
 import { activeInterns, canAct, notify, type System, type World } from '../simulation/world.ts'
-import { finishScene, missingFile, playNext, queueScene, triggersMissingFile } from './missing-file.ts'
-import { honestAccount, nameOfIntern, type OfferTerms } from './words.ts'
+import {
+  answerScene, coverScene, finishScene, handoffScene, missingFile, offerScene, playAtOnce, playNext, queueScene, saturdayScene,
+  triggersMissingFile, witnessScene,
+} from './missing-file.ts'
+import { honestAccount, nameOfIntern, sawTheft, type OfferTerms } from './words.ts'
 
 export const offerRules = {
   /** Celeste goes for a heal once somebody else has had time to get near it. */
@@ -28,6 +32,14 @@ export const offerRules = {
   /** The memory waits until the offer has been said. */
   sceneAfter: 3.5,
   dangerWithin: 8,
+  /** Two memories never play back to back. */
+  restsBetween: 10,
+  /** The copier has done its work by then, and Nia has seen what it does. */
+  learnsAfter: 7,
+  seesCopierWithin: 6,
+  /** Slipping past somebody means going this far quietly, but not right into them. */
+  crossesMetres: 2,
+  passesBeyond: 2.2,
 } as const
 
 /** The one intern here who would make this offer. */
@@ -44,6 +56,9 @@ type Memory = {
   hasAsked: boolean
   roomsAtFirst?: number
   hasGivenUp: boolean
+  /** Where Nia was when she began to slip past somebody who follows a sound. */
+  crossingFrom?: Point
+  sceneEndedAt?: number
   niaSaw: Partial<Record<InternId, number>>
   /** When Nia watched somebody walk out of the room she was in. */
   niaSawLeave: Partial<Record<InternId, number>>
@@ -60,11 +75,11 @@ function memoryOf(world: World): Memory {
 
 const headingOf = ({ facing }: Intern): Point => ({ x: Math.sin(facing), z: Math.cos(facing) })
 const sees = (world: World, watcher: Intern, { position, gait }: Intern) =>
-  canSee(watcher.position, headingOf(watcher), { position, isQuiet: gait === 'quiet' }, world.state.open)
+  canSee(watcher.position, headingOf(watcher), { position, isQuiet: gait === 'quiet' }, world.state)
 const hears = (world: World, listener: Intern, speaker: Intern) =>
-  canHear(listener, speaker, offerRules.earshot, world.state.open)
+  canHear(listener, speaker, offerRules.earshot, world.state)
 const isClear = (world: World, from: Intern, to: Intern) =>
-  hasClearView(from.position, { position: to.position, isQuiet: false }, world.state.open)
+  hasClearView(from.position, { position: to.position, isQuiet: false }, world.state)
 const isFighting = (world: World, { attackingUntil, evadingUntil }: Intern) =>
   Math.max(attackingUntil ?? 0, evadingUntil ?? 0) > world.state.now
 const isStaying = ({ state }: World, { room }: Pick<Intern, 'room'>) =>
@@ -101,9 +116,14 @@ function watch(world: World, memory: Memory) {
 
 /** A heal that this intern took from the floor and still has. */
 const takenHeal = ({ state }: World, { id, carrying }: Intern) =>
-  carrying.includes('heal') ? state.pickups.find(({ takenBy }) => takenBy === id) : undefined
+  carrying.includes('heal') ? state.pickups.find(({ item, takenBy }) => item === 'heal' && takenBy === id) : undefined
 
 const isRecent = ({ state }: World, at = -Infinity) => state.now - at < offerRules.remembersSeeing
+
+/** Film this moment, unless somebody could hurt Nia right now. The lines are captions either way. */
+const playLive = (world: World, memory: Memory, scene: string) => {
+  world.state.scenes = playAtOnce(world.state.scenes, scene, isSafe(world, memory))
+}
 
 /** The best person to blame did not see the truth, and Nia noticed them nearby. */
 const chooseAccused = (world: World, memory: Memory, taken: Pickup) =>
@@ -134,6 +154,7 @@ function openOffer(world: World, memory: Memory, isMission: boolean): void {
     witnesses: [],
   }
   if (triggersMissingFile(heard, 'nia')) world.state.scenes = queueScene(world.state.scenes, missingFile)
+  playLive(world, memory, offerScene)
 }
 
 const choicesFor = ({ witnessHasSpoken }: OfferTerms, { hasAsked }: Memory): OfferChoice[] => [
@@ -151,7 +172,7 @@ function leadUp(world: World, memory: Memory, wantsToTalk: boolean): void {
   if (!canAct(offerer) || memory.hasGivenUp) return
   const taken = takenHeal(world, offerer)
   if (!taken) {
-    const heal = state.pickups.find(({ takenBy, position }) => !takenBy && isStaying(world, { room: roomOf(position) }))
+    const heal = state.pickups.find(({ item, takenBy, position }) => item === 'heal' && !takenBy && isStaying(world, { room: roomOf(position) }))
     if (heal) searcher.errand = { ...heal.position }
     if (heal && state.now >= offerRules.searchAfter) offerer.errand = { ...heal.position }
     return
@@ -182,9 +203,11 @@ function leadUp(world: World, memory: Memory, wantsToTalk: boolean): void {
 
 /** The heal really changes hands. It is never copied. */
 function giveHeal(world: World, from: Intern, to: Intern) {
-  from.carrying.splice(from.carrying.indexOf('heal'), 1)
-  to.carrying.push('heal')
-  notify(world, { kind: 'status', text: `${nameOfIntern[from.id]} gave you the heal.` })
+  const isInHand = giveItem(world, from, to, 'heal')
+  notify(world, {
+    kind: 'status',
+    text: `${nameOfIntern[from.id]} ${isInHand ? 'gave you the heal.' : 'put the heal down beside you. Your slots are full.'}`,
+  })
 }
 
 function close(world: World, choice?: OfferChoice) {
@@ -202,6 +225,8 @@ function answer(world: World, terms: OfferTerms, choice: OfferChoice, memory: Me
   const { nia } = interns
   const offerer = interns[terms.offeredBy]
   const accused = nameOfIntern[terms.accused]
+  // Asked first, because the answer itself can turn somebody against Nia.
+  const isQuiet = isSafe(world, memory) && isWithinTalk(world, nia, offerer)
   if (choice === 'ask-witness') {
     memory.hasAsked = true
     offer.choices = choicesFor(terms, memory)
@@ -216,12 +241,11 @@ function answer(world: World, terms: OfferTerms, choice: OfferChoice, memory: Me
     for (const listener of activeInterns(world)) {
       if (listener === nia || listener === offerer || listener.id === terms.accused) continue
       if (!canAct(listener) || !hears(world, listener, nia)) continue
-      const knowsBetter = pickups.some(({ takenBy, seenTakenBy }) => takenBy === offerer.id && seenTakenBy?.includes(listener.id))
+      const knowsBetter = pickups.some(({ item, takenBy, seenTakenBy }) => item === 'heal' && takenBy === offerer.id && seenTakenBy?.includes(listener.id))
       regard(listener, knowsBetter ? 'nia' : terms.accused, 'blames')
     }
   } else if (choice === 'limited-account') {
-    const sawTheft = pickups.some(({ takenBy, seenTakenBy }) => takenBy === offerer.id && seenTakenBy?.includes('nia'))
-    say(world, nia, honestAccount(terms, sawTheft))
+    say(world, nia, honestAccount(terms, sawTheft(world.state, terms)))
     if (terms.witnessHasSpoken) {
       say(world, offerer, 'Fine. Take it. We are done here.')
       giveHeal(world, offerer, nia)
@@ -230,6 +254,7 @@ function answer(world: World, terms: OfferTerms, choice: OfferChoice, memory: Me
     } else say(world, offerer, 'Then I have nothing for you.')
   } else say(world, offerer, 'Suit yourself. I am keeping it.')
   close(world, choice)
+  world.state.scenes = playAtOnce(world.state.scenes, answerScene, isQuiet)
 }
 
 /** The offer stands until Nia answers, leaves, runs out of time or the heal is gone. */
@@ -243,7 +268,10 @@ function holdOffer(world: World, terms: OfferTerms, memory: Memory, choice?: Off
   if (isOff) return close(world)
   // Checked before the answer, so a heal never changes hands through a wall.
   const hasLeft = distance(nia.position, offerer.position) > offerRules.leavesBeyond || !isClear(world, offerer, nia)
-  if (hasLeft || state.now >= terms.expiresAt) return answer(world, terms, 'walk-away', memory)
+  if (hasLeft || state.now >= terms.expiresAt) {
+    answer(world, terms, 'walk-away', memory)
+    return notify(world, { kind: 'status', text: `You gave no answer. ${nameOfIntern[offerer.id]} keeps the heal.` })
+  }
   if (choice && state.offer.choices.includes(choice)) return answer(world, terms, choice, memory)
   offerer.errand = { ...offerer.position }
 
@@ -260,6 +288,9 @@ function holdOffer(world: World, terms: OfferTerms, memory: Memory, choice?: Off
   state.offer.choices = choicesFor(terms, memory)
   say(world, witness, `${nameOfIntern[offerer.id]}, why did you take the heal? I watched you do it.`)
   say(world, offerer, 'That is not what happened. Nia, back me up.')
+  playLive(world, memory, witnessScene)
+  // Somebody came when Nia asked. That is the help the memory is about.
+  if (memory.hasAsked) state.scenes = queueScene(state.scenes, saturdayScene)
 }
 
 /** The accused only learns what Nia said by coming close enough to hear about it. */
@@ -274,13 +305,16 @@ function spreadNews(world: World, terms: OfferTerms, choice?: OfferChoice): void
   regard(accused, 'nia', isLie ? 'blames' : 'trusts')
   if (hears(world, interns.nia, accused))
     say(world, accused, isLie ? 'You said you saw me take it. You did not see anything.' : 'You told them what you saw. Thank you.')
+  notify(world, { kind: 'status', text: `${nameOfIntern[accused.id]} ${isLie ? 'heard your lie and blames you.' : 'trusts you now.'}` })
 }
 
-function isSafeForScene(world: World, memory: Memory): boolean {
+const isWithinTalk = (world: World, one: Intern, other: Intern) =>
+  distance(one.position, other.position) <= offerRules.leavesBeyond && isClear(world, one, other)
+
+function isSafe(world: World, memory: Memory): boolean {
   const { state } = world
   const { nia } = state.interns
   if (state.warning || !state.open.includes(nia.room) || !canAct(nia) || nia.healProgress !== undefined) return false
-  if (state.now - (memory.offeredAt ?? 0) < offerRules.sceneAfter) return false
   const talksTo = state.offer.state === 'open' ? state.offer.terms?.offeredBy : undefined
   const hasSealed = memory.roomsAtFirst !== undefined && state.open.length < memory.roomsAtFirst
   /** Seeing Nia is no threat by itself. A grudge is, and so is anybody but a friend once rooms have sealed. */
@@ -289,6 +323,37 @@ function isSafeForScene(world: World, memory: Memory): boolean {
   return !isFighting(world, nia) && !activeInterns(world).some(each =>
     each !== nia && canAct(each) && (isAfterNia(each) || isFighting(world, each)) &&
     distance(each.position, nia.position) <= offerRules.dangerWithin)
+}
+
+/** A memory may follow a filmed offer at once. Otherwise the offer has to be said in full first. */
+function isQuietBreak(world: World, memory: Memory): boolean {
+  const { now, scenes, offer } = world.state
+  const hasBeenSaid = scenes.played.includes(offerScene) || now - (memory.offeredAt ?? -Infinity) >= offerRules.sceneAfter
+  // Only the missing file belongs inside the offer. The others wait until it is settled.
+  if (scenes.waiting[0] === missingFile) return hasBeenSaid && isSafe(world, memory)
+  const hasRested = now - (memory.sceneEndedAt ?? -Infinity) >= offerRules.restsBetween
+  return hasRested && offer.state !== 'open' && isSafe(world, memory)
+}
+
+/** Two moments that no answer leads to: learning from the copier, and slipping past somebody who follows a sound. */
+function watchForMoments(world: World, memory: Memory): void {
+  const { state } = world
+  const { nia } = state.interns
+  if (!canAct(nia)) return
+  const hasRun = state.copierRanAt !== undefined && state.now - state.copierRanAt >= offerRules.learnsAfter
+  if (hasRun && distance(nia.position, copierPosition) <= offerRules.seesCopierWithin)
+    state.scenes = queueScene(state.scenes, handoffScene)
+  if (state.scenes.played.includes(coverScene) || state.offer.state === 'open') return
+  const others = activeInterns(world).filter(each => each !== nia && canAct(each))
+  const isFound = others.some(({ mood }) => mood === 'confirmed' || mood === 'searching')
+  const searcher = others.find(each => each.mood === 'investigating' && sees(world, nia, each) &&
+    distance(each.position, nia.position) <= offerRules.dangerWithin && distance(each.position, nia.position) >= offerRules.passesBeyond)
+  if (isFound || !searcher || nia.gait !== 'quiet') {
+    memory.crossingFrom = undefined
+    return
+  }
+  memory.crossingFrom ??= { ...nia.position }
+  if (distance(memory.crossingFrom, nia.position) >= offerRules.crossesMetres) playLive(world, memory, coverScene)
 }
 
 export const stepStory: System = (world, input) => {
@@ -306,9 +371,13 @@ export const stepStory: System = (world, input) => {
       memory.blamesAt = undefined
     }
   }
-  if (state.scenes.waiting.length) state.scenes = playNext(state.scenes, isSafeForScene(world, memory))
+  watchForMoments(world, memory)
+  if (state.scenes.waiting.length) state.scenes = playNext(state.scenes, isQuietBreak(world, memory))
 }
 
-export const stepScene: System = ({ state }, input) => {
-  if (input.sceneFinished) state.scenes = finishScene(state.scenes)
+export const stepScene: System = (world, input) => {
+  const { state } = world
+  if (!input.sceneFinished) return
+  state.scenes = finishScene(state.scenes)
+  memoryOf(world).sceneEndedAt = state.now
 }

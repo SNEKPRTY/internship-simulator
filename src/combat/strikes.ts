@@ -64,12 +64,12 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
 
 /** Carry on one intern's evade, and end an attack that has recovered. */
 function continueMove(world: World, intern: Intern, seconds: number): void {
-  const { now, open } = world.state
+  const { now } = world.state
   const fighter = fighterOf(intern)
   if (!canAct(intern)) return interrupt(world, intern)
   if (fighter.dash) {
     const step = scale(fighter.dash, (combatRules.evade.metres / combatRules.evade.seconds) * seconds)
-    intern.position = keepClear(add(intern.position, step), barriersFor(open))
+    intern.position = keepClear(add(intern.position, step), barriersFor(world.state))
     intern.room = roomOf(intern.position)
   }
   if (intern.evadingUntil !== undefined && intern.evadingUntil <= now + seconds) {

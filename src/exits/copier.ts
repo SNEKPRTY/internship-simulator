@@ -25,8 +25,9 @@ export function runCopier(world: World, intern: Intern): boolean {
   const { nia } = state.interns
   const position = { ...copierPosition }
   state.copierRanAt = state.now
-  events.emit('diversion', { position })
-  if (canAct(nia) && canHear(nia, { position, room: copierRoom }, copierRules.heardWithin, state.open))
+  state.copierRanBy = intern.id
+  events.emit('diversion', { position, by: intern.id, from: 'copier' })
+  if (canAct(nia) && canHear(nia, { position, room: copierRoom }, copierRules.heardWithin, state))
     notify(world, { kind: 'sound', text: 'The copier runs loudly.', position })
   return true
 }

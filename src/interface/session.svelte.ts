@@ -10,6 +10,7 @@ import { settingsStore } from './settings.ts'
 import { exposeTestHook } from './test-hook.ts'
 import { Sound } from '../audio/sound.ts'
 import type { Loss } from './words.ts'
+import { direction, facingOf } from '../simulation/points.ts'
 import { missingFile } from '../story/missing-file.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
 
@@ -39,7 +40,7 @@ export class Session {
   /** The cutscene that is playing, by its name in the story's queue. Its screen draws the picture. */
   scene = $state<string>()
   /** What the player has done, so that each hint leaves once it is learned. */
-  learned = $state({ moved: false, quiet: false })
+  learned = $state({ moved: false, quiet: false, radio: false })
   playedFor = $state(0)
   readonly controls: Controls
   readonly sound = new Sound()
@@ -148,6 +149,10 @@ export class Session {
     this.#sceneFinished = true
     this.scene = undefined
     this.phase = 'playing'
+    // Whoever waits for an answer is in the picture when the round goes on.
+    const { offer, interns } = this.state
+    if (offer.state === 'open' && offer.terms)
+      this.controls.yaw = facingOf(direction(interns.nia.position, interns[offer.terms.offeredBy].position))
     this.#tick(idleInput)
     if (this.phase === 'playing') this.play()
   }
@@ -210,7 +215,7 @@ export class Session {
     this.result = undefined
     this.scene = undefined
     this.playedFor = 0
-    this.learned = { moved: false, quiet: false }
+    this.learned = { moved: false, quiet: false, radio: false }
     this.round += 1
     this.controls.releaseAll()
     this.controls.yaw = this.#simulation.state.interns.nia.facing
@@ -265,12 +270,13 @@ export class Session {
     const { state } = simulation
     if (Math.hypot(input.move.x, input.move.z) > 0.3) this.learned.moved = true
     if (input.quiet) this.learned.quiet = true
+    if (input.place) this.learned.radio = true
     this.#readNotices(state)
     if (state.phase !== 'playing') this.#finish(state)
     else if (state.scenes.playing) {
       this.scene = state.scenes.playing
       // The scene says its own lines.
-      this.captions = []
+      this.captions = this.captions.filter(({ kind }) => kind !== 'speech')
       this.#stopFor('memory')
     }
   }
@@ -299,6 +305,7 @@ export class Session {
 
   #refresh() {
     this.hud = readHud(this.#simulation!.state)
+    this.controls.isChoosing = this.hud.offer !== undefined
     this.captions = this.captions.filter(caption => caption.until > this.#clock)
     if (this.cue && this.cue.until <= this.#clock) this.cue = undefined
   }

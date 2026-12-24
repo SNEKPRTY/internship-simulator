@@ -11,14 +11,15 @@ export type OfferWords = {
 }
 
 /** What Nia can honestly say. It never claims more than she saw this round. */
-export function honestAccount(terms: OfferTerms, sawTheft: boolean): string {
-  if (sawTheft) return `I saw ${nameOfIntern[terms.offeredBy]} take it.`
+export function honestAccount(terms: OfferTerms, sawIt: boolean): string {
+  if (sawIt) return `I saw ${nameOfIntern[terms.offeredBy]} take it.`
   const accused = nameOfIntern[terms.accused]
   return terms.sawAccusedLeave ? `I saw ${accused} leave. I didn't see ${accused} take anything.` : `I didn't see ${accused} take anything.`
 }
 
-const sawTheft = (state: GameState, { offeredBy }: OfferTerms) =>
-  state.pickups.some(({ takenBy, seenTakenBy }) => takenBy === offeredBy && seenTakenBy?.includes('nia'))
+/** Whether Nia watched the one who makes the offer take the heal. */
+export const sawTheft = (state: GameState, { offeredBy }: OfferTerms) =>
+  state.pickups.some(({ item, takenBy, seenTakenBy }) => item === 'heal' && takenBy === offeredBy && seenTakenBy?.includes('nia'))
 
 /** The words for the offer panel, or nothing when no offer is open. */
 export function describeOffer(state: GameState): OfferWords | undefined {

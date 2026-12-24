@@ -1,0 +1,72 @@
+import { expect, seedWhereNiaMustLeave, test, words } from './support/game.ts'
+import { findWinningRound, millisecondsFor } from './support/walking.ts'
+
+test('J1 a player starts a shift and walks in real time', async ({ page, game }) => {
+  await page.goto('/?test=1&seed=7')
+  await page.getByRole('button', { name: words.start }).click()
+  await page.getByRole('button', { name: words.getUp }).click()
+  await expect(page.getByRole('region', { name: words.regions.status })).toContainText(/4 interns left.*2 offers open/)
+  const start = await game.snapshot()
+  await page.keyboard.down('KeyW')
+  await expect.poll(async () => (await game.snapshot()).interns.nia.position.z).toBeGreaterThan(start.interns.nia.position.z)
+  await page.keyboard.up('KeyW')
+})
+
+test('J10 a player who outlasts the others reaches HR', async ({ page, game }) => {
+  const { seed, moves, seconds } = findWinningRound('normal')
+  let state = await game.start(seed)
+  for (const { keys, ticks } of moves) {
+    // oxlint-disable no-await-in-loop -- Each move depends on the one before it.
+    if (state.screen === 'memory') await game.skipMemory()
+    await game.hold(keys)
+    state = await game.advance(millisecondsFor(ticks))
+    // oxlint-enable no-await-in-loop
+  }
+  expect(state).toMatchObject({ screen: 'ending', slots: 0, interns: { nia: { outcome: 'released' } } })
+  expect(state.now).toBeCloseTo(seconds)
+
+  await game.pressAll(words.endingButtons)
+  await expect(page.getByRole('heading', { name: words.signed })).toBeVisible()
+})
+
+test('J11 a defeat gives its cause, and the keyboard alone restarts the round', async ({ page, game }) => {
+  await game.open(seedWhereNiaMustLeave('before-warning'))
+  await expect(page.getByRole('button', { name: words.start })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: words.getUp })).toBeFocused()
+  await page.keyboard.press('Enter')
+  expect((await game.snapshot()).screen).toBe('playing')
+
+  // Stay in the closing room.
+  const first = await game.load('before-warning')
+  await game.advance(60_000)
+  await expect(page.getByRole('heading', { name: words.defeat })).toBeVisible()
+  await expect(page.getByText(words.gasDefeat)).toBeVisible()
+  await expect(page.getByRole('button', { name: words.tryAgain })).toBeFocused()
+  await page.keyboard.press('Enter')
+  expect(await game.snapshot()).toEqual(first)
+})
+
+test('J12 the same seed and keys replay the same round', async ({ game }) => {
+  const play = async () => {
+    await game.load('normal')
+    await game.hold(['KeyW'])
+    await game.advance(3_000)
+    await game.hold([])
+    return game.advance(90_000)
+  }
+  // One seed can hide a stray random choice, because rivals often settle on the same plan anyway.
+  for (const seed of [3, 5, 7, 11, 13, 17]) {
+    // oxlint-disable no-await-in-loop -- The rounds share one page.
+    await game.open(seed)
+    const first = await play()
+    expect(await play(), `seed ${seed}`).toEqual(first)
+    // oxlint-enable no-await-in-loop
+  }
+})
+
+test('J13 an ordinary visit has no test hook', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: words.start })).toBeEnabled()
+  expect(await page.evaluate(() => '__internshipTest' in window)).toBe(false)
+})

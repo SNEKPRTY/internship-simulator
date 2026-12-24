@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 
-export type SurfaceKind = 'concrete' | 'screed' | 'tile' | 'fabric' | 'plaster' | 'steel' | 'wood' | 'paint'
+export type SurfaceKind = 'concrete' | 'screed' | 'tile' | 'fabric' | 'plaster' | 'steel' | 'brushed' | 'wood' | 'paint'
 /** Colour, with roughness in alpha. */
 export type SurfaceTexture = { colour: THREE.DataTexture; metres: number }
 
@@ -130,6 +130,14 @@ const recipes: Record<SurfaceKind, Recipe> = {
         tone: 0.92 + brushed * 0.1 - mark * 0.2 + (layered(u, v, 5, 95) - 0.5) * 0.14,
         rough: 0.46 + mark * 0.3,
       }
+    },
+  },
+  // Clean metal with long level brush lines, as on the reception desk.
+  brushed: {
+    metres: 2, pixels: 512,
+    sample(u, v) {
+      const lines = noise(u, v, 3, 256, 97) - 0.5, wear = layered(u, v, 3, 98) - 0.5
+      return { tone: 0.94 + lines * 0.16 + wear * 0.1, rough: 0.34 + lines * 0.2 }
     },
   },
   wood: {

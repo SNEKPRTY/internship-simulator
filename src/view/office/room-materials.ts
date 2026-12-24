@@ -11,7 +11,7 @@ import { makePatches, makeSurfaceTexture, type SurfaceKind } from './textures.ts
 const floorSize = { x: 26, z: 24 }
 const mirrorPixels = 8
 /** How strongly each surface returns the ceiling lights at a shallow angle. */
-const shine: Partial<Record<string, number>> = { tile: 0.5, screed: 0.32, steel: 0.3, wood: 0.12, paint: 0.1 }
+const shine: Partial<Record<string, number>> = { tile: 0.5, screed: 0.32, steel: 0.3, brushed: 0.55, wood: 0.12, paint: 0.1 }
 
 /** A soft picture of every lamp seen from below. Shiny floors look themselves up in it. */
 function makeLampPicture(lamps: readonly Lamp[]) {
@@ -59,8 +59,9 @@ export function makeRoomMaterials({ groups, lamps, brightest }: RoomsHeader) {
   // One number for each room, in reading order: how strongly its amber warning light is on.
   const alarm = uniform(new THREE.Vector4())
   const inside = positionWorld.add(normal.mul(0.05))
-  const alarmHere = select(inside.z.lessThan(12), select(inside.x.lessThan(14), alarm.x, alarm.y),
-    select(inside.x.lessThan(14), alarm.z, alarm.w))
+  // The corridor beyond the glass takes no part in any warning.
+  const alarmHere = select(inside.z.lessThan(0), float(0), select(inside.z.lessThan(12), select(inside.x.lessThan(14), alarm.x, alarm.y),
+    select(inside.x.lessThan(14), alarm.z, alarm.w)))
   const own = linear(tint.xyz)
   const view = normalize(positionWorld.sub(cameraPosition))
 

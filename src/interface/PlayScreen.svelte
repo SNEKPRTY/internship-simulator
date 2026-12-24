@@ -5,6 +5,7 @@
   import { bearing, clock, sideOf } from './hud.ts'
   import OfferPanel from './OfferPanel.svelte'
   import type { Session } from './session.svelte.ts'
+  import Slots from './Slots.svelte'
   import TouchControls from './TouchControls.svelte'
   import Warning from './Warning.svelte'
 
@@ -16,6 +17,7 @@
     if (!session.learned.moved && session.playedFor < 25) return device === 'touch' ? 'Drag on the left to walk. Drag on the right to look.'
       : `${nameOf('move', device)} to walk. ${nameOf('look', device)} to look.`
     if (hud.health < 100 && hud.heals && !hud.isTrapped && hud.healProgress === undefined) return device === 'touch' ? 'Hold the Heal button to use your heal.' : `Hold ${nameOf('heal', device)} to use your heal.`
+    if (hud.hasRadio && !session.learned.radio) return device === 'touch' ? 'Tap Radio to slide it ahead. Its sound draws others.' : `${nameOf('place', device)} slides your radio ahead. Its sound draws others.`
     if (!session.learned.quiet && session.playedFor < 30) return `${verb} ${nameOf('quiet', device)} to move quietly.`
     return undefined
   })
@@ -47,8 +49,8 @@
       <p class="counts">
         <span><b>{hud.internsLeft}</b> {hud.internsLeft === 1 ? 'intern' : 'interns'} left</span>
         <span><b>{hud.placesLeft}</b> {hud.placesLeft === 1 ? 'offer' : 'offers'} open</span>
-        {#if hud.heals}<span><b>{hud.heals}</b> {hud.heals === 1 ? 'heal' : 'heals'}</span>{/if}
       </p>
+      <Slots {session} slots={hud.slots} />
       {#if hud.watcher && !hud.offer}
         <p class="seen">
           <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9C7 0 21 0 27 9C21 18 7 18 1 9Z" /><circle cx="14" cy="9" r="4.5" /></svg>
@@ -90,11 +92,16 @@
         <p class="out" role="status">Knocked out. You wake in {Math.ceil(hud.knockedOutFor)}.</p>
       {:else if hud.healProgress !== undefined}
         <div class="healing" role="status">Healing. Keep holding.<i><i style:width="{hud.healProgress * 100}%"></i></i></div>
+      {:else if hud.searchProgress !== undefined}
+        <div class="healing" role="status">Searching. Keep holding.<i><i style:width="{hud.searchProgress * 100}%"></i></i></div>
       {:else if hud.exitProgress !== undefined}
         <div class="healing" role="status">Getting out. {session.settings.gaitButtons === 'tap' ? 'Move to stop' : 'Keep holding'}.<i><i style:width="{hud.exitProgress * 100}%"></i></i></div>
       {:else if hud.prompt}
         <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{promptText}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}
+      {#if hud.reading && !hud.offer && !hud.knockedOutFor}
+        <p class="reading" class:fresh={hud.reading.isFresh} role="status">{hud.reading.text}</p>
+      {/if}
       {#if hud.offer}<OfferPanel words={hud.offer} {device} onchoose={choice => session.choose(choice)} />{/if}
       {#if captions.length}
         <section class="captions" aria-live="polite" aria-label="Captions">
@@ -169,6 +176,8 @@
   .centre { grid-area: 1 / 2 / -1 / 3; display: grid; gap: 0.75rem; justify-items: center; align-content: end; text-align: center; }
   .prompt, .hint, .out, .healing { padding: 0.5rem 0.9rem; background: var(--glass); }
   .prompt { font-size: 1.15rem; font-weight: 600; }
+  .reading { padding: 0.35rem 0.8rem; background: var(--glass); color: var(--muted); border-left: 3px solid var(--line); }
+  .reading.fresh { color: var(--paper); border-color: var(--paper); font-weight: 600; }
   .out { font-size: 1.4rem; font-weight: 700; }
   .healing > i { height: 0.5rem; width: 14rem; margin-top: 0.4rem; }
   kbd {
