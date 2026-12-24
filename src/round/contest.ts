@@ -31,4 +31,5 @@ export const endFor = (world: World, id: InternId, outcome: Exclude<Outcome, 're
   withRound(world, round => settle(round, id, outcome))
 
 /** Move the round clock: cutoffs, gas, deaths and wake-ups. */
-export const advanceContest = (world: World, seconds: number) => withRound(world, round => advance(round, seconds))
+export const advanceContest = (world: World, seconds: number, outsidePocket?: ReadonlySet<InternId>) =>
+  withRound(world, round => advance(round, seconds, outsidePocket))

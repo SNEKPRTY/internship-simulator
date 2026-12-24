@@ -44,6 +44,12 @@ export type Pickup = {
   seenTakenBy?: InternId[]
 }
 export type HiddenExit = { position: Point; room: RoomId; state: 'live' | 'spent' | 'sealed' }
+/** The last safe area, a shrinking circle inside the only open room. Everywhere outside it is gas. */
+export type Pocket = {
+  room: RoomId; centre: Point; radius: number; startRadius: number
+  /** When it starts to shrink and when nothing is left, on the round clock. */
+  shrinksAt: number; endsAt: number
+}
 /** What the player could notice, with an optional place for a direction cue. */
 export type Notice = { id: number; at: number; kind: 'pa' | 'sound' | 'speech' | 'story' | 'status'; text: string; position?: Point }
 
@@ -78,6 +84,7 @@ export type GameState = {
   nextRoom?: RoomId
   pickups: Pickup[]
   exits?: HiddenExit[]
+  pocket?: Pocket
   /** When the copier last ran, on the round clock. */
   copierRanAt?: number
   offer: Offer
