@@ -39,7 +39,7 @@ export const overLobby = { x0: 0, x1: 14, z0: 0, z1: gallery.loop[0]![1]!, ceili
 export const openings: Box[] = [
   // Just inside the walls, which run on past it.
   { low: [overLobby.x0 + 0.001, lobby.ceiling - 0.1, overLobby.z0 + 0.001], high: [overLobby.x1 - 0.001, lobby.ceiling + 0.05, overLobby.z1] },
-  { low: [overLobby.x0 + 0.001, gallery.floor, overLobby.z1 - 0.1], high: [overLobby.x1 - 0.001, overLobby.ceiling + 0.1, overLobby.z1 + 0.1] },
+  { low: [overLobby.x0 + 0.001, gallery.floor, overLobby.z1 - 0.1], high: [overLobby.x1 - 0.001, overLobby.ceiling - 0.001, overLobby.z1 + 0.1] },
   ...flights.map(({ opensAt, x1, z0, z1, lower, higher }): Box => ({
     low: [opensAt, lower.ceiling - 0.1, z0], high: [x1, higher.floor + 0.1, z1],
   })),

@@ -5,6 +5,7 @@ import { canAct, internsOf, type World } from '../simulation/world.ts'
 import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
+import { refuseSurrender } from './surrender.ts'
 
 /** Cosines. Starting an attack turns to a target almost beside you. Landing it needs them in front. */
 const cones = { aim: -0.2, land: 0.5 } as const
@@ -49,6 +50,7 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
   target.health = Math.max(0, target.health - damage)
   target.lastHit = { by: attacker.id, at: now, heavy }
   world.events.emit('hit', { intern: target.id, by: attacker.id, damage })
+  refuseSurrender(world, target)
   if (target.health > 0) {
     stagger(world, target, staggers)
     reportHit(world, attacker, target)

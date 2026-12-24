@@ -13,6 +13,15 @@ export const combatRules = {
     incapacitate: { seconds: 5, heardWithin: 2.5 },
     kill: { seconds: 2, heardWithin: 16 },
   },
+  surrender: {
+    /** How close the other person has to be and stay. */
+    within: 4,
+    /** How long somebody keeps their hands up without an answer. */
+    waits: 6,
+    /** Nia can surrender this long after a blow, and not again for a while. */
+    offeredFor: 10,
+    restsFor: 8,
+  },
   /** How far away a blow that lands is heard. */
   hitHeardWithin: 9,
 } as const
