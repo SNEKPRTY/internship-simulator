@@ -25,6 +25,12 @@ test('a jump to a new start place is not a sprint', () => {
   expect(read(nia({ position: { x: 20, z: 18 } }), 0, frame).speed).toBe(0)
 })
 
+test('the rules say whether an attack is heavy, not its length', () => {
+  const attack = (heavy: boolean) => ({ attack: { heavy, landsAt: 5.2 }, attackingUntil: 5.6 })
+  expect(createMotionReader()(nia(attack(false)), 5, frame).motion).toBe('light')
+  expect(createMotionReader()(nia(attack(true)), 5, frame).motion).toBe('heavy')
+})
+
 test('an action keeps its first length, and the next one starts again', () => {
   const read = createMotionReader()
   const first = read(nia({ attackingUntil: 5.35 }), 5, frame)
