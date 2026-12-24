@@ -11,7 +11,7 @@ Coordinates are metres. Y is up. Facing and yaw are radians: 0 looks along +Z an
 | Foundation | `src/simulation/`, `src/office/`, `src/round/`, `src/interns/`, `src/player/`, `src/view/view.ts`, `src/view/camera.ts`, `src/interface/session.svelte.ts`, `src/interface/test-hook.ts`, `package.json`, the lockfile, `.github/`, `scripts/`, `docs/` | Walking, warnings, gas, places, release |
 | Characters | `src/view/figures/`, `public/figures/` | Capsules |
 | Rooms | `src/view/office/`, `plans/`, `public/office/` | Plain boxes from the collision shapes |
-| Sound | `src/audio/`, `tools/audio/`, `public/audio/` | Synthesized effects |
+| Sound | `src/audio/`, `tools/audio/`, `public/audio/` | Placeholder recordings made from code |
 | Browser suite | `e2e/`, `playwright.config.ts`, `docs/playtest-plan.md` | One short test |
 | Rivals | `src/rivals/` | None |
 | Combat | `src/combat/` | Nothing happens |
@@ -48,6 +48,12 @@ Nobody hunts until the first room has sealed, so a new player gets a minute and 
 - `openFigures()` in `src/view/figures/figures.ts` draws the four interns by `InternId`.
 
 Load files with a relative address such as `office/world.json`, because a preview may not sit at the root.
+
+## Sound
+
+`src/audio/sound.ts` turns `GameEvents` and the state into sound, so a piece that emits an event is heard without more code. `manifest.ts` lists every sound with its loudness and reach. To replace a placeholder, save a new MP3 under the same name in `public/audio/`. A loop must hold its `seconds` plus half a second that repeats its start.
+
+`bun tools/audio/build.ts` makes all the placeholders again and needs `ffmpeg`. Add a folder and part of a name to make only some of them. It overwrites files with the same names.
 
 ## Floor plan
 
