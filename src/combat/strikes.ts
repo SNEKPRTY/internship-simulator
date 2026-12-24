@@ -2,7 +2,7 @@ import { barriersFor, keepClear, roomOf } from '../simulation/geometry.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
-import { fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
+import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
 
@@ -33,6 +33,7 @@ export function evade(world: World, intern: Intern, towards: Point): boolean {
   if (!canAct(intern) || isBusy(world, intern) || intern.stamina < stamina) return false
   interrupt(world, intern)
   intern.stamina -= stamina
+  fighterOf(intern).evadedFrom = opponentInReach(world, intern, combatRules.heavy.reach, -1)
   intern.evadingUntil = world.state.now + seconds
   fighterOf(intern).dash = length(towards) > 0.05
     ? direction({ x: 0, z: 0 }, towards)
@@ -70,8 +71,13 @@ function continueMove(world: World, intern: Intern, seconds: number): void {
     intern.position = keepClear(add(intern.position, step), barriersFor(open))
     intern.room = roomOf(intern.position)
   }
-  if (intern.evadingUntil !== undefined && intern.evadingUntil <= now + seconds)
-    intern.evadingUntil = fighter.dash = undefined
+  if (intern.evadingUntil !== undefined && intern.evadingUntil <= now + seconds) {
+    const { recovery, aaronsRecovery } = combatRules.evade
+    const { evadedFrom } = fighter
+    const gotAway = evadedFrom && !canReach(world, intern, evadedFrom, combatRules.heavy.reach)
+    fighter.staggeredUntil = intern.evadingUntil + (intern.id === 'aaron' && gotAway ? aaronsRecovery : recovery)
+    intern.evadingUntil = fighter.dash = fighter.evadedFrom = undefined
+  }
   if (intern.attackingUntil !== undefined && intern.attackingUntil <= now) intern.attackingUntil = intern.attack = undefined
 }
 

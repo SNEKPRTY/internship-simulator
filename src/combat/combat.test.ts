@@ -497,3 +497,39 @@ test('the shared state shows the attack and the finisher for the drawing', () =>
   beginFinisher(world, nia, celeste, 'kill')
   expect(nia.finishing).toEqual({ target: 'celeste', kind: 'kill', endsAt: now + finishers.kill.seconds })
 })
+
+/** Evade straight back from Celeste and measure how long it takes until walking is possible again. */
+function secondsToEvade(id: 'nia' | 'aaron', gap: number) {
+  const scene = faceOff(gap)
+  const { world, put, nia, aaron } = scene
+  const intern = scene[id]
+  if (id === 'aaron') {
+    put(nia, { x: 24, z: 2 }, 0)
+    put(aaron, { x: 4, z: 9 }, 0)
+  }
+  expect(evade(world, intern, { x: 0, z: -1 })).toBe(true)
+  return secondsBusy(scene, intern)
+}
+
+test('Aaron recovers sooner than others after an evade out of close contact', () => {
+  expect(secondsToEvade('nia', 1.2)).toBeCloseTo(dodge.seconds + dodge.recovery, 1)
+  expect(secondsToEvade('aaron', 1.2)).toBeCloseTo(dodge.seconds + dodge.aaronsRecovery, 1)
+  expect(dodge.aaronsRecovery).toBeLessThan(dodge.recovery - 0.1)
+})
+
+test('Aaron gains nothing from an evade with nobody close, and pays the same stamina', () => {
+  expect(secondsToEvade('aaron', 6)).toBeCloseTo(dodge.seconds + dodge.recovery, 1)
+  const { world, aaron } = faceOff()
+  evade(world, aaron, east)
+  expect(aaron.stamina).toBe(100 - dodge.stamina)
+})
+
+test('Aaron gains nothing when a wall keeps him in reach', () => {
+  const scene = faceOff()
+  const { world, put, nia, aaron, celeste } = scene
+  put(nia, { x: 24, z: 2 }, 0)
+  put(aaron, { x: 0.4, z: 9 }, 0)
+  put(celeste, { x: 1.6, z: 9 }, 0)
+  evade(world, aaron, { x: -1, z: 0 })
+  expect(secondsBusy(scene, aaron)).toBeCloseTo(dodge.seconds + dodge.recovery, 1)
+})
