@@ -58,6 +58,8 @@ export class Session {
   #before = 0
   #seenNotice = -1
   #sceneFinished = false
+  /** Whether a round has been started since the page opened. The one behind the title does not count. */
+  #hasPlayed = false
   /** Everyone who traded a blow with Nia this round. */
   #foughtNia = new Set<InternId>()
   #clock = 0
@@ -107,6 +109,7 @@ export class Session {
   start(kind: StartKind) {
     if (this.view !== 'ready') return
     this.#prepare(kind)
+    this.#hasPlayed = true
     this.panel = undefined
     this.sound.start(this.settings.volume)
     this.phase = 'opening'
@@ -201,8 +204,8 @@ export class Session {
 
   #prepare(kind: StartKind) {
     let seed = this.#fixedSeed ?? newSeed()
-    // The first round of a visit always has the offer. After that, some rounds go by without it.
-    while (this.#fixedSeed === undefined && this.round === 0 && !hasOffer(seed)) seed = newSeed()
+    // The first round somebody plays always has the offer. After that, some rounds go by without it.
+    while (this.#fixedSeed === undefined && !this.#hasPlayed && !hasOffer(seed)) seed = newSeed()
     this.#startKind = kind
     this.#simulation = createSimulation(seed, kind)
     this.sound.connect(this.#simulation)
