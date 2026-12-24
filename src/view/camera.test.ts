@@ -110,3 +110,21 @@ test('Nia stays in the picture on long walks through every room, and the camera 
   // Six minutes of play. A corner that passes between Nia and the camera still pulls it in at once.
   expect(total.jumps).toBeLessThan(45)
 })
+
+test('somebody who stands face to face with Nia is not hidden behind her', () => {
+  const { aaron } = state.interns
+  const before = aaron.position
+  nia.position = { x: 7, z: 6 }
+  for (const metres of [1.2, 1.6, 2.4]) {
+    aaron.position = { x: 7, z: 6 + metres }
+    const camera = new PerspectiveCamera(62, 16 / 9, 0.05, 80)
+    const follow = openFollowCamera(camera)
+    for (let frame = 0; frame < 120; frame++) follow.update(state, { yaw: 0, pitch: 0, lessMotion: false }, 1 / 60)
+    const { x, z } = camera.position
+    // How far the line of sight to his chest passes from her middle.
+    const [dx, dz] = [aaron.position.x - x, aaron.position.z - z]
+    const passes = Math.abs(dx * (nia.position.z - z) - dz * (nia.position.x - x)) / Math.hypot(dx, dz)
+    expect(passes).toBeGreaterThan(0.25)
+  }
+  aaron.position = before
+})

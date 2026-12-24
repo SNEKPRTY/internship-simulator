@@ -1,6 +1,6 @@
 import type { PerspectiveCamera } from 'three/webgpu'
 import { barriersFor, sightBlockingHeight } from '../simulation/geometry.ts'
-import { segmentTouches, type Bounds } from '../simulation/points.ts'
+import { dot, length, segmentTouches, subtract, type Bounds } from '../simulation/points.ts'
 import type { GameState, InternId, Point } from '../simulation/types.ts'
 import type { Pose } from './figures/pose.ts'
 import type { Shot } from './story/film.ts'
@@ -21,11 +21,15 @@ export type Look = {
 const headHeight = 1.9
 const followMetres = 2.9
 const overShoulder = 0.45
-const steps = 24
+/** Nia's back must not hide somebody who stands this close in front of her, so the camera steps aside. */
+const faceToFace = { within: 3.2, aside: 0.95 }
+const steps = 48
 /** Space kept around the way back, and the least that keeps the picture out of a wall. */
 const comfort = 0.15
 const touching = 0.06
-const reachable = followMetres + overShoulder + comfort
+/** Up to here the camera gives up its comfort, because every centimetre behind her counts. */
+const tight = 0.4
+const reachable = followMetres + faceToFace.aside + comfort
 const lowest = 0.3
 /** The openings are 2.6 m high, so a camera below this fits under every one. */
 const highest = 2.4
@@ -90,18 +94,27 @@ function followCamera(
     return !boxes.some(box => segmentTouches(position, at(metres, aside), box, room))
   }
 
+  const isFacingSomebody = Object.values(state.interns).some(({ id, outcome, knockedOutUntil, position: them }) => {
+    const gap = subtract(them, position)
+    return id !== 'nia' && !outcome && knockedOutUntil === undefined
+      && length(gap) < faceToFace.within && dot(gap, ahead) > length(gap) * 0.7
+  })
   // The shoulder that leaves the longest way back wins, so a door edge moves the camera across before it blocks it.
-  const widest = furthest(overShoulder, share => isClear(0, share, comfort))
-  let wanted: Reach = { aside: 0, metres: 0 }
-  for (const aside of [widest, widest * 0.75, widest / 2, widest / 4, 0]) {
+  const widest = furthest(isFacingSomebody ? faceToFace.aside : overShoulder, share => isClear(0, share, comfort))
+  const reachAt = (aside: number) => {
     const metres = furthest(followMetres, share => isClear(share, aside, comfort))
+    return metres >= tight ? metres : Math.max(metres, Math.min(tight, furthest(followMetres, share => isClear(share, aside, touching))))
+  }
+  let wanted: Reach = { aside: widest, metres: reachAt(widest) }
+  for (const aside of [widest * 0.75, widest / 2, widest / 4, 0]) {
+    const metres = reachAt(aside)
     if (metres > wanted.metres + 0.25) wanted = { aside, metres }
   }
 
   let { aside, metres } = wanted
   if (before) {
     aside = Math.min(widest, mix(before.aside, wanted.aside, 1 - Math.exp(-asideRate * seconds)))
-    const wantedHere = furthest(followMetres, share => isClear(share, aside, comfort))
+    const wantedHere = reachAt(aside)
     metres = wantedHere < before.metres
       ? Math.max(wantedHere, before.metres - inMetresPerSecond * seconds)
       : mix(before.metres, wantedHere, 1 - Math.exp(-outRate * seconds))
