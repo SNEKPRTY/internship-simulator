@@ -32,10 +32,11 @@ export function startState(seed: number, start: StartKind, random: Random): Game
   if (start === 'severely-injured' || start === 'before-warning-severe') Object.assign(nia, { health: 30, stamina: 0 })
   if (start === 'before-warning' || start === 'before-warning-severe') state.now = contractions[0].at - 2
   if (start === 'before-offer') {
-    state.pickups[0]!.takenBy = 'celeste'
+    Object.assign(state.pickups[0]!, { takenBy: 'celeste', seenTakenBy: ['marisol'] })
     celeste.carrying.push('heal')
     celeste.position = { x: 7, z: 9 }
     celeste.room = roomOf(celeste.position)
+    aaron.position = { x: 4, z: 14 }
   }
   if (start === 'last-three-active') aaron.outcome = 'incapacitated'
   return state
