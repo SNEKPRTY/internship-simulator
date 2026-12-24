@@ -1,0 +1,92 @@
+import { expect, test } from 'bun:test'
+import { createSimulation } from '../simulation/simulation.ts'
+import { idleInput } from '../simulation/types.ts'
+import { bearing, clock, readHud, sideOf } from './hud.ts'
+
+const roundAt = (seconds: number) => {
+  const round = createSimulation(7, 'before-warning')
+  for (let tick = 0; tick < seconds * 60; tick++) round.step(idleInput)
+  return round.state
+}
+
+test('a warning names the room, the time left and the next open room', () => {
+  const state = roundAt(3.5)
+  const hud = readHud(state)
+  expect(hud.closing?.seconds).toBe(29)
+  const closing = hud.rooms.filter(room => room.state === 'closing')
+  expect(closing).toHaveLength(1)
+  expect(hud.closing?.rooms).toBe(closing[0]!.name)
+  if (hud.closing!.inside) expect(hud.rooms.find(room => room.isNext)?.state).toBe('open')
+})
+
+test('the hud keeps its own values when the round moves on', () => {
+  const state = roundAt(3.5)
+  const hud = readHud(state)
+  const before = structuredClone(hud)
+  state.interns.nia.position.x += 5
+  expect(hud).toEqual(before)
+})
+
+test('directions turn with the camera', () => {
+  const here = { x: 0, z: 0 }
+  expect(sideOf(bearing(here, { x: 0, z: 5 }, 0))).toBe('ahead')
+  // Looking along +Z, the right hand points along -X.
+  expect(sideOf(bearing(here, { x: -5, z: 0 }, 0))).toBe('to your right')
+  expect(sideOf(bearing(here, { x: 0, z: 5 }, Math.PI))).toBe('behind you')
+})
+
+test('the clock always has two second digits', () => expect([clock(45), clock(5), clock(65)]).toEqual(['0:45', '0:05', '1:05']))
+
+test('the last safe circle shows, and standing outside it counts as gas', () => {
+  const state = roundAt(1)
+  const { nia } = state.interns
+  state.open = [nia.room]
+  const pocket = { room: nia.room, centre: { ...nia.position }, radius: 3, startRadius: 9, shrinksAt: state.now - 10, endsAt: state.now + 20.5 }
+  state.pocket = pocket
+  expect(readHud(state)).toMatchObject({ inGas: false, pocket: { isShrinking: true, seconds: 21 } })
+  pocket.centre.x += 4
+  expect(readHud(state).inGas).toBe(true)
+})
+
+test('the slots show what is carried, what is in the hand and what is free', () => {
+  const state = roundAt(1)
+  state.interns.nia.carrying.push('radio')
+  expect(readHud(state).slots).toEqual([{ name: 'radio', isInHand: true }, { name: undefined, isInHand: false }])
+  state.interns.nia.carrying.push('heal')
+  state.interns.nia.inHand = 'heal'
+  expect(readHud(state).slots.map(({ isInHand }) => isInHand)).toEqual([false, true])
+})
+
+test('a blow shows who struck for a moment, in both directions', () => {
+  const state = roundAt(1)
+  const { nia, celeste } = state.interns
+  nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
+  celeste.lastHit = { by: 'nia', at: state.now, heavy: true }
+  expect(readHud(state)).toMatchObject({ hitBy: { id: 'celeste', from: celeste.position }, struck: { id: 'celeste' } })
+  state.now += 5
+  expect(readHud(state)).toMatchObject({ hitBy: undefined, struck: undefined })
+})
+
+test('only somebody who is looking at the player counts as watching', () => {
+  const state = roundAt(1)
+  const { nia, aaron } = state.interns
+  aaron.position = { x: nia.position.x, z: nia.position.z - 1.8 }
+  Object.assign(aaron, { mood: 'confirmed', facing: 0 })
+  // Standing still would let the furniture between them hide her.
+  nia.gait = 'walk'
+  expect(readHud(state).watcher?.id).toBe('aaron')
+  aaron.facing = Math.PI
+  expect(readHud(state).watcher).toBeUndefined()
+})
+
+test('a shut room is a trap, and a finished round has no wake-up time', () => {
+  const state = roundAt(1)
+  const { nia } = state.interns
+  nia.knockedOutUntil = state.now + 17
+  expect(readHud(state)).toMatchObject({ isTrapped: false, knockedOutFor: 17 })
+  nia.outcome = 'dead'
+  state.open = state.open.filter(room => room !== nia.room)
+  const hud = readHud(state)
+  expect(hud.isTrapped).toBe(true)
+  expect(hud.knockedOutFor).toBeUndefined()
+})

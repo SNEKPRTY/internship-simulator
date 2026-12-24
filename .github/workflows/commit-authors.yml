@@ -1,0 +1,46 @@
+# Runs only the base branch's copy of the script. The workflow file itself comes from the pull request,
+# as the owner chose, so a reviewer must read any change to it.
+# See docs/repository-setup.md for how the first commit on main puts that copy in place.
+name: commit-authors
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commit-authors-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  commit-authors:
+    name: commit-authors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Only to strip a tool footer from the end of the description.
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.21.0
+          package-manager-cache: false
+      - name: Require the check on the base branch
+        run: |
+          if [ ! -s scripts/check-commit-authors.ts ]; then
+            echo "The base branch has no scripts/check-commit-authors.ts. See docs/repository-setup.md." >&2
+            exit 1
+          fi
+      - run: node scripts/check-commit-authors.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
