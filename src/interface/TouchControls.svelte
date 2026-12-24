@@ -93,7 +93,7 @@
     <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
     {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}
   {/if}
-  {#if prompt && !session.hud?.offer}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.action === 'take' ? 'Take' : 'Hold'}</button>{/if}
+  {#if prompt && !session.hud?.offer}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.action === 'take' ? 'Take' : prompt.action === 'exit' && session.settings.gaitButtons === 'tap' ? 'Force' : 'Hold'}</button>{/if}
 </div>
 
 <style>

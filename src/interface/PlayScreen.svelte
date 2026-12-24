@@ -19,6 +19,7 @@
     if (!session.learned.quiet && session.playedFor < 30) return `${verb} ${nameOf('quiet', device)} to move quietly.`
     return undefined
   })
+  const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Press once') : hud?.prompt?.text)
   const hitTurn = $derived(hud?.hitBy && bearing(hud.player.position, hud.hitBy.from, yaw))
   const cueTurn = $derived(session.cue && hud && bearing(hud.player.position, session.cue.from, yaw))
 </script>
@@ -87,9 +88,9 @@
       {:else if hud.healProgress !== undefined}
         <div class="healing" role="status">Healing. Keep holding.<i><i style:width="{hud.healProgress * 100}%"></i></i></div>
       {:else if hud.exitProgress !== undefined}
-        <div class="healing" role="status">Getting out. Keep holding.<i><i style:width="{hud.exitProgress * 100}%"></i></i></div>
+        <div class="healing" role="status">Getting out. {session.settings.gaitButtons === 'tap' ? 'Move to stop' : 'Keep holding'}.<i><i style:width="{hud.exitProgress * 100}%"></i></i></div>
       {:else if hud.prompt}
-        <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{hud.prompt.text}</p>
+        <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{promptText}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}
       {#if hud.offer}<OfferPanel words={hud.offer} {device} onchoose={choice => session.choose(choice)} />{/if}
       {#if session.settings.captions && session.captions.length}
@@ -200,18 +201,20 @@
     .plan p:not(.closes) { display: none; }
   }
   @media (max-width: 40rem) {
-    .play { grid-template: 'status map' auto 'alerts alerts' auto 'centre centre' 1fr / minmax(0, 1fr) auto; }
+    .play { grid-template: 'status map' max-content 'alerts alerts' auto 'centre centre' 1fr / minmax(0, 1fr) auto; }
     .status { width: auto; justify-self: stretch; }
     .map { width: 6.5rem; }
-    .touch .status { min-height: 10.5rem; align-content: start; }
+    /* The pause button sits under the map. */
+    .touch:not(.offered) .map { margin-bottom: 3.4rem; }
+    .status { align-content: start; }
     .centre { grid-area: centre; }
   }
   /* Thumbs own the bottom corners, so words move to the middle or above them. */
   .touch .centre { padding-inline: 0; }
-  @media (max-width: 40rem) { .touch .centre { padding-bottom: 14rem; } }
+  @media (max-width: 40rem) { .touch .centre { padding-bottom: 15.2rem; } }
   /* An offer needs reading, so the fighting buttons step aside for it and the words say it once. */
   .touch.offered .captions { display: none; }
-  @media (max-width: 40rem) { .touch.offered .centre { padding-bottom: 7.5rem; } .touch.offered .status { min-height: 0; } .touch.offered .map { visibility: hidden; } }
+  @media (max-width: 40rem) { .touch.offered .centre { padding-bottom: 7.5rem; } .touch.offered .map { visibility: hidden; } }
   @media (min-width: 40.01rem) and (max-height: 30rem) {
     .touch.play { grid-template-columns: 11rem minmax(0, 1fr) 11rem; }
     .touch .centre { margin-inline: 0 3.5rem; }

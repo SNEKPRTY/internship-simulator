@@ -36,6 +36,8 @@ export type Intern = {
   endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' }
   /** From 0 to 1 while using a heal. */
   healProgress?: number
+  /** From 0 to 1 while forcing a hidden exit open. */
+  exitProgress?: number
   outcome?: Outcome
   /** Where the story would like a rival to go when nothing is more urgent. */
   errand?: Point

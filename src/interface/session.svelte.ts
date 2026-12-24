@@ -257,7 +257,9 @@ export class Session {
 
   #tick(input: Input) {
     const simulation = this.#simulation!
-    simulation.step({ ...input, sceneFinished: this.#sceneFinished })
+    // One press starts the way out for players who tap. The rules stop it when Nia moves.
+    const isForcing = this.settings.gaitButtons === 'tap' && simulation.state.interns.nia.exitProgress !== undefined
+    simulation.step({ ...input, action: input.action || isForcing, sceneFinished: this.#sceneFinished })
     this.#sceneFinished = false
     const { state } = simulation
     if (Math.hypot(input.move.x, input.move.z) > 0.3) this.learned.moved = true
