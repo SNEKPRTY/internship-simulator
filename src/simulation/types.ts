@@ -47,6 +47,8 @@ export type Intern = {
   errand?: Point
   /** What an answer to the offer left behind. */
   regards?: Partial<Record<InternId, 'trusts' | 'blames'>>
+  /** Whom a rival is sure they can see right now and pays attention to. */
+  watching?: InternId
 }
 
 export type Pickup = {

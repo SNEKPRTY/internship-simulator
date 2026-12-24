@@ -50,5 +50,5 @@
     42% { transform: translateY(calc(var(--away) * 0.12)); }
     100% { transform: translateY(var(--away)); }
   }
-  .rise { position: absolute; left: 50%; top: 58%; min-width: 10rem; translate: -50% 0; text-align: center; }
+  .rise { position: absolute; left: 50%; top: 67%; min-width: 10rem; translate: -50% 0; text-align: center; }
 </style>

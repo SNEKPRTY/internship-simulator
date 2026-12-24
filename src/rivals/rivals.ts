@@ -8,7 +8,7 @@ import { searchShelf, stopSearch } from '../items/shelves.ts'
 import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
-import { canHear, canSee } from '../simulation/perception.ts'
+import { canHear, canSee, hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
 import type { Intern, Mood, Point } from '../simulation/types.ts'
@@ -93,7 +93,9 @@ function notice(turn: Turn, before: Focus | undefined, heard: Point | undefined)
     setMood(turn, 'confirmed')
     return focus
   }
-  if (before && !world.state.interns[before.id].outcome && (before.stance === 'fight' || before.stance === 'follow'))
+  // Somebody on their way to a thing they want does not turn back for a person they were only watching.
+  const isHeadedSomewhere = mind.isFetching || rival.errand !== undefined
+  if (before && !world.state.interns[before.id].outcome && (before.stance === 'fight' || (before.stance === 'follow' && !isHeadedSomewhere)))
     follow(turn, before.contact.position, 'lost sight')
   const isForcingExit = heard && internsOf(world).some(each =>
     each !== rival && each.exitProgress !== undefined && distance(each.position, heard) < 4)
@@ -216,7 +218,7 @@ function rob({ world, rival, mind, temperament, seconds }: Turn): boolean {
     const other = world.state.interns[id]
     if (!contact.isConfirmed || !isKnockedOut(other) || !other.carrying.includes('heal') || rival.regards?.[id] === 'trusts') continue
     if (goTo(world, rival, mind, contact.position, 'walk', seconds, actRules.reach) === 'moving') return true
-    if (distance(rival.position, other.position) > playerRules.reach) continue
+    if (distance(rival.position, other.position) > playerRules.reach || !hasOpenWay(rival.position, other.position, world.state)) continue
     other.carrying.splice(other.carrying.indexOf('heal'), 1)
     rival.carrying.push('heal')
     if (id === 'nia') notify(world, { kind: 'status', text: `${nameOf(rival.id)} took your heal.` })
@@ -286,13 +288,16 @@ function avoid(turn: Turn, focus: Focus | undefined): boolean {
   if (threat && now >= (mind.nextShutAt ?? 0) && shutDoorAgainst(world, rival, threat))
     mind.nextShutAt = now + actRules.shutsDoorsEvery
   if (threat && distance(rival.position, threat) < actRules.keepsAway) {
-    if (!mind.retreat || distance(mind.retreat, threat) < actRules.keepsAway / 2) {
+    // Between two people, they pick a place away from both, or they would run back and forth.
+    const others = [...mind.contacts].filter(([id, { isConfirmed }]) => isConfirmed && rival.regards?.[id] !== 'trusts').map(([, { position }]) => position)
+    const clearance = (spot: Point) => Math.min(...[threat, ...others].map(each => distance(spot, each)))
+    if (!mind.retreat || clearance(mind.retreat) < actRules.keepsAway / 3) {
       const spots = walkable(world, rival).flatMap(room => [spotIn(world, room), spotIn(world, room)])
       const start = direction(rival.position, threat)
       const score = (spot: Point) => {
         const way = direction(rival.position, spot)
         const passesThreat = Math.max(0, way.x * start.x + way.z * start.z)
-        return distance(spot, threat) - distance(spot, rival.position) * 0.35 - passesThreat * 8
+        return clearance(spot) - distance(spot, rival.position) * 0.35 - passesThreat * 8
       }
       mind.retreat = spots.toSorted((left, right) => score(right) - score(left))[0]
     }
@@ -324,7 +329,7 @@ function fetchHeal(turn: Turn): boolean {
     }
     mind.heals.delete(id)
     const pickup = state.pickups.find(each => each.id === id)
-    if (!pickup || pickup.takenBy || distance(rival.position, position) > playerRules.reach) return true
+    if (!pickup || pickup.takenBy || distance(rival.position, position) > playerRules.reach || !hasOpenWay(rival.position, position, state)) return true
     takeItem(world, rival, pickup)
     const { nia } = state.interns
     if (canAct(nia) && canSee(nia.position, headingOf(nia.facing), { position: rival.position, isQuiet: false }, state))
@@ -473,9 +478,11 @@ export const stepRivals: System = (world, _input, seconds) => {
     const mind = mindOf(rival, world.state.now)
     const turn: Turn = { world, rival, mind, temperament: temperaments[rival.id as RivalId], seconds }
     if (!canAct(rival)) {
+      if (mind.shelf) stopSearch(world, rival, mind.shelf)
       loseTrack(mind)
       stopHealing(turn)
       rival.gait = 'still'
+      rival.watching = undefined
       setMood(turn, 'unaware')
       continue
     }
@@ -484,8 +491,10 @@ export const stepRivals: System = (world, _input, seconds) => {
     look(world, rival, mind, seconds)
     feelBlows(world, rival, mind, blows)
     takeStock(turn, knockouts)
+    for (const { by } of swings) if (mind.contacts.get(by)?.isConfirmed) mind.dangers.add(by)
     noticeExits(turn)
     const focus = notice(turn, before, hear(world, rival, mind, noises))
+    rival.watching = focus?.contact.isVisible ? focus.id : undefined
     const isHurtNow = rival.health < mind.healthBefore
     mind.healthBefore = rival.health
     const searched = rival.searchProgress

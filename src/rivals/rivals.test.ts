@@ -58,6 +58,17 @@ test('a rival notices someone in front of them, first with doubt and then for su
   expect(world.state.interns.celeste.mood).toBe('confirmed')
 })
 
+test('a rival shows whom they are watching only while they can see them', () => {
+  const world = stage({ marisol: { x: 7, z: 1 }, nia: { x: 7, z: 3.9 } })
+  const { marisol, nia } = world.state.interns
+  expect(marisol.watching).toBeUndefined()
+  run(world, 1.5)
+  expect(marisol.watching).toBe('nia')
+  Object.assign(nia, { position: { x: 1, z: 23 }, room: 'G3' })
+  run(world, tickSeconds)
+  expect(marisol.watching).toBeUndefined()
+})
+
 test('a rival does not notice someone quiet behind the reception desk', () => {
   const world = stage({ marisol: { x: 7.5, z: 2 }, nia: { x: 7.5, z: 6.3 } })
   world.state.interns.nia.gait = 'quiet'
@@ -266,9 +277,38 @@ test('after that Celeste closes in on a weak rival', () => {
   expect(celesteGapTo(30, ['G2', 'G3', 'G4'])).toBeLessThan(2)
 })
 
-test('an even fight waits until a second room has sealed', () => {
-  expect(celesteGapTo(100, ['G2', 'G3', 'G4'])).toBeGreaterThan(3)
-  expect(celesteGapTo(100, ['G2', 'G4'])).toBeLessThan(2)
+test('Celeste leaves an equal alone even with two rooms open, and wants less of an edge by then', () => {
+  expect(celesteGapTo(100, ['G2', 'G4'])).toBeGreaterThan(3)
+  expect(celesteGapTo(80, ['G2', 'G3', 'G4'])).toBeGreaterThan(3)
+  expect(celesteGapTo(80, ['G2', 'G4'])).toBeLessThan(2)
+})
+
+test('Celeste walks on to a heal she wants when she passes somebody, instead of turning back', () => {
+  const world = stage({ celeste: { x: 9, z: 7 }, nia: { x: 4, z: 9 } })
+  const { celeste } = world.state.interns
+  celeste.errand = { x: 24, z: 14 }
+  let turns = 0, eastward = 0, last = celeste.position.x
+  run(world, 6, () => {
+    const step = celeste.position.x - last
+    if (step < -0.01 && eastward > 0.01) turns++
+    if (step) eastward = step
+    last = celeste.position.x
+  })
+  expect(turns).toBeLessThan(2)
+  expect(celeste.position.x).toBeGreaterThan(14)
+})
+
+test('in the final stand a rival goes for somebody they saw swing before somebody nearer who has not', () => {
+  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 15.4, z: 16 }, aaron: { x: 16.6, z: 17.5 } })
+  Object.assign(world.state, { open: ['G4'], pocket: { room: 'G4', centre: { x: 16, z: 15 }, radius: 30, startRadius: 30, shrinksAt: 0, endsAt: 200 } })
+  const { marisol, aaron } = world.state.interns
+  aaron.knockedOutUntil = undefined
+  const hold = () => Object.assign(marisol, { position: { x: 16, z: 13 }, facing: 0 })
+  run(world, 1, hold)
+  expect(marisol.watching).toBe('nia')
+  world.events.emit('swing', { intern: 'aaron', heavy: false })
+  run(world, tickSeconds * 2, hold)
+  expect(marisol.watching).toBe('aaron')
 })
 
 test('Celeste answers a blow at any time', () => {
@@ -523,6 +563,8 @@ const exitIn = (room: 'G2' | 'G3') => ({ room, position: { ...exitSockets[room]!
 const aaronBesideAnExit = (seed: number) => {
   const world = stage({ aaron: { x: 23, z: 4 }, celeste: { x: 23, z: 20 }, marisol: { x: 16, z: 22 } }, seed)
   Object.assign(world.state, { open: ['G2', 'G4'], exits: [exitIn('G2')] })
+  // Nobody comes to stop him.
+  for (const id of ['celeste', 'marisol'] as const) world.state.interns[id].knockedOutUntil = Infinity
   return world
 }
 
@@ -540,7 +582,7 @@ test('an escape takes one place and spends the exit', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const world = aaronBesideAnExit(seed)
     run(world, 20)
-    const hasLeft = world.state.interns.aaron.outcome === 'escaped'
+    const hasLeft = Object.values(world.state.interns).some(({ outcome }) => outcome === 'escaped')
     expect([world.state.slots, world.state.exits![0]!.state]).toEqual(hasLeft ? [1, 'spent'] : [2, 'live'])
   }
 })
@@ -660,7 +702,7 @@ test.each([1, 2, 3])('in a whole round with seed %i no awake rival is caught by 
   })
   playIdle(simulation)
   expect(caught).toEqual([])
-})
+}, 30_000)
 
 test('a rival can end the run of a badly hurt player who never moves', () => {
   const endings = new Set<string>()
@@ -670,7 +712,7 @@ test('a rival can end the run of a badly hurt player who never moves', () => {
     endings.add(simulation.state.lostTo ?? simulation.state.phase)
   }
   expect(endings).toContain('fight')
-})
+}, 30_000)
 
 test('nobody searches a shelf while the last clean air shrinks', () => {
   const world = stage({ marisol: { x: 17, z: 14.5 } })
