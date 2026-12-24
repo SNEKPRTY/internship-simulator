@@ -47,7 +47,7 @@ Nobody hunts until the first room has sealed, so a new player gets a minute and 
 - `openOffice()` in `src/view/office/office-view.ts` draws rooms, doors and gas.
 - `openFigures()` in `src/view/figures/figures.ts` draws the four interns by `InternId`.
 
-Load files with a relative address such as `office/world.json`, because a preview may not sit at the root.
+Load files with a relative address such as `office/rooms.bin`, because a preview may not sit at the root.
 
 ## Sound
 
@@ -59,13 +59,13 @@ Load files with a relative address such as `office/world.json`, because a previe
 
 `plans/ground-floor.json` is the one source for the rooms. `src/simulation/geometry.ts` reads it for walls, doors and solid pieces, so a new piece in the plan blocks people without more code. The copier and the hidden exit places are named there too. Starting places and pickups are in `starts.ts`.
 
-`public/office/` is the plan compiled by EnvironmentBuilder V2 at `7e8f6ac7d4a5f191cad51f255653a3da3266f333`:
+`plans/dressing.ts` furnishes every piece in the plan and places the lamps. `public/office/rooms.bin` is the result, compiled by EnvironmentBuilder V2 at `7e8f6ac7d4a5f191cad51f255653a3da3266f333` and lit in advance. After a change in `plans/`, make it again (about a minute) and commit it:
 
 ```sh
-node tools/build.ts <new directory> <path to plans/ground-floor.json>
+node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
-`src/view/office/office-data.ts`, `light-bake.ts` and `textures.ts` load those files and light them. They are a start for the finished rooms, and nothing uses them yet.
+A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door, so keep windows in the dressing.
 
 ## Page address
 

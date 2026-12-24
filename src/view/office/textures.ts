@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu'
 
 export type SurfaceKind = 'concrete' | 'screed' | 'tile' | 'fabric' | 'plaster' | 'steel' | 'wood' | 'paint'
-/** Colour with roughness in alpha, and the slope of the surface. */
-export type SurfaceTextures = { colour: THREE.DataTexture; slope: THREE.DataTexture; metres: number }
+/** Colour, with roughness in alpha. */
+export type SurfaceTexture = { colour: THREE.DataTexture; metres: number }
 
-type Sample = { tone: number; warmth?: number; rough: number; height: number }
-type Recipe = { metres: number; pixels: number; relief: number; sample(u: number, v: number): Sample }
+type Sample = { tone: number; warmth?: number; rough: number }
+type Recipe = { metres: number; pixels: number; sample(u: number, v: number): Sample }
 
 const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low, value))
 const step = (low: number, high: number, value: number) => {
@@ -43,7 +43,7 @@ const toLine = (value: number, spacing: number) => {
 
 const recipes: Record<SurfaceKind, Recipe> = {
   concrete: {
-    metres: 4, pixels: 1024, relief: 0.55,
+    metres: 4, pixels: 1024,
     sample(u, v) {
       const x = u * 4
       const y = v * 4
@@ -62,12 +62,11 @@ const recipes: Record<SurfaceKind, Recipe> = {
           - pores * 0.22 - streak * 0.17,
         warmth: cloud * 0.05 + streak * 0.03,
         rough: 0.86 - streak * 0.14,
-        height: boardTone * 0.5 + grain * 0.35 + lip * 0.5 - joint * 2.6 - isTie * 2.4 - pores * 0.9,
       }
     },
   },
   screed: {
-    metres: 4, pixels: 1024, relief: 0.25,
+    metres: 4, pixels: 1024,
     sample(u, v) {
       const joint = 1 - step(0.003, 0.009, Math.min(toLine(u * 4, 4), toLine(v * 4, 4)))
       const cloud = layered(u, v, 5, 41) - 0.5
@@ -75,12 +74,12 @@ const recipes: Record<SurfaceKind, Recipe> = {
       const scuff = step(0.72, 0.9, noise(u, v, 60, 9, 51)) * step(0.5, 0.8, noise(u, v, 6, 6, 52))
       return {
         tone: 0.9 + cloud * 0.4 - joint * 0.5 - crack * 0.12 - scuff * 0.15 + (noise(u, v, 300, 300, 53) - 0.5) * 0.1,
-        warmth: cloud * 0.03, rough: 0.42 + cloud * 0.5 + scuff * 0.2, height: -joint * 2 - crack * 0.6,
+        warmth: cloud * 0.03, rough: 0.42 + cloud * 0.5 + scuff * 0.2,
       }
     },
   },
   tile: {
-    metres: 2.4, pixels: 1024, relief: 0.3,
+    metres: 2.4, pixels: 1024,
     sample(u, v) {
       const joint = 1 - step(0.0025, 0.006, Math.min(toLine(u * 2.4, 0.6), toLine(v * 2.4, 0.6)))
       const own = hash(Math.floor(u * 4) % 4, Math.floor(v * 4) % 4, 61) - 0.5
@@ -89,12 +88,12 @@ const recipes: Record<SurfaceKind, Recipe> = {
       const wear = layered(u, v, 4, 66) - 0.5
       return {
         tone: 0.9 + own * 0.08 + chips + wear * 0.14 - joint * 0.5, warmth: (chip - 0.5) * 0.06,
-        rough: 0.24 + wear * 0.3 + joint * 0.5, height: -joint * 2,
+        rough: 0.24 + wear * 0.3 + joint * 0.5,
       }
     },
   },
   fabric: {
-    metres: 2, pixels: 512, relief: 0.8,
+    metres: 2, pixels: 512,
     sample(u, v) {
       const column = Math.floor(u * 4) % 4
       const row = Math.floor(v * 4) % 4
@@ -105,12 +104,12 @@ const recipes: Record<SurfaceKind, Recipe> = {
       return {
         tone: 0.8 + (thread - 0.5) * 0.5 + (turned ? 0.05 : -0.05) + fleck * 0.35 - joint * 0.3
           + (layered(u, v, 3, 75) - 0.5) * 0.2,
-        rough: 0.97, height: thread,
+        rough: 0.97,
       }
     },
   },
   plaster: {
-    metres: 2.4, pixels: 512, relief: 0.6,
+    metres: 2.4, pixels: 512,
     sample(u, v) {
       const rail = 1 - step(0.012, 0.018, Math.min(toLine(u * 2.4, 0.6), toLine(v * 2.4, 0.6)))
       const own = hash(Math.floor(u * 4) % 4, Math.floor(v * 4) % 4, 81) - 0.5
@@ -118,35 +117,35 @@ const recipes: Record<SurfaceKind, Recipe> = {
       const damp = step(0.66, 0.9, noise(u, v, 3, 3, 85)) * layered(u, v, 6, 86)
       return {
         tone: 0.9 + own * 0.07 - holes * 0.2 * (1 - rail) - damp * 0.3 + rail * 0.05, warmth: damp * 0.16,
-        rough: 0.92, height: rail * 1.4 - holes * 0.5,
+        rough: 0.92,
       }
     },
   },
   steel: {
-    metres: 2, pixels: 512, relief: 0.12,
+    metres: 2, pixels: 512,
     sample(u, v) {
       const brushed = noise(u, v, 256, 6, 91) - 0.5
       const mark = step(0.78, 0.92, noise(u, v, 11, 40, 93)) * step(0.4, 0.8, noise(u, v, 6, 6, 94))
       return {
         tone: 0.92 + brushed * 0.1 - mark * 0.2 + (layered(u, v, 5, 95) - 0.5) * 0.14,
-        rough: 0.46 + mark * 0.3, height: brushed,
+        rough: 0.46 + mark * 0.3,
       }
     },
   },
   wood: {
-    metres: 2, pixels: 512, relief: 0.14,
+    metres: 2, pixels: 512,
     sample(u, v) {
       const wave = noise(u, v, 3, 9, 101) * 2.2
       const rings = Math.sin((v * 9 + wave) * Math.PI * 4)
       const fibre = noise(u, v, 14, 256, 103) - 0.5
       return {
-        tone: 0.88 + rings * 0.07 + fibre * 0.26, warmth: 0.03 - fibre * 0.04, rough: 0.48 + fibre * 0.2, height: fibre,
+        tone: 0.88 + rings * 0.07 + fibre * 0.26, warmth: 0.03 - fibre * 0.04, rough: 0.48 + fibre * 0.2,
       }
     },
   },
   paint: {
-    metres: 1, pixels: 128, relief: 0.1,
-    sample: (u, v) => ({ tone: 0.97 + (layered(u, v, 6, 111) - 0.5) * 0.08, rough: 0.6, height: noise(u, v, 60, 60, 113) }),
+    metres: 1, pixels: 128,
+    sample: (u, v) => ({ tone: 0.97 + (layered(u, v, 6, 111) - 0.5) * 0.08, rough: 0.6 }),
   },
 }
 
@@ -161,36 +160,19 @@ function finish(texture: THREE.DataTexture) {
   return texture
 }
 
-export function makeSurfaceTextures(kind: SurfaceKind): SurfaceTextures {
-  const { pixels, metres, relief, sample } = recipes[kind]
+export function makeSurfaceTexture(kind: SurfaceKind): SurfaceTexture {
+  const { pixels, metres, sample } = recipes[kind]
   const colour = new Uint8Array(pixels * pixels * 4)
-  const heights = new Float32Array(pixels * pixels)
   for (let row = 0; row < pixels; row += 1)
     for (let column = 0; column < pixels; column += 1) {
-      const index = row * pixels + column
-      const { tone, warmth = 0, rough, height } = sample((column + 0.5) / pixels, (row + 0.5) / pixels)
-      heights[index] = height
-      colour[index * 4] = clamp((tone + warmth) * 0.8) * 255
-      colour[index * 4 + 1] = clamp(tone * 0.8) * 255
-      colour[index * 4 + 2] = clamp((tone - warmth) * 0.8) * 255
-      colour[index * 4 + 3] = clamp(rough) * 255
-    }
-  const slope = new Uint8Array(pixels * pixels * 4)
-  for (let row = 0; row < pixels; row += 1)
-    for (let column = 0; column < pixels; column += 1) {
-      const at = (across: number, up: number) =>
-        heights[(row + up + pixels) % pixels * pixels + (column + across + pixels) % pixels]!
       const index = (row * pixels + column) * 4
-      slope[index] = clamp(0.5 - (at(1, 0) - at(-1, 0)) * relief * 0.25) * 255
-      slope[index + 1] = clamp(0.5 - (at(0, 1) - at(0, -1)) * relief * 0.25) * 255
-      slope[index + 2] = 255
-      slope[index + 3] = 255
+      const { tone, warmth = 0, rough } = sample((column + 0.5) / pixels, (row + 0.5) / pixels)
+      colour[index] = clamp((tone + warmth) * 0.8) * 255
+      colour[index + 1] = clamp(tone * 0.8) * 255
+      colour[index + 2] = clamp((tone - warmth) * 0.8) * 255
+      colour[index + 3] = clamp(rough) * 255
     }
-  return {
-    metres,
-    colour: finish(new THREE.DataTexture(colour, pixels, pixels)),
-    slope: finish(new THREE.DataTexture(slope, pixels, pixels)),
-  }
+  return { metres, colour: finish(new THREE.DataTexture(colour, pixels, pixels)) }
 }
 
 /** Broad, soft patches that stop a repeated texture from looking repeated. */
