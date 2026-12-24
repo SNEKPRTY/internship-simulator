@@ -13,12 +13,20 @@ export class Kit {
   private z = 0
   private turn: Turn = 0
   readonly room: string
+  /** The height of the room's floor in the building. */
+  readonly floor: number
 
-  constructor(room: string) {
+  constructor(room: string, floor = 0) {
     this.room = room
+    this.floor = floor
   }
 
+  /** Heights count from the room's floor. */
   at(x: number, y: number, z: number, turn: Turn = 0): this {
+    return this.place(x, this.floor + y, z, turn)
+  }
+
+  private place(x: number, y: number, z: number, turn: Turn): this {
     Object.assign(this, { x, y, z, turn })
     return this
   }
@@ -32,9 +40,9 @@ export class Kit {
   within(u: number, y: number, v: number, place: () => void): this {
     const home = { x: this.x, y: this.y, z: this.z, turn: this.turn }
     const [px, py, pz] = this.point(u, y, v)
-    this.at(px, py, pz, home.turn)
+    this.place(px, py, pz, home.turn)
     place()
-    return this.at(home.x, home.y, home.z, home.turn)
+    return this.place(home.x, home.y, home.z, home.turn)
   }
 
   private span(u0: number, y0: number, v0: number, u1: number, y1: number, v1: number): number[] {

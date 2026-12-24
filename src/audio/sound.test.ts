@@ -183,7 +183,7 @@ test('the music only knows what Nia knows', () => {
   const { simulation, frame } = follow()
   const { state } = simulation
   const { nia, celeste, aaron, marisol } = state.interns
-  Object.assign(nia, { room: 'G1', position: { x: 7, z: 8 }, facing: 0 })
+  Object.assign(nia, { room: 'G1', position: { x: 4, z: 8 }, facing: 0 })
   for (const rival of [celeste, aaron, marisol])
     Object.assign(rival, { room: 'G4', position: { x: 25, z: 23 }, facing: 0, gait: 'walk' })
 
@@ -191,7 +191,7 @@ test('the music only knows what Nia knows', () => {
   celeste.mood = 'searching'
   frame()
   expect(levels.tense ?? 0).toBe(0)
-  Object.assign(celeste, { room: 'G1', position: { x: 7, z: 11 } })
+  Object.assign(celeste, { room: 'G1', position: { x: 4, z: 11 } })
   frame()
   expect(levels.tense).toBe(1)
 

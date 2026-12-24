@@ -3,6 +3,7 @@ import { uv } from 'three/tsl'
 import type { GameState, InternId } from '../../simulation/types.ts'
 import { liftAt } from '../../vault/vault.ts'
 import { openHeldHeal } from '../story/held-heal.ts'
+import { standAt } from '../place.ts'
 import type { ViewPart } from '../view.ts'
 import { createMannequin, type Outfit } from './mannequin.ts'
 import { isBehindWall } from './hidden.ts'
@@ -100,7 +101,7 @@ export async function openFigures(load?: LoadPack): Promise<ViewPart> {
         const intern = interns[id]
         actor.object.visible = intern.outcome !== 'escaped'
         const lift = liftAt(intern.vault, now)
-        actor.object.position.set(intern.position.x, lift, intern.position.z)
+        standAt(actor.object, intern.position, lift)
         shade.position.y = shadeHeight - lift
         actor.object.rotation.y = intern.facing
         const motion = read(intern, now, seconds, intern.lastHit && interns[intern.lastHit.by].position)

@@ -117,6 +117,8 @@ export type GameState = {
   seed: number
   now: number
   interns: Record<InternId, Intern>
+  /** The rooms this round began with. Every other room in the building stays shut throughout. */
+  roundRooms: readonly RoomId[]
   open: RoomId[]
   slots: number
   warning?: Warning

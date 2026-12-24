@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PerspectiveCamera, Vector3 } from 'three/webgpu'
-import { barriersFor, keepClear, solids, walls } from '../simulation/geometry.ts'
+import { barriersFor, crossSeam, flights, keepClear, placeInBuilding, rooms, solids, walls } from '../simulation/geometry.ts'
 import { pick, seededRandom } from '../simulation/random.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { openFollowCamera } from './camera.ts'
@@ -35,7 +35,8 @@ function film(path: Iterable<Pose>) {
     if (boxes.some(({ bounds, height }) =>
       y < height && cameraX > bounds.minX && cameraX < bounds.maxX && cameraZ > bounds.minZ && cameraZ < bounds.maxZ)) report.inside++
     const isSeen = [0.9, 1.3, 1.6].some(height => {
-      const seen = new Vector3(x, height, z).project(camera)
+      const nowAt = placeInBuilding({ x, z })
+      const seen = new Vector3(nowAt.x, nowAt.y + height, z).project(camera)
       return Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1 && seen.z < 1
     })
     if (!isSeen) report.lost++
@@ -92,7 +93,7 @@ test('Nia stays in the picture on long walks through every room, and the camera 
     for (let frame = 0; frame < 900; frame++) {
       if (frame % 45 === 0) turn = (random() - 0.5) * 3
       yaw += turn / 60
-      const next = keepClear({ x: place.x + Math.sin(yaw) * 0.05, z: place.z + Math.cos(yaw) * 0.05 }, barriers)
+      const next = keepClear(crossSeam(place, { x: place.x + Math.sin(yaw) * 0.05, z: place.z + Math.cos(yaw) * 0.05 }, state.open), barriers)
       if (Math.hypot(next.x - place.x, next.z - place.z) < 0.02) yaw += 0.05
       place = next
       yield { ...place, yaw, pitch }
@@ -163,4 +164,40 @@ test('the camera does not give away somebody behind a wall', () => {
   const from = { x: 13, z: 15.5 }
   const [near, away] = [here, far].map(path => filmAaron(path, from, Math.PI / 2).places.at(-1)!)
   expect(near!.distanceTo(away!)).toBeLessThan(0.001)
+})
+
+test('on every stair, whichever way she looks, Nia stays in the picture and the camera stays out of the floors', () => {
+  const every = rooms.map(({ id }) => id)
+  const camera = new PerspectiveCamera(62, 16 / 9, 0.05, 80)
+  const bad: string[] = []
+  let frames = 0
+  for (const { foot, head } of flights)
+    for (let turn = 0; turn < 8; turn++)
+      for (const pitch of [-0.4, 0, 0.3])
+        for (const isUp of [true, false]) {
+          const follow = openFollowCamera(camera)
+          const yaw = turn * Math.PI / 4
+          const end = isUp ? foot : head
+          let place = { x: (end.minX + end.maxX) / 2 + (isUp ? -0.5 : 0.5), z: (foot.minZ + foot.maxZ) / 2 }
+          for (let frame = 0; frame < 150; frame++) {
+            place = crossSeam(place, { x: place.x + (isUp ? 0.05 : -0.05), z: place.z }, every)
+            const round = { ...state, open: every, roundRooms: every, interns: { ...state.interns, nia: { ...nia, position: place } } }
+            follow.update(round, { yaw, pitch, lessMotion: false }, 1 / 60)
+            camera.updateMatrixWorld()
+            const at = placeInBuilding(place)
+            const { x, y, z } = camera.position
+            frames++
+            const where = `${foot.minX.toFixed(0)} ${isUp ? 'up' : 'down'} turn ${turn} pitch ${pitch}`
+            const isBeside = z < foot.minZ - 0.01 || z > foot.maxZ + 0.01
+            // Between a ceiling and the floor above it.
+            if (isBeside && [[-1.2, 0], [4, 4.5]].some(([low, high]) => y > low! && y < high!)) bad.push(`${where}: in the floor at ${x.toFixed(1)} ${y.toFixed(1)} ${z.toFixed(1)}`)
+            const isSeen = [0.9, 1.3, 1.6].some(height => {
+              const seen = new Vector3(at.x, at.y + height, at.z).project(camera)
+              return Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1 && seen.z < 1
+            })
+            if (!isSeen) bad.push(`${where}: lost at ${at.x.toFixed(1)}`)
+          }
+        }
+  expect(frames).toBeGreaterThan(20_000)
+  expect([bad.length, ...new Set(bad)].slice(0, 12)).toEqual([0])
 })

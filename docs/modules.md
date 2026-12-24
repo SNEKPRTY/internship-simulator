@@ -95,15 +95,17 @@ The PA's lines are in `src/audio/announcements.ts`, by the exact words of each n
 
 ## Floor plan
 
-`plans/ground-floor.json` is the one source for the rooms. `src/simulation/geometry.ts` reads it for walls, doors and solid pieces, so a new piece in the plan blocks people without more code. The copier and the hidden exit places are named there too. Starting places and pickups are in `starts.ts`.
+`plans/building.json` is the one source for the rooms. `src/simulation/geometry.ts` reads it for walls, doors and solid pieces, so a new piece in the plan blocks people without more code. The copier and the hidden exit places are named there too. Starting places and pickups are in `starts.ts`.
 
-`plans/dressing.ts` furnishes every piece in the plan and places the lamps. `public/office/rooms.bin` is the result, compiled by EnvironmentBuilder V2 at `7e8f6ac7d4a5f191cad51f255653a3da3266f333` and lit in advance. After a change in `plans/`, make it again (about a minute) and commit it:
+The building has three floors: the ground floor, the open office with its gallery upstairs, and the basement. The rules lay them side by side in x (upstairs 60 m along, the basement 120 m), so people above each other are never near each other. A stair joins two of those maps halfway up, and `crossSeam` carries people over. The picture stacks the floors: put things in it with `standAt` from `src/view/place.ts`, which turns a place in the rules into one in the building. `GameState.roundRooms` holds the rooms a round uses. Compare `open` with that, never with the whole building.
+
+`plans/ground.ts`, `plans/upper.ts`, `plans/basement.ts` and `plans/stairs.ts` furnish every piece in the plan and place the lamps. `plans/shell.ts` turns the plan into real heights and cuts the openings for the stairs and over the lobby. `public/office/` holds the result: `rooms.bin` for the ground floor and the gallery, and `upper.bin` and `basement.bin`, which load only for a round that uses those floors. They are compiled by EnvironmentBuilder V2 at `7e8f6ac7d4a5f191cad51f255653a3da3266f333` and lit in advance. After a change in `plans/`, make all three again (about three minutes) and commit them:
 
 ```sh
 node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
-A test fails when `rooms.bin` is older than the plan or its furniture, and another when something solid is drawn where people can walk: give it a piece in the plan. Each room is its own mesh, so a sealed room that nobody can see into is not drawn. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
+A test fails when a file is older than the plan or its furniture, and another when something solid is drawn where people can walk: give it a piece in the plan. Each room is its own mesh, so a sealed room that nobody can see into is not drawn. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The boardroom upstairs has another such window, onto the same boardroom again. The rules treat both windows as walls.
 
 ## Look of the screens
 

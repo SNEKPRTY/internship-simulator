@@ -3,7 +3,7 @@ import { gapTo, isShut, moveDoor } from '../doors/doors.ts'
 import { isSeverelyInjured, movementRules, type Gait } from '../interns/movement.ts'
 import { walk } from '../interns/walk.ts'
 import type { RoomId } from '../office/office.ts'
-import { barriersFor, doorBounds, doorCentre, doors, internRadius, rooms } from '../simulation/geometry.ts'
+import { barriersFor, doorBounds, doorCentre, doors, internRadius, onMapOf, rooms } from '../simulation/geometry.ts'
 import { findPath, pathLength } from '../simulation/navigation.ts'
 import { direction, distance, facingOf, segmentTouches, turnTowards } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
@@ -102,8 +102,10 @@ export function goTo(
     stand(world, rival, seconds)
     return 'blocked'
   }
-  while (path.length > 1 && distance(rival.position, path[0]!) < 0.15) path.shift()
-  const next = path[0]!
+  // The next point may lie past a stair's seam, on another floor's map.
+  const nextPoint = () => onMapOf(rival.position, path[0]!)
+  while (path.length > 1 && distance(rival.position, nextPoint()) < 0.15) path.shift()
+  const next = nextPoint()
   if (vaults && path.length === 1 && distance(rival.position, next) < 0.2 && beginVault(world, rival, vaults)) {
     mind.walk = undefined
     return 'moving'

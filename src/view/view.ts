@@ -6,7 +6,8 @@ import { openOffice } from './office/office-view.ts'
 import { openDoorLeaves } from '../doors/door-view.ts'
 import { openItems } from '../items/item-view.ts'
 import { openTraces } from '../traces/trace-view.ts'
-import { placeCamera } from './story/film.ts'
+import { placeInBuilding } from '../simulation/geometry.ts'
+import { placeCamera, type Place, type Shot } from './story/film.ts'
 
 export type View = {
   draw(state: GameState, seconds: number, look: Look): void
@@ -56,6 +57,14 @@ async function prepareAll(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
   for (const each of culled) each.frustumCulled = true
 }
 
+/** Scenes plan their shots on the map of Nia's floor. */
+function onFloorOf({ interns }: GameState, shot: Shot): Shot {
+  const { position } = interns.nia
+  const { x, y } = placeInBuilding(position)
+  const move = ([atX, atY, atZ]: Place): Place => [atX - position.x + x, atY + y, atZ]
+  return { ...shot, from: move(shot.from), at: move(shot.at) }
+}
+
 export async function openView(canvas: HTMLCanvasElement): Promise<View> {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
   await renderer.init()
@@ -73,7 +82,7 @@ export async function openView(canvas: HTMLCanvasElement): Promise<View> {
     draw(state, seconds, look) {
       for (const part of parts) part.update(state, seconds, look)
       if (look.shot) {
-        placeCamera(camera, look.shot)
+        placeCamera(camera, onFloorOf(state, look.shot))
         follow.reset()
       } else {
         if (camera.view) camera.clearViewOffset()

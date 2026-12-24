@@ -1,5 +1,4 @@
 import { combatRules } from '../combat/combat.ts'
-import { rooms } from '../simulation/geometry.ts'
 import { distance } from '../simulation/points.ts'
 import type { Intern, InternId } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
@@ -25,7 +24,7 @@ const stanceRules = {
 /** Once the last safe area shrinks there is nowhere to step aside to, and the places are still to be won. */
 export const isFinalStand = ({ state: { pocket, now } }: World) => pocket !== undefined && now >= pocket.shrinksAt
 
-const sealedRooms = ({ state }: World) => rooms.length - state.open.length
+const sealedRooms = ({ state }: World) => state.roundRooms.length - state.open.length
 
 /** What a glance at somebody says about the odds. The first seal opens the hunt, and each later one makes waiting worse. */
 function edgeOver(world: World, rival: Intern, other: Contact, isAggressor: boolean): number {

@@ -242,7 +242,9 @@ test('somebody who saw what really happened sets the accuser straight', () => {
     Object.assign(aaron, { position: { x: 17, z: 19.5 } })
     Object.assign(marisol, { position: { x: 16, z: 14 }, facing: 0 })
   })
-  expect(marisol.regards).toEqual({ celeste: 'blames' })
+  // The two may agree a truce straight after, so look only at the blame.
+  expect(marisol.regards?.celeste).toBe('blames')
+  expect(marisol.regards?.nia).toBeUndefined()
   expect(aaron.regards?.marisol).toBeUndefined()
 })
 
@@ -263,7 +265,9 @@ test('somebody who wakes up tells the rival who blamed the wrong person', () => 
     Object.assign(aaron, { position: { x: 16, z: 18.5 }, facing: Math.PI })
   })
   expect(heard(world, /Aaron: It wasn’t Nia. Celeste did this to me/)).toBe(true)
-  expect(marisol.regards).toEqual({ celeste: 'blames' })
+  // The two may agree a truce straight after, so look only at the blame.
+  expect(marisol.regards?.celeste).toBe('blames')
+  expect(marisol.regards?.nia).toBeUndefined()
 })
 
 test('blame that the story set stays when an accusation about the same person fades', () => {

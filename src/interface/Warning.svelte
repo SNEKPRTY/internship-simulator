@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { doorBetween, doorCentre } from '../simulation/geometry.ts'
+  import { crossingBetween } from '../simulation/geometry.ts'
   import { bearing, clock, sideOf, type Hud } from './hud.ts'
 
   let { hud, yaw }: { hud: Hud; yaw: number } = $props()
@@ -7,8 +7,8 @@
   const turn = $derived.by(() => {
     if (hud.pocket) return bearing(hud.player.position, hud.pocket.centre, yaw)
     const next = hud.rooms.find(room => room.isNext)?.id
-    const door = closing?.inside && next && doorBetween(hud.player.room, next)
-    return door ? bearing(hud.player.position, doorCentre(door), yaw) : undefined
+    const crossing = closing?.inside && next && crossingBetween(hud.player.room, next)
+    return crossing ? bearing(hud.player.position, crossing.near, yaw) : undefined
   })
 </script>
 

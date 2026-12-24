@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { doors } from '../simulation/geometry.ts'
 import { direction, distance } from '../simulation/points.ts'
 import type { Point } from '../simulation/types.ts'
+import { standAt } from '../view/place.ts'
 import type { ViewPart } from '../view/view.ts'
 import { doorThing, things, traceRules } from './traces.ts'
 
@@ -28,7 +29,7 @@ function makePrints(at: Point, way: Point, material: THREE.Material, sole: THREE
   for (let step = -3; step <= 3; step++) {
     const print = new THREE.Mesh(sole, material)
     const side = step % 2 ? 0.13 : -0.13
-    print.position.set(at.x + way.x * step * stride + way.z * side, 0.018, at.z + way.z * step * stride - way.x * side)
+    standAt(print, { x: at.x + way.x * step * stride + way.z * side, z: at.z + way.z * step * stride - way.x * side }, 0.018)
     print.rotation.y = Math.atan2(way.x, way.z) + (step % 2 ? 0.12 : -0.12)
     prints.add(print)
   }

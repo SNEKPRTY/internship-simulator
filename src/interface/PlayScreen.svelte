@@ -1,5 +1,6 @@
 <script lang="ts">
   import { nameOf } from './controls.ts'
+  import { floorOf } from './floor-plan.ts'
   import FloorMap from './FloorMap.svelte'
   import { nameOfIntern } from '../story/words.ts'
   import { bearing, clock, sideOf } from './hud.ts'
@@ -119,7 +120,7 @@
   {#if session.isMapLarge}
     <section class="plan" aria-label="Floor plan">
       <header>
-        <h2>Ground floor</h2>
+        <h2>{floorOf(hud.player.position).name}</h2>
         <button class="button quiet" tabindex="-1" onclick={() => (session.isMapLarge = false)}>
           Close{device === 'touch' ? '' : ` (${nameOf('map', device)})`}
         </button>

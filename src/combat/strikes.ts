@@ -1,4 +1,4 @@
-import { barriersFor, keepClear, roomOf } from '../simulation/geometry.ts'
+import { barriersFor, crossSeam, keepClear, roomOf } from '../simulation/geometry.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
@@ -73,7 +73,8 @@ function continueMove(world: World, intern: Intern, seconds: number): void {
   if (!canAct(intern)) return interrupt(world, intern)
   if (fighter.dash) {
     const step = scale(fighter.dash, (combatRules.evade.metres / combatRules.evade.seconds) * seconds)
-    intern.position = keepClear(add(intern.position, step), barriersFor(world.state))
+    const next = crossSeam(intern.position, add(intern.position, step), world.state.open)
+    intern.position = keepClear(next, barriersFor(world.state))
     intern.room = roomOf(intern.position)
   }
   if (intern.evadingUntil !== undefined && intern.evadingUntil <= now + seconds) {

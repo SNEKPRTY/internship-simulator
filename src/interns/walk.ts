@@ -1,5 +1,5 @@
 import { isBusy } from '../combat/fighters.ts'
-import { barriersFor, keepClear, roomOf } from '../simulation/geometry.ts'
+import { barriersFor, crossSeam, keepClear, roomOf } from '../simulation/geometry.ts'
 import { add, distance, dot, facingOf, length, limitLength, scale, subtract } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
@@ -54,7 +54,7 @@ export function walk(world: World, intern: Intern, towards: Point, wanted: Gait,
   stride.triedFor += seconds
   const others = internsOf(world).filter(other => other !== intern && canAct(other)).map(other => other.position)
   const next = stepAround(intern.position, add(intern.position, scale(heading, step.metres)), others, Math.max(0, personalSpace - Math.max(0, stride.triedFor - stuck.seconds)))
-  intern.position = keepClear(next, barriersFor(world.state))
+  intern.position = keepClear(crossSeam(intern.position, next, world.state.open), barriersFor(world.state))
   intern.facing = facingOf(heading)
   intern.room = roomOf(intern.position)
   stride.walked += step.metres * push

@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { roomNames, type RoomId } from '../../office/office.ts'
-import { doors, roomOf } from '../../simulation/geometry.ts'
+import { doors, headroomOf, roomOf } from '../../simulation/geometry.ts'
 import type { GameState } from '../../simulation/types.ts'
+import { standAt } from '../place.ts'
 import type { ViewPart } from '../view.ts'
 
 type DoorLook = 'open' | 'closing' | 'sealed'
@@ -51,13 +52,13 @@ function makeNamePlate(name: string) {
   return new THREE.MeshBasicMaterial({ map: picture })
 }
 
-function makeShutter(width: number, material: THREE.Material) {
+export function makeShutter(width: number, height: number, material: THREE.Material) {
   const slats = 17
-  const slat = new THREE.BoxGeometry(width, doorHeight / slats - 0.012, 0.05)
+  const slat = new THREE.BoxGeometry(width, height / slats - 0.012, 0.05)
   const mesh = new THREE.InstancedMesh(slat, material, slats)
   const place = new THREE.Matrix4()
   for (let index = 0; index < slats; index++)
-    mesh.setMatrixAt(index, place.makeTranslation(0, (index + 0.5) * doorHeight / slats, index % 2 ? 0.006 : -0.006))
+    mesh.setMatrixAt(index, place.makeTranslation(0, (index + 0.5) * height / slats, index % 2 ? 0.006 : -0.006))
   return mesh
 }
 
@@ -65,7 +66,7 @@ const lookOf = (between: readonly [RoomId, RoomId], { open, warning }: GameState
   !between.every(room => open.includes(room)) ? 'sealed'
     : between.some(room => warning?.closing.includes(room)) ? 'closing' : 'open'
 
-/** Shutters, signs and indicator lights for the four doorways. The rules decide which are shut. */
+/** Shutters, signs and indicator lights for every doorway. The rules decide which are shut. */
 export function openDoors(): ViewPart {
   const group = new THREE.Group()
   const steel = new THREE.MeshStandardMaterial({ color: 0x777d7a, roughness: 0.5, metalness: 0.3 })
@@ -77,10 +78,11 @@ export function openDoors(): ViewPart {
 
   const all = doors.map(({ between, a, b }) => {
     const door = new THREE.Group()
-    door.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2)
+    const centre = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
+    standAt(door, centre)
     door.rotation.y = a.x === b.x ? -Math.PI / 2 : 0
     const width = Math.abs(a.x - b.x) + Math.abs(a.z - b.z)
-    const shutter = makeShutter(width, steel)
+    const shutter = makeShutter(width, doorHeight, steel)
     const lamp = new THREE.MeshBasicMaterial()
     const plates: THREE.Mesh[] = []
     for (const side of [1, -1]) {
@@ -91,11 +93,14 @@ export function openDoors(): ViewPart {
       const light = new THREE.Mesh(slot, lamp)
       light.position.set(width / 2 + 0.11, 1.6, side * (wallDepth / 2 + 0.018))
       plates.push(sign)
-      const reader = a.x === b.x ? { x: a.x - side, z: door.position.z } : { x: door.position.x, z: a.z + side }
+      const reader = a.x === b.x ? { x: a.x - side, z: centre.z } : { x: centre.x, z: a.z + side }
       const ahead = between.find(room => room !== roomOf(reader))!
       const name = new THREE.Mesh(namePlate, makeNamePlate(roomNames[ahead]))
       names.push(name.material)
-      name.position.set(0, doorHeight + 0.42, side * 0.03)
+      // Upstairs the ceiling is lower, so a smaller plate fits between it and the sign.
+      const room = Math.min(...between.map(headroomOf)) - doorHeight, size = Math.min(1, (room - 0.2) / 0.2625)
+      name.scale.setScalar(size)
+      name.position.set(0, doorHeight + Math.min(0.42, room - 0.13 * size - 0.01), side * 0.03)
       name.rotation.y = side > 0 ? 0 : Math.PI
       door.add(sign, light, name)
     }
