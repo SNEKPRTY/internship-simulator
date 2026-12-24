@@ -14,7 +14,8 @@
   <h2>How to play</h2>
   <ul>
     <li>Rooms close one after another. When the PA names yours, leave before the clock runs out. Closed rooms fill with gas.</li>
-    <li>You win when only two interns are left, or when you find a hidden way out first.</li>
+    <li>You win when only two interns are left. That means two others have to fall, to the gas, to each other or to you. A hidden way out also counts, if you find one first.</li>
+    <li>Strike to knock somebody out, then stand over them to finish it. They can do the same to you.</li>
     <li>Others can hear you. Quiet steps carry two metres. Sprinting carries fourteen.</li>
   </ul>
   <dl>

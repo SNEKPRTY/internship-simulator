@@ -10,15 +10,17 @@ import { settingsStore } from './settings.ts'
 import { exposeTestHook } from './test-hook.ts'
 import { Sound } from '../audio/sound.ts'
 import { direction, facingOf } from '../simulation/points.ts'
+import type { Loss } from './words.ts'
 import { missingFile } from '../story/missing-file.ts'
+import { partingWith, type Parting } from '../story/parting.ts'
 
 export type Phase = 'title' | 'opening' | 'playing' | 'paused' | 'memory' | 'ending' | 'result'
 export type Panel = 'settings' | 'help'
 export type Caption = { id: number; kind: Notice['kind']; speaker?: string; text: string; until: number }
 export type Cue = { id: number; from: Point; until: number }
 export type Result =
-  | { won: true; way: 'released' | 'escaped'; beside?: InternId; minutes: string }
-  | { won: false; cause: string; minutes: string }
+  | { won: true; way: 'released' | 'escaped'; beside?: InternId; parting?: Parting; minutes: string }
+  | { won: false; loss: Loss; minutes: string }
 
 const mostTicksPerFrame = 6
 const speakers = /^(PA|HR|Nia|Celeste|Aaron|Marisol)(?: \w+)?: (.*)$/s
@@ -54,6 +56,8 @@ export class Session {
   #before = 0
   #seenNotice = -1
   #sceneFinished = false
+  /** Everyone who traded a blow with Nia this round. */
+  #foughtNia = new Set<InternId>()
   #clock = 0
   /** Set once the browser suite steps the time itself. */
   #isStepped = false
@@ -74,6 +78,7 @@ export class Session {
     if (Number.isSafeInteger(seed)) this.#fixedSeed = seed
     this.#prepare('normal')
     const stopListening = this.controls.listen(this.#canvas)
+    this.sound.listenForPress(this.settings.volume)
     const stop = new AbortController()
     const options = { signal: stop.signal }
     window.addEventListener('resize', () => this.#view?.resize(), options)
@@ -197,6 +202,10 @@ export class Session {
     this.#startKind = kind
     this.#simulation = createSimulation(seed, kind)
     this.sound.connect(this.#simulation)
+    this.#foughtNia.clear()
+    this.#simulation.events.on('hit', ({ intern, by }) => {
+      if (intern === 'nia' || by === 'nia') this.#foughtNia.add(intern === 'nia' ? by : intern)
+    })
     this.#owed = 0
     this.#seenNotice = -1
     this.#sceneFinished = false
@@ -234,7 +243,7 @@ export class Session {
     else if (this.phase === 'title' && !this.settings.lessMotion) this.controls.yaw += seconds * 0.04
     this.yaw = this.controls.yaw
     this.sound.update(this.phase === 'memory' && this.scene !== missingFile ? 'playing' : this.phase, this.yaw, seconds)
-    if (this.phase === 'memory' || this.phase === 'ending') return
+    if (this.phase === 'opening' || this.phase === 'memory' || this.phase === 'ending') return
     const { yaw, pitch } = this.controls
     this.#view?.draw(this.#simulation.state, this.phase === 'paused' ? 0 : seconds, {
       yaw, pitch, lessMotion: this.settings.lessMotion,
@@ -254,7 +263,9 @@ export class Session {
 
   #tick(input: Input) {
     const simulation = this.#simulation!
-    simulation.step({ ...input, sceneFinished: this.#sceneFinished })
+    // One press starts the way out for players who tap. The rules stop it when Nia moves.
+    const isForcing = this.settings.gaitButtons === 'tap' && simulation.state.interns.nia.exitProgress !== undefined
+    simulation.step({ ...input, action: input.action || isForcing, sceneFinished: this.#sceneFinished })
     this.#sceneFinished = false
     const { state } = simulation
     if (Math.hypot(input.move.x, input.move.z) > 0.3) this.learned.moved = true
@@ -281,11 +292,13 @@ export class Session {
       const others = Object.values(state.interns).filter(intern => intern.id !== 'nia')
       const way = state.interns.nia.outcome === 'escaped' ? 'escaped' : 'released'
       const beside = way === 'released' ? others.find(intern => intern.outcome === 'released')?.id : undefined
-      this.result = { won: true, way, beside, minutes }
+      const parting = beside && partingWith(state, beside, this.#foughtNia.has(beside))
+      this.result = { won: true, way, beside, parting, minutes }
       this.#stopFor('ending')
       return
     }
-    this.result = { won: false, cause: state.lostTo ?? 'fight', minutes }
+    const placesWentTo = Object.values(state.interns).filter(({ outcome }) => outcome === 'released' || outcome === 'escaped').map(({ id }) => id)
+    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo }, minutes }
     this.#stopFor('result')
   }
 

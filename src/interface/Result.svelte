@@ -17,7 +17,7 @@
       {:else if result.beside}<p>You were released with {internNames[result.beside]}. Both offers are taken.</p>
       {:else}<p>You were released through the main doors.</p>{/if}
     {:else}
-      {@const words = lossWords(result.cause)}
+      {@const words = lossWords(result.loss)}
       <h2>Your internship has ended</h2>
       <p>{words.cause}</p>
       <p class="soft">{words.advice}</p>

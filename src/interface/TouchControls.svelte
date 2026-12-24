@@ -10,10 +10,26 @@
   let gait = $state<'quiet' | 'sprint'>()
 
   const prompt = $derived(session.hud?.prompt)
+  const isDown = $derived(session.hud?.knockedOutFor !== undefined)
+  /** Nia must not walk on by herself after a knockout, with a thumb that has long gone. */
+  function letGo() {
+    thumb = undefined
+    looking = undefined
+    session.controls.releaseAll()
+    gait = undefined
+  }
+  $effect(() => {
+    if (isDown) letGo()
+    return letGo
+  })
+  const words = $derived({
+    take: 'Take', diversion: 'Start', talk: 'Talk', incapacitate: 'Finish',
+    exit: session.settings.gaitButtons === 'tap' ? 'Force' : 'Hold',
+  })
   const canHeal = $derived(Boolean(session.hud?.heals && session.hud.health < 100))
 
   function touch(event: PointerEvent) {
-    if (event.pointerType === 'mouse') return
+    if (event.pointerType === 'mouse' || isDown) return
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
     if (event.clientX < box.width * 0.45) {
       if (thumb) return
@@ -85,7 +101,7 @@
 </div>
 <div class="pad" class:offered={session.hud?.offer} role="group" aria-label="Touch controls">
   <button class="pause" tabindex="-1" {@attach hold('pause')}>Pause</button>
-  {#if !session.hud?.offer}
+  {#if !session.hud?.offer && !isDown}
     <button class="quiet" tabindex="-1" aria-pressed={gait === 'quiet'} {@attach hold('quiet')}>Quiet</button>
     <button class="sprint" tabindex="-1" aria-pressed={gait === 'sprint'} {@attach hold('sprint')}>Sprint</button>
     <button class="evade" tabindex="-1" {@attach hold('evade')}>Evade</button>
@@ -93,7 +109,7 @@
     <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
     {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}
   {/if}
-  {#if prompt && !session.hud?.offer}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.action === 'take' ? 'Take' : 'Hold'}</button>{/if}
+  {#if prompt && !session.hud?.offer && !isDown}<button class="action" tabindex="-1" {@attach hold('action')}>{words[prompt.action]}</button>{/if}
 </div>
 
 <style>
@@ -118,7 +134,7 @@
   .quiet { --x: 8.85rem; --y: 4.25rem; }
   .heal { --x: 9.75rem; --y: 0rem; background: var(--pen); }
   .action { --x: 4.9rem; --y: 8.45rem; background: var(--pen); border-color: #fff; }
-  .pause { bottom: auto; --x: 11.25rem; top: var(--edge-top); width: 3.75rem; height: 2.75rem; border-radius: 2px; }
+  .pause { z-index: 1; bottom: auto; --x: 11.25rem; top: var(--edge-top); width: 3.75rem; height: 2.75rem; border-radius: 2px; }
   @media (max-height: 30rem) { .pause { --x: 7.1rem; top: max(0.6rem, env(safe-area-inset-top)); } }
   /* Below the small floor plan. */
   @media (max-width: 40rem) { .pause { --x: 0rem; top: calc(var(--edge-top) + 7.75rem); width: 6.5rem; } .offered .pause { top: var(--edge-top); } }
