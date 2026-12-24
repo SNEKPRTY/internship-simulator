@@ -15,6 +15,10 @@ export const hasJustYielded = (to: Intern, { surrender: offered }: Intern, struc
 type Stage = GameEvents['surrender']['stage']
 /** When somebody's last surrender ended, on the round clock. */
 const endedAt = new WeakMap<Intern, number>()
+/** When Nia and this rival last let each other go. Only a later blow makes them somebody to yield to again. */
+const settledAt = new WeakMap<Intern, number>()
+/** When Nia last pressed the button to yield. */
+const pressedAt = new WeakMap<Intern, number>()
 const rules = combatRules.surrender
 /** What Nia still holds down from before her surrender. */
 const held = new WeakMap<Surrender, { isMoving: boolean; isHealing: boolean }>()
@@ -60,6 +64,7 @@ export function acceptSurrender(world: World, by: Intern, intern: Intern): boole
   const hasRoom = offers === 'leave' || giveItem(world, intern, by, offers)
   if (!hasRoom && by.id === 'nia')
     notify(world, { kind: 'status', text: `Your pockets are full, so the ${itemNames[offers]} lies on the floor.` })
+  settledAt.set(by.id === 'nia' ? intern : by, world.state.now)
   end(world, intern, 'accepted')
   return true
 }
@@ -97,6 +102,7 @@ function strikerOf(world: World): Intern | undefined {
   const { nia } = interns
   if (!nia.lastHit || now - nia.lastHit.at > rules.offeredFor || now - (endedAt.get(nia) ?? -Infinity) < rules.restsFor) return undefined
   const striker = interns[nia.lastHit.by]
+  if (nia.lastHit.at <= (settledAt.get(striker) ?? -Infinity)) return undefined
   return canAct(striker) && !striker.surrender && canReach(world, nia, striker, rules.within) ? striker : undefined
 }
 
@@ -117,13 +123,30 @@ export function answerYielding(world: World): void {
   if (offerAction(world, { action: 'surrender', text, label: 'Accept' }, yielding.id)) acceptSurrender(world, nia, yielding)
 }
 
-/** Let a badly hurt Nia offer her own. It runs after vaults and doors, because a way out matters more. */
-export const stepYield: System = world => {
-  if (!isFree(world)) return
+/** Whom a badly hurt Nia could yield to, also while she still reels from the blow. */
+function yieldsTo(world: World): Intern | undefined {
   const { nia } = world.state.interns
-  const striker = nia.health < movementRules.severeBelow ? strikerOf(world) : undefined
+  const isAble = canAct(nia) && !nia.finishing && !nia.surrender && nia.health < movementRules.severeBelow
+  return isAble ? strikerOf(world) : undefined
+}
+
+/** Whether yielding matters more than forcing an exit, which takes long and stops at the next blow. */
+export function yieldsBeforeExits(world: World): boolean {
+  const { now, interns: { nia } } = world.state
+  return nia.lastHit !== undefined && now - nia.lastHit.at < rules.beforeExitsFor
+    && nia.exitProgress === undefined && yieldsTo(world) !== undefined
+}
+
+/** Let a badly hurt Nia offer her own. It runs after vaults and doors, because a way out matters more. */
+export const stepYield: System = (world, { attack, heavy, evade }) => {
+  const { now, interns: { nia } } = world.state
+  const striker = yieldsTo(world)
+  if (!striker || attack || heavy || evade) pressedAt.delete(nia)
   if (!striker) return
   const hand = handOf(nia)
   const text = hand ? `Surrender your ${itemNames[hand]} to ${nameOf(striker.id)}` : `Surrender to ${nameOf(striker.id)}`
-  if (offerAction(world, { action: 'surrender', text, label: 'Yield' }, striker.id)) surrender(world, nia, striker, hand ?? 'leave')
+  if (offerAction(world, { action: 'surrender', text, label: 'Yield' }, striker.id)) pressedAt.set(nia, now)
+  if (now - (pressedAt.get(nia) ?? -Infinity) > rules.pressLasts || isBusy(world, nia)) return
+  pressedAt.delete(nia)
+  surrender(world, nia, striker, hand ?? 'leave')
 }

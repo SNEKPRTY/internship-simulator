@@ -34,6 +34,8 @@ export type Hud = {
   hitBy?: { id: InternId; from: Point; at: number }
   /** The last blow the player landed, for a moment after it. */
   struck?: { id: InternId; at: number }
+  /** Whether a jump just took her out of the way of a blow. */
+  hasEvaded: boolean
   /** Why Nia's last swing hit nobody, for a moment after it. */
   missed?: 'out of reach' | 'missed'
   prompt?: Prompt
@@ -117,6 +119,8 @@ export function readHud(state: GameState): Hud {
     isTrapped: !state.open.includes(nia.room),
     hitBy: isRecent(nia) ? { id: nia.lastHit!.by, from: { ...state.interns[nia.lastHit!.by].position }, at: nia.lastHit!.at } : undefined,
     struck: struck && { id: struck.id, at: struck.lastHit!.at },
+    hasEvaded: nia.lastEvade !== undefined && state.now - nia.lastEvade.at < missSeconds
+      && nia.lastEvade.at > Math.max(nia.lastHit?.at ?? -1, struck?.lastHit!.at ?? -1),
     missed: nia.lastMiss && state.now - nia.lastMiss.at < missSeconds && nia.lastMiss.at > (struck?.lastHit!.at ?? -1) ? nia.lastMiss.why : undefined,
     prompt: state.prompt && { ...state.prompt },
     handsUp: nia.surrender && Math.min(1, (state.now - nia.surrender.since) / combatRules.surrender.waits),
