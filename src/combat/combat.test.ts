@@ -5,7 +5,7 @@ import { seededRandom } from '../simulation/random.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput, tickSeconds, type GameEvents, type Input, type InternId, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
-import { beginFinisher, combatRules, evade, finishingOf, isBusy, strike } from './combat.ts'
+import { beginFinisher, combatRules, evade, finishingOf, isBusy, stepCombat, strike } from './combat.ts'
 
 const { light, heavy, evade: dodge, knockout, finishers } = combatRules
 const east: Point = { x: 1, z: 0 }
@@ -209,6 +209,15 @@ test('holding the action takes a rival out alive, and it takes longer than killi
   run(finishers.incapacitate.seconds, { action: true })
   expect(celeste.outcome).toBe('incapacitated')
   expect(count('finisher')).toBe(2)
+})
+
+test('a prompt from another system keeps the action button', () => {
+  const { world, knockOut, nia, state } = faceOff()
+  knockOut('celeste')
+  state.prompt = { action: 'exit', text: 'Leave' }
+  stepCombat(world, { ...idleInput, action: true }, tickSeconds)
+  expect(finishingOf(nia)).toBeUndefined()
+  expect(state.prompt.action).toBe('exit')
 })
 
 test('letting go cancels it and leaves the knockout and its clock as they were', () => {
