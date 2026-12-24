@@ -1,4 +1,4 @@
-import plan from '../../plans/ground-floor.json'
+import plan from '../../plans/ground-floor.json' with { type: 'json' }
 import { isLinkOpen, type RoomId } from '../office/office.ts'
 import { distance, midpoint, type Bounds } from './points.ts'
 import type { Point } from './types.ts'
