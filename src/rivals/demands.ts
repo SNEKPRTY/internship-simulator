@@ -84,7 +84,12 @@ function seek(world: World, rival: Intern, mind: Mind, focus: Focus | undefined,
     return false
   }
   if (now >= mind.seeks.asksAt) Object.assign(mind.seeks, { asksAt: now + demandRules.asksAroundEvery, at: { ...nia.position } })
-  return goTo(world, rival, mind, mind.seeks.at, 'walk', seconds, demandRules.speaksWithin) === 'moving'
+  const step = goTo(world, rival, mind, mind.seeks.at, 'walk', seconds, demandRules.speaksWithin)
+  if (step !== 'there') return step === 'moving'
+  // She is not here any more, so they look around until they next hear of her.
+  const angle = Math.floor(now / 1.2) * 2.4
+  stand(world, rival, seconds, { x: rival.position.x + Math.sin(angle), z: rival.position.z + Math.cos(angle) })
+  return true
 }
 
 function speak(world: World, rival: Intern, words: string) {
@@ -160,7 +165,8 @@ function awaitAnswer(world: World, rival: Intern, mind: Mind, demand: Demand, fo
   }
   if (now >= demand.until) {
     mind.demand = undefined
-    mind.insists = demand
+    // Whatever happened to her before the time was up is no part of the warning.
+    mind.insists = { ...demand, healthThen: contact?.health ?? demand.healthThen }
     mind.grudges.set('nia', now + demandRules.insistsFor)
     speak(world, rival, 'Your choice, then.')
     return false

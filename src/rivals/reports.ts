@@ -1,5 +1,5 @@
 import { nameOf } from '../combat/fighters.ts'
-import { roomNames, type RoomId } from '../office/office.ts'
+import { neighbours, roomNames, type RoomId } from '../office/office.ts'
 import { flights } from '../simulation/geometry.ts'
 import { canHear, hasClearView, sightRules } from '../simulation/perception.ts'
 import { distance, type Bounds } from '../simulation/points.ts'
@@ -30,7 +30,10 @@ export function readStairs({ state }: World, rival: Intern): { room: RoomId; isO
     const [room, landing] = rival.room === lower ? [upper, middleOf(foot)] : [lower, middleOf(head)]
     const isSeen = open.includes(room) && distance(rival.position, landing) <= sightRules.metres
       && hasClearView(rival.position, { position: landing, isQuiet: false }, state)
-    return isSeen ? [{ room, isOpen: warning.retained.includes(room) }] : []
+    if (!isSeen) return []
+    if (warning.retained.includes(room)) return [{ room, isOpen: true }]
+    // Stairs into another closing room are no dead end when somewhere that stays open lies behind it.
+    return neighbours(room, new Set([room, ...warning.retained])).length ? [] : [{ room, isOpen: false }]
   })
   return seen.find(({ isOpen }) => isOpen) ?? seen[0]
 }

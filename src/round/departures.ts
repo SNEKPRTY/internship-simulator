@@ -12,7 +12,8 @@ export const stepDepartures: System = world => {
   counted.set(world, new Set(isGone.map(({ id }) => id)))
   if (!before) return
   const news = isGone.filter(({ id, outcome }) => !before.has(id) && id !== 'nia' && (outcome === 'dead' || outcome === 'incapacitated'))
-  const seen = news.filter(intern => isKnownToNia(world, intern))
+  // Combat names somebody when Nia sees either of the two, so this has to count the same way.
+  const seen = news.filter(intern => isKnownToNia(world, intern, ...(intern.endedBy ? [world.state.interns[intern.endedBy.by]] : [])))
   const unseen = news.length - seen.length
   const left = activeInterns(world).length
   const count = left === 1 ? '1 intern is left.' : `${left} interns are left.`

@@ -42,6 +42,10 @@ test('nothing is said twice about somebody whose end was already reported', () =
   const { yara } = world.state.interns
   Object.assign(yara, { position: { x: 7, z: 3.9 }, room: roomOf({ x: 7, z: 3.9 }), endedBy: { by: 'ellis', kind: 'kill' } })
   expect(told(world, 'yara')).toEqual([])
+  // Combat also names somebody out of sight when Nia sees who did it.
+  Object.assign(world.state.interns.ellis, { position: { x: 7, z: 3.9 }, room: roomOf({ x: 7, z: 3.9 }) })
+  world.state.interns.nolan.endedBy = { by: 'ellis', kind: 'kill' }
+  expect(told(world, 'nolan')).toEqual([])
   endFor(world, 'june', 'escaped')
   expect(told(world)).toEqual([])
 })

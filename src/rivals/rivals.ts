@@ -397,7 +397,9 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     stand(world, rival, seconds, contact.position)
     return true
   }
-  if ((isTheirTurn || metres > actRules.waitsWithin) && takeShot(world, rival, mind, { id, contact, stance: 'fight' })) {
+  // The one blow for a demand in the opening is a warning, so it is a light one and never a shot.
+  const isWarning = id === 'nia' && mind.insists !== undefined && isOpening(world)
+  if (!isWarning && (isTheirTurn || metres > actRules.waitsWithin) && takeShot(world, rival, mind, { id, contact, stance: 'fight' })) {
     mind.chase = undefined
     // Raising the pistol turns them already.
     stand(world, rival, seconds, rival.isAiming ? undefined : contact.position)
@@ -426,8 +428,6 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     mind.nextStrikeAt = Math.min(mind.nextStrikeAt, lastHit.at + least + world.random() * (most - least))
   }
   if (now < mind.nextStrikeAt || !isTheirTurn) return true
-  // The one blow for a demand in the opening is a warning, so it is a light one.
-  const isWarning = id === 'nia' && mind.insists !== undefined && isOpening(world)
   const isHeavy = !isWarning && rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
   if (strike(world, rival, isHeavy, { at: other, spares: sparedBy(world, rival, mind, id) })) {
     const { seconds: length } = blowOf(rival, isHeavy)

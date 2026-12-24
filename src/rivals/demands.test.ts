@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import mitt from 'mitt'
 import { stepCombat } from '../combat/combat.ts'
 import { dropItem } from '../items/inventory.ts'
+import { distance } from '../simulation/points.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { seededRandom } from '../simulation/random.ts'
 import { startState } from '../simulation/starts.ts'
@@ -246,4 +247,44 @@ test('ignoring the demand in the opening costs one blow, and then Celeste leaves
     run(world, 120)
     expect(nia.health).toBe(health)
   }
+})
+
+test('the warning blow is never a shot, and nothing that happened before the time was up counts as one', () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const world = longOpening(demandRules.seeksFrom, seed)
+    const { nia, celeste } = world.state.interns
+    Object.assign(celeste, { carrying: ['pistol'], loaded: 6, reserve: 0 })
+    let shots = 0
+    let blows = 0
+    world.events.on('shot', () => { shots++ })
+    world.events.on('hit', ({ by }) => { if (by === 'celeste') blows++ })
+    let isHurt = false
+    run(world, 120, () => {
+      if (world.state.demand && !isHurt) {
+        isHurt = true
+        nia.health = 97
+      }
+      return said(world, /that was your warning/i)
+    })
+    expect([shots, blows]).toEqual([0, 1])
+  }
+})
+
+test('Celeste looks around where she last heard of Nia instead of running back and forth', () => {
+  const world = longOpening(demandRules.seeksFrom)
+  const { nia, celeste } = world.state.interns
+  let [turns, before, way] = [0, { ...celeste.position }, { x: 0, z: 0 }]
+  run(world, demandRules.seeksFor, () => {
+    // Nia is always somewhere else by the time that Celeste comes.
+    if (distance(celeste.position, nia.position) < 9) Object.assign(nia, { position: nia.position.x < 10 ? { x: 23, z: 20 } : { x: 6, z: 20.5 } })
+    nia.room = roomOf(nia.position)
+    const step = { x: celeste.position.x - before.x, z: celeste.position.z - before.z }
+    before = { ...celeste.position }
+    if (Math.hypot(step.x, step.z) > 0.005) {
+      if (step.x * way.x + step.z * way.z < 0) turns++
+      way = step
+    }
+    return false
+  })
+  expect(turns).toBeLessThan(12)
 })

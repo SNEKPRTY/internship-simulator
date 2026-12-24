@@ -62,6 +62,14 @@ test('Nolan rules out stairs that lead to a closing room, and leaves another way
   expect(world.state.interns.nolan.room).toBe('G2')
 })
 
+test('Nolan does not call stairs a dead end when the way out leads through the closing room behind them', () => {
+  const world = stage({ nolan: besideStairs, nia: { x: 2, z: 5 } }, ['G1', 'U1', 'U2'])
+  world.state.interns.nolan.facing = 0
+  world.state.warning = { ...issueWarning(new Set(world.state.open), [], 1, 0, 90), closing: ['G1', 'U1'], retained: ['U2'], routes: { G1: ['G1', 'U1', 'U2'] } }
+  run(world, 1)
+  expect(heard(world, /dead end/)).toBe(false)
+})
+
 test('nobody else reads the stairs, and neither does Nolan without a view of them', () => {
   const aaron = closingLobby('aaron', ['G2', 'U1'])
   run(aaron, 1)
