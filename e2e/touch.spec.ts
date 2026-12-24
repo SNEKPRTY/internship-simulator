@@ -2,7 +2,7 @@ import { expect, test } from './support/game.ts'
 
 test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
 
-test('J14 a thumb can put down what Nia carries', async ({ game, page }) => {
+test('J15 a thumb can put down what Nia carries', async ({ game, page }) => {
   // With this seed Nia reaches the heal before the others.
   const { pickups } = await game.startFrom('normal', 3)
   // The first key only puts the thumb controls away.
