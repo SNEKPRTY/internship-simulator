@@ -87,6 +87,8 @@ export type GameState = {
   pocket?: Pocket
   /** When the copier last ran, on the round clock. */
   copierRanAt?: number
+  /** Who ran it. Only the rules may use this; a clue or a message never names them. */
+  copierRanBy?: InternId
   offer: Offer
   scenes: SceneQueue
   notices: Notice[]
