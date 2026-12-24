@@ -4,7 +4,7 @@ import type { Bounds } from '../../simulation/points.ts'
 import { sourceHash } from '../../../plans/bake.ts'
 import { corridor, sameRoom } from '../../../plans/beyond.ts'
 import plan from '../../../plans/building.json'
-import { barriersFor, doors, exitSockets, flights, internRadius, levels, rooms } from '../../simulation/geometry.ts'
+import { barriersFor, doors, exitSockets, flights, internRadius, levelAt, levels, rooms } from '../../simulation/geometry.ts'
 import type { RoomId } from '../../office/office.ts'
 import { createSimulation } from '../../simulation/simulation.ts'
 import { nearestWall } from './clues.ts'
@@ -109,4 +109,32 @@ test('a room is drawn from its own triangles, and only while somebody could see 
   expect([...roomsInView({ open: ['G3', 'G4'], interns: inRoom('G3') })].toSorted()).toEqual(['G3', 'G4'])
   // Glass joins the lobby and the meeting suite, so an open lobby still shows a sealed suite.
   expect([...roomsInView({ open: ['G1', 'G3'], interns: inRoom('G3') })].toSorted()).toEqual(['G1', 'G2', 'G3', 'U1'])
+})
+
+test('each side of a shared wall belongs to the room it faces, so it stays when the room behind it is sealed', () => {
+  const sides = new Set<RoomId>()
+  const strays = new Set<string>()
+  for (const { header, geometry } of files) {
+    const at = geometry.getAttribute('position'), facing = geometry.getAttribute('normal'), index = geometry.getIndex()!
+    for (const { room, start, count } of header.groups)
+      for (let corner = start; corner < start + count; corner += 3) {
+        const three = [0, 1, 2].map(each => index.getX(corner + each))
+        const middle = (axis: 'getX' | 'getY' | 'getZ') => three.reduce((sum, each) => sum + at[axis](each), 0) / 3
+        const [x, y, z] = [middle('getX'), middle('getY'), middle('getZ')]
+        const [eastward, southward] = [facing.getX(three[0]!), facing.getZ(three[0]!)]
+        const isShared = (Math.abs(x - 14) < 0.01 && Math.abs(eastward) > 0.9) || (Math.abs(z - 12) < 0.01 && Math.abs(southward) > 0.9)
+        if (!isShared || z < 0 || z > 24) continue
+        const [seenX, seenZ] = [x + eastward * 0.05, z + southward * 0.05]
+        const seenFrom = rooms.find(({ id, bounds }) => {
+          const { x: aside } = levels[levelAt({ x: bounds.minX, z: 0 })]!
+          return id[0] === room[0] && seenX >= bounds.minX - aside && seenX <= bounds.maxX - aside && seenZ >= bounds.minZ && seenZ <= bounds.maxZ
+        })?.id
+        // The open space over the lobby is in no room of its own.
+        if (!seenFrom) continue
+        sides.add(seenFrom)
+        if (room !== seenFrom) strays.add(`${room} holds a wall of ${seenFrom} at ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`)
+      }
+  }
+  expect([...sides].toSorted()).toEqual(rooms.map(({ id }) => id).toSorted())
+  expect([strays.size, ...strays].slice(0, 8)).toEqual([0])
 })

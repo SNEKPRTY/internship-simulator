@@ -2,7 +2,7 @@ import { toWorld } from '../../src/interface/controls.ts'
 import { chooseClosingRooms } from '../../src/lockout/lockout.ts'
 import type { RoomId } from '../../src/office/office.ts'
 import { findPath, pathLength } from '../../src/simulation/navigation.ts'
-import { onMapOf, rooms } from '../../src/simulation/geometry.ts'
+import { rooms } from '../../src/simulation/geometry.ts'
 import { direction, distance, facingOf } from '../../src/simulation/points.ts'
 import { createSimulation } from '../../src/simulation/simulation.ts'
 import { idleInput, tickSeconds, type GameState, type Point, type StartKind } from '../../src/simulation/types.ts'
@@ -19,6 +19,12 @@ export function keysTowards({ x, z }: Point): string[] {
   if (x < -0.38) keys.push('KeyD')
   if (x > 0.38) keys.push('KeyA')
   return keys
+}
+
+/** Where to walk next. Like the rivals, it skips a point she has as good as reached, or she would step to and fro over it. */
+export function nextPoint(from: Point, goal: Point, open: GameState['open']): Point | undefined {
+  const path = findPath(from, goal, open)
+  return path?.find(point => distance(from, point) >= 0.15) ?? path?.at(-1)
 }
 
 /** The place in Nia's room with the longest walk out, wherever the furniture stands. */
@@ -56,9 +62,9 @@ function keysToSafety(state: GameState, yaw: number): string[] {
 function keysTo({ interns, open }: GameState, goal: Point | undefined, yaw = 0): string[] {
   const { position } = interns.nia
   if (!goal || distance(position, goal) < 0.4) return []
-  const next = findPath(position, goal, open)?.[0]
+  const next = nextPoint(position, goal, open)
   if (!next) return []
-  const { x, z } = direction(position, onMapOf(position, next))
+  const { x, z } = direction(position, next)
   return keysTowards({ x: x * Math.cos(yaw) - z * Math.sin(yaw), z: x * Math.sin(yaw) + z * Math.cos(yaw) })
 }
 
