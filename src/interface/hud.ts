@@ -21,6 +21,8 @@ export type Hud = {
   pocket?: { room: string; centre: Point; radius: number; seconds: number; isShrinking: boolean }
   inGas: boolean
   prompt?: Prompt
+  /** Signs of recent use beside Nia. */
+  reading?: { text: string; isFresh: boolean }
   isWatched: boolean
   rooms: { id: RoomId; name: string; state: RoomState; isNext: boolean }[]
   route: RoomId[]
@@ -61,6 +63,7 @@ export function readHud(state: GameState): Hud {
     },
     inGas: isInGas(state, nia),
     prompt: state.prompt && { ...state.prompt },
+    reading: state.reading && { text: state.reading.text, isFresh: state.reading.secondsAgo !== undefined },
     isWatched: interns.some(each => each !== nia && !each.outcome && each.mood === 'confirmed'),
     rooms: groundRooms.map(id => ({
       id, name: roomNames[id], isNext: id === next,

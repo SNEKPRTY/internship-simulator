@@ -16,6 +16,7 @@ Coordinates are metres. Y is up. Facing and yaw are radians: 0 looks along +Z an
 | Rivals | `src/rivals/` | None |
 | Combat | `src/combat/` | None |
 | Lockout and hidden exits | `src/lockout/`, `src/exits/` | Working. The rooms have no art for the exits yet |
+| Items, doors and Nia's edge | `src/traces/`, `src/items/`, `src/doors/`, `src/vault/` | None |
 | Interface | `src/interface/App.svelte`, new components beside it, `controls.ts`, `hud.ts`, `menus.ts`, `settings.ts`, `style.css` | None |
 | Story | `src/story/`, new screens in `src/interface/story/` | None |
 
@@ -23,7 +24,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 ## Rules
 
-`src/simulation/simulation.ts` runs the systems in a fixed order: player, exits, rivals, combat, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
+`src/simulation/simulation.ts` runs the systems in a fixed order: player, exits, rivals, combat, traces, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
 
 - Use `world.random` for every choice.
 - Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.
@@ -31,6 +32,10 @@ Change a file that another piece owns only for a one-line connection, and say so
 - End somebody's round only with `endFor` in `src/round/contest.ts`. It settles places and releases once.
 - Gas reaches an intern when `isInGas` in `src/lockout/pocket.ts` says so: in a sealed room, or outside the last safe pocket.
 - Call `notify` for anything the player must be able to read. Emit an event for anything only sound or animation needs. The list is `GameEvents`.
+
+### Signs of use
+
+Crossing a doorway or running the copier emits `used` and leaves a trace. Call `leaveTrace` in `src/traces/traces.ts` for any new thing. Beside one, Nia reads how long ago somebody else used it, never who, in `state.reading`. `inspect` fires once for each check.
 
 ### Rivals
 

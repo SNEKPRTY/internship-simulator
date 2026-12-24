@@ -74,6 +74,9 @@
       {:else if hud.prompt}
         <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{hud.prompt.text}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}
+      {#if hud.reading && !hud.offer && !hud.knockedOutFor}
+        <p class="reading" class:fresh={hud.reading.isFresh} role="status">{hud.reading.text}</p>
+      {/if}
       {#if hud.offer}<OfferPanel words={hud.offer} {device} onchoose={choice => session.choose(choice)} />{/if}
       {#if session.settings.captions && session.captions.length}
         <section class="captions" aria-live="polite" aria-label="Captions">
@@ -140,6 +143,8 @@
   .centre { grid-area: 1 / 2 / -1 / 3; display: grid; gap: 0.75rem; justify-items: center; align-content: end; text-align: center; }
   .prompt, .hint, .out, .healing { padding: 0.5rem 0.9rem; background: var(--glass); }
   .prompt { font-size: 1.15rem; font-weight: 600; }
+  .reading { padding: 0.35rem 0.8rem; background: var(--glass); color: var(--muted); border-left: 3px solid var(--line); }
+  .reading.fresh { color: var(--paper); border-color: var(--paper); font-weight: 600; }
   .out { font-size: 1.4rem; font-weight: 700; }
   .healing > i { height: 0.5rem; width: 14rem; margin-top: 0.4rem; }
   kbd {

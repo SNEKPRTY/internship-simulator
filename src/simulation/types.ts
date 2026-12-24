@@ -74,6 +74,9 @@ export type Offer = {
     expiresAt: number
   }
 }
+/** What Nia can tell about how lately somebody else used a thing beside her. It never says who. */
+export type ThingKind = 'door' | 'copier' | 'shelf'
+export type Reading = { thing: string; kind: ThingKind; position: Point; secondsAgo?: number; text: string }
 /** Something the action button would do now, in plain words. */
 export type Prompt = { action: 'take' | 'diversion' | 'exit' | 'incapacitate' | 'talk'; text: string }
 
@@ -93,6 +96,9 @@ export type GameState = {
   copierRanAt?: number
   /** Who ran it. Only the rules may use this; a clue or a message never names them. */
   copierRanBy?: InternId
+  /** When somebody other than Nia last used each door, copier or shelf, on the round clock. */
+  traces?: Record<string, number>
+  reading?: Reading
   offer: Offer
   scenes: SceneQueue
   notices: Notice[]
@@ -134,6 +140,10 @@ export type GameEvents = {
   heal: { intern: InternId; stage: 'started' | 'stopped' | 'finished' }
   pickup: { intern: InternId; pickup: string }
   diversion: { position: Point }
+  /** Somebody finished using a door, the copier or a shelf. */
+  used: { intern: InternId; thing: string; kind: ThingKind }
+  /** Nia finished checking a thing for signs of use. `secondsAgo` is missing when there were none. */
+  inspect: { thing: string; kind: ThingKind; secondsAgo?: number }
   warning: { rooms: readonly RoomId[] }
   seal: { rooms: readonly RoomId[] }
   outcome: { intern: InternId; outcome: Outcome }
