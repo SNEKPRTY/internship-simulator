@@ -1,10 +1,10 @@
 import { beginFinisher, combatRules, evade, finishingOf, headingOf, isBusy, strike } from '../combat/combat.ts'
-import { nameOf } from '../combat/fighters.ts'
-import { canNoticeExit, exitRules, workExit } from '../exits/exits.ts'
 import { shutDoorAgainst } from '../doors/doors.ts'
-import { loseItem, takeItem } from '../items/inventory.ts'
+import { giveItem, loseItem, takeItem } from '../items/inventory.ts'
 import { itemRules } from '../items/rules.ts'
 import { searchShelf, stopSearch } from '../items/shelves.ts'
+import { nameOf } from '../combat/fighters.ts'
+import { canNoticeExit, exitRules, workExit } from '../exits/exits.ts'
 import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
@@ -205,6 +205,7 @@ function useHeal(turn: Turn, focus: Focus | undefined, isHurtNow: boolean): bool
 /** The first time they beat somebody, they leave them down. A second time they may not. */
 function takeStock({ world, rival, mind }: Turn, knockouts: readonly Blow[]) {
   for (const { victim, by } of knockouts) {
+    if (victim === rival.id) mind.beatenBy.set(by, world.state.now + actRules.sparesBeatenFor)
     if (by !== rival.id) continue
     if (!mind.beaten.has(victim)) mind.spared.set(victim, world.state.now + actRules.sparesBeatenFor)
     mind.beaten.add(victim)
@@ -213,14 +214,13 @@ function takeStock({ world, rival, mind }: Turn, knockouts: readonly Blow[]) {
 
 /** An opportunist empties the pockets of somebody who cannot stop them. */
 function rob({ world, rival, mind, temperament, seconds }: Turn): boolean {
-  if (temperament.attitude !== 'opportunist' || rival.carrying.length) return false
+  if (temperament.attitude !== 'opportunist' || rival.carrying.includes('heal') || rival.carrying.length >= itemRules.slots) return false
   for (const [id, contact] of mind.contacts) {
     const other = world.state.interns[id]
     if (!contact.isConfirmed || !isKnockedOut(other) || !other.carrying.includes('heal') || rival.regards?.[id] === 'trusts') continue
     if (goTo(world, rival, mind, contact.position, 'walk', seconds, actRules.reach) === 'moving') return true
     if (distance(rival.position, other.position) > playerRules.reach || !hasOpenWay(rival.position, other.position, world.state)) continue
-    other.carrying.splice(other.carrying.indexOf('heal'), 1)
-    rival.carrying.push('heal')
+    giveItem(world, other, rival, 'heal')
     if (id === 'nia') notify(world, { kind: 'status', text: `${nameOf(rival.id)} took your heal.` })
     return true
   }
@@ -477,6 +477,7 @@ export const stepRivals: System = (world, _input, seconds) => {
     if (rival.id === 'nia' || rival.outcome) continue
     const mind = mindOf(rival, world.state.now)
     const turn: Turn = { world, rival, mind, temperament: temperaments[rival.id as RivalId], seconds }
+    takeStock(turn, knockouts)
     if (!canAct(rival)) {
       if (mind.shelf) stopSearch(world, rival, mind.shelf)
       loseTrack(mind)
@@ -490,7 +491,6 @@ export const stepRivals: System = (world, _input, seconds) => {
     const before = chooseFocus(world, rival, mind)
     look(world, rival, mind, seconds)
     feelBlows(world, rival, mind, blows)
-    takeStock(turn, knockouts)
     for (const { by } of swings) if (mind.contacts.get(by)?.isConfirmed) mind.dangers.add(by)
     noticeExits(turn)
     const focus = notice(turn, before, hear(world, rival, mind, noises))

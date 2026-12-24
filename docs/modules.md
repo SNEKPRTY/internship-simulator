@@ -39,6 +39,8 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 `src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Pass the whole state, not `state.open`, to `barriersFor`, `canSee`, `canHear` and `hasClearView`, or shut doors are ignored. Routes use `state.open`, because a rival opens the doors on its way.
 
+`src/vault/` carries anybody over the obstacles listed in `vaultables`. Start one with `beginVault`. The landing always finishes and is loud.
+
 ### Signs of use
 
 Crossing a doorway or running the copier emits `used` and leaves a trace. Call `leaveTrace` in `src/traces/traces.ts` for any new thing. Beside one, Nia reads how long ago somebody else used it, never who, in `state.reading`. `inspect` fires once for each check.
@@ -49,11 +51,11 @@ Each rival runs through the same steps every tick: `senses.ts` updates what they
 
 A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what that rival perceived. Do not read another intern's position in a decision unless a contact, a sound or a blow gave it to them.
 
-`dealings.ts` is what they say to each other and to Nia: truces until the next room shuts, a warning about a closing room, blame for whoever stands over a body, and a witness, or the victim once awake, who puts it right. It writes only `regards`, and it never replaces a regard that a story scene set.
+`dealings.ts` is what they say to each other and to Nia: truces until the next room shuts, a warning about a closing room, blame for whoever stands over a body, and a witness, or the victim once awake, who puts it right. It writes `regards` through `setRegard`, which never lets a passing opinion replace one that the story marked as lasting.
 
 These limits are our own choices, not the design's:
 
-- Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time.
+- Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time. Whoever attacks first loses that peace: everybody who saw it or heard of it needs less of an advantage to attack them.
 - A rival gives up a chase after a few seconds, and leaves the first person they knock out time to wake and go.
 - Before the final stand nobody attacks an equal without a reason, so hiding and stepping aside stays worth it. In the final stand, somebody they saw swing comes before somebody who kept their hands down.
 - They hesitate over somebody who is down before a finisher starts. Only Celeste uses one before the final pocket shrinks.

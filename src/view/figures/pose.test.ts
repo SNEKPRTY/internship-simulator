@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mannequinRig } from './mannequin.ts'
 import { PoseSolver, type Motion, type Pose } from './pose.ts'
 
-const motions: Motion[] = ['idle', 'walk', 'quiet', 'sprint', 'aim', 'use', 'light', 'heavy', 'evade', 'hurt', 'shoved', 'knockedOut', 'incapacitated', 'dead', 'surrender', 'restrain', 'finish']
+const motions: Motion[] = ['idle', 'walk', 'quiet', 'sprint', 'aim', 'use', 'light', 'heavy', 'evade', 'vault', 'hurt', 'shoved', 'knockedOut', 'incapacitated', 'dead', 'surrender', 'restrain', 'finish']
 const speeds: Partial<Record<Motion, number>> = { walk: 3, quiet: 1.7, sprint: 5.4 }
 
 function settle(motion: Motion, seconds = 2) {
@@ -11,6 +11,14 @@ function settle(motion: Motion, seconds = 2) {
   return pose
 }
 const height = (pose: PoseSolver, joint: string) => pose.positions[pose.joint(joint) * 3 + 1]!
+
+test('halfway over a vault both knees are up', () => {
+  const [over, standing] = [settle('vault', 0.27), settle('idle')]
+  for (const knee of ['calf_l', 'calf_r']) {
+    const ahead = (pose: PoseSolver) => pose.positions[pose.joint(knee) * 3 + 2]! - pose.positions[pose.joint('pelvis') * 3 + 2]!
+    expect(ahead(over)).toBeGreaterThan(ahead(standing) + 0.2)
+  }
+})
 
 test('every motion stays finite and above the floor', () => {
   for (const motion of motions) {

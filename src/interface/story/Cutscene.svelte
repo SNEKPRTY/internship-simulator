@@ -49,6 +49,8 @@
   .place { position: absolute; left: var(--edge-left); bottom: calc(var(--bar) + 1rem); font-size: 1.35rem; font-weight: 650; text-shadow: 0 1px 6px #000; animation: place 4.5s both; }
   .place.raised { bottom: auto; top: calc(var(--bar) + 1rem); }
   @keyframes place { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
+  :global(.less-motion) .place { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { .place { animation: none !important; } }
   .live, .ways { position: absolute; top: 0; min-height: var(--bar); display: flex; align-items: center; }
   .live { left: var(--edge-left); right: calc(var(--edge-right) + 13rem); }
   .task { font-weight: 600; line-height: 1.2; text-wrap: balance; }

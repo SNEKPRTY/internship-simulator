@@ -140,6 +140,11 @@
   .action { --x: 4.9rem; --y: 8.45rem; background: var(--pen); border-color: #fff; }
   .pause { z-index: 1; bottom: auto; --x: 11.25rem; top: var(--edge-top); width: 3.75rem; height: 2.75rem; border-radius: 2px; }
   @media (max-height: 30rem) { .pause { --x: 7.1rem; top: max(0.6rem, env(safe-area-inset-top)); } }
+  @media (max-height: 30rem) {
+    .stick { top: calc(100% - var(--edge-bottom) - 4rem); }
+    /* The map is above the thumb here. */
+    .radio { --x: 9.1rem; --y: 8.45rem; }
+  }
   /* Below the small floor plan. */
   @media (max-width: 40rem) { .pause { --x: 0rem; top: calc(var(--edge-top) + 7.75rem); width: 6.5rem; } .offered .pause { top: var(--edge-top); } }
 </style>

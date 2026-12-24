@@ -101,10 +101,10 @@ test('a stair closes halfway when either end seals', () => {
 
 test('people on different floors do not see each other, and only hear each other by the stairs', () => {
   const [below, above] = [{ position: { x: 7, z: 7 }, room: 'G1' as const }, { position: { x: 67, z: 9.2 }, room: 'U1' as const }]
-  expect(canSee(below.position, { x: 0, z: 1 }, { position: above.position, isQuiet: false }, every)).toBe(false)
-  expect(canHear(below, above, 14, every)).toBe(false)
-  expect(canHear(below, above, 40, every)).toBe(true)
-  expect(canHear(below, above, 40, ['G1', 'G2'])).toBe(false)
+  expect(canSee(below.position, { x: 0, z: 1 }, { position: above.position, isQuiet: false }, { open: every })).toBe(false)
+  expect(canHear(below, above, 14, { open: every })).toBe(false)
+  expect(canHear(below, above, 40, { open: every })).toBe(true)
+  expect(canHear(below, above, 40, { open: ['G1', 'G2'] })).toBe(false)
   const { near, far, metres } = crossingBetween('G1', 'U1')!
   expect([levelAt(near), levelAt(far)]).toEqual([1, 2])
   expect(metres).toBeCloseTo(7, 1)

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { copierPosition, exitSockets, rooms } from '../../simulation/geometry.ts'
+import { copiers, exitSockets, rooms } from '../../simulation/geometry.ts'
 import type { RoomId } from '../../office/office.ts'
 import type { HiddenExit, Point } from '../../simulation/types.ts'
 import { standAt } from '../place.ts'
@@ -81,7 +81,12 @@ export function openClues(): ViewPart {
   const heals = new Map<string, THREE.Group>()
   const tells = new Map<string, ReturnType<typeof makeTell>>()
   const scan = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.02), new THREE.MeshBasicMaterial({ color: 0xd8ffe6 }))
-  group.add(scan)
+  const copier = new THREE.Group()
+  const [first] = copiers as [typeof copiers[number]]
+  standAt(copier, first.position)
+  copier.rotation.y = -first.turn * Math.PI / 2
+  copier.add(scan)
+  group.add(copier)
 
   const tellFor = ({ room, position }: Pick<HiddenExit, 'room' | 'position'>) => {
     const key = `${position.x},${position.z}`
@@ -124,7 +129,7 @@ export function openClues(): ViewPart {
       const pass = copierPass(state)
       scan.visible = pass !== undefined
       // Under the front edge of the lid.
-      scan.position.set(copierPosition.x - 0.36 + (pass ?? 0) * 0.46, 0.96, copierPosition.z - 0.21)
+      scan.position.set(-0.36 + (pass ?? 0) * 0.46, 0.96, -0.21)
       for (const { panel } of tells.values()) panel.visible = false
       for (const exit of exitsIn(state)) showExit(exit)
     },

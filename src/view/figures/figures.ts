@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { uv } from 'three/tsl'
 import type { GameState, InternId } from '../../simulation/types.ts'
+import { liftAt } from '../../vault/vault.ts'
 import { openHeldHeal } from '../story/held-heal.ts'
 import { standAt } from '../place.ts'
 import type { ViewPart } from '../view.ts'
@@ -25,6 +26,7 @@ function createShadeMaterial() {
   return material
 }
 
+const shadeHeight = 0.012
 type LoadPack = () => Promise<CharacterPack | null>
 let sharedPack: ReturnType<LoadPack> | undefined
 /** The round and every scene read the pack once between them. */
@@ -79,13 +81,14 @@ export function openActor(id: InternId, isInRound = false, load = loadOnce): Act
 
 export async function openFigures(load?: LoadPack): Promise<ViewPart> {
   const group = new THREE.Group()
-  const shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24).rotateX(-Math.PI / 2), createShadeMaterial())
-  shade.position.y = 0.012
+  const spot = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24).rotateX(-Math.PI / 2), createShadeMaterial())
+  spot.position.y = shadeHeight
   const figures = (Object.keys(outfits) as InternId[]).map(id => {
     const actor = openActor(id, true, load)
-    actor.object.add(shade.clone())
+    const shade = spot.clone()
+    actor.object.add(shade)
     group.add(actor.object)
-    return { id, actor, read: createMotionReader() }
+    return { id, actor, shade, read: createMotionReader() }
   })
   const heal = openHeldHeal()
   group.add(heal.object)
@@ -94,10 +97,12 @@ export async function openFigures(load?: LoadPack): Promise<ViewPart> {
     group,
     update({ interns, now }: GameState, seconds, { poses, healHeldBy }) {
       heal.object.visible = false
-      for (const { id, actor, read } of figures) {
+      for (const { id, actor, shade, read } of figures) {
         const intern = interns[id]
         actor.object.visible = intern.outcome !== 'escaped'
-        standAt(actor.object, intern.position)
+        const lift = liftAt(intern.vault, now)
+        standAt(actor.object, intern.position, lift)
+        shade.position.y = shadeHeight - lift
         actor.object.rotation.y = intern.facing
         const motion = read(intern, now, seconds, intern.lastHit && interns[intern.lastHit.by].position)
         actor.update(seconds, poses?.[id] ? { ...motion, pose: poses[id] } : motion)
@@ -107,8 +112,8 @@ export async function openFigures(load?: LoadPack): Promise<ViewPart> {
     dispose() {
       for (const { actor } of figures) actor.dispose()
       heal.dispose()
-      shade.geometry.dispose()
-      shade.material.dispose()
+      spot.geometry.dispose()
+      spot.material.dispose()
     },
   }
 }

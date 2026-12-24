@@ -3,6 +3,7 @@
   import FloorMap from './FloorMap.svelte'
   import { nameOfIntern } from '../story/words.ts'
   import { bearing, clock, sideOf } from './hud.ts'
+  import { isShown } from './moments.ts'
   import OfferPanel from './OfferPanel.svelte'
   import type { Session } from './session.svelte.ts'
   import Slots from './Slots.svelte'
@@ -23,7 +24,7 @@
   })
   /** What the player has to know shows even when captions of sounds and voices are off. */
   const captions = $derived(session.captions
-    .filter(({ kind }) => session.settings.captions || kind === 'status' || kind === 'story').slice(-2))
+    .filter(caption => isShown(caption, session.settings.captions)).slice(-2))
   const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Press once') : hud?.prompt?.text)
   const hitTurn = $derived(hud?.hitBy && bearing(hud.player.position, hud.hitBy.from, yaw))
   const cueTurn = $derived(session.cue && hud && bearing(hud.player.position, session.cue.from, yaw))
@@ -40,7 +41,7 @@
       <div class="bar health" class:severe={hud.severe}>
         <span>Health <b>{Math.ceil(hud.health)}</b></span>
         <i><i style:width="{hud.health}%"></i></i>
-        {#if hud.severe}<em>Severely injured. You are slower and louder.</em>{/if}
+        {#if hud.severe}<em>Severely injured<span class="more">. You are slower and louder.</span></em>{/if}
       </div>
       <div class="bar stamina" class:empty={hud.stamina < 20}>
         <span>Stamina <b>{Math.ceil(hud.stamina)}</b></span>
@@ -100,7 +101,7 @@
         <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{promptText}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}
       {#if hud.reading && !hud.offer && !hud.knockedOutFor}
-        <p class="reading" class:fresh={hud.reading.isFresh} role="status">{hud.reading.text}</p>
+        <p class="reading" class:fresh={hud.reading.isFresh} role={hud.reading.isFresh ? 'status' : undefined}>{hud.reading.text}</p>
       {/if}
       {#if hud.offer}<OfferPanel words={hud.offer} {device} onchoose={choice => session.choose(choice)} />{/if}
       {#if captions.length}
@@ -136,8 +137,8 @@
     padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
   }
   .play button { pointer-events: auto; }
-  .status { grid-area: status; justify-self: start; width: 15rem; display: grid; gap: 0.6rem; padding: 0.7rem 0.8rem; background: var(--glass); }
-  .bar span { display: flex; justify-content: space-between; line-height: 1.2; }
+  .status { grid-area: status; grid-template-columns: minmax(0, 1fr); justify-self: start; width: 15rem; display: grid; gap: 0.6rem; padding: 0.7rem 0.8rem; background: var(--glass); }
+  .bar > span { display: flex; justify-content: space-between; line-height: 1.2; }
   .bar > i, .healing > i { display: block; margin-top: 0.2rem; background: rgb(10 14 12 / 0.75); box-shadow: 0 0 0 1px var(--line); }
   .bar > i { height: 0.85rem; }
   .stamina > i { height: 0.4rem; }
@@ -147,6 +148,7 @@
   .severe > i > i { background: #d4523c; }
   .empty b { color: var(--stop-light); }
   em { display: block; font-style: normal; font-size: 0.9rem; line-height: 1.25; margin-top: 0.3rem; }
+  .touch .more { display: none; }
   .counts { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
   .counts b { font-size: 1.15rem; }
   .seen {
@@ -176,8 +178,9 @@
   .centre { grid-area: 1 / 2 / -1 / 3; display: grid; gap: 0.75rem; justify-items: center; align-content: end; text-align: center; }
   .prompt, .hint, .out, .healing { padding: 0.5rem 0.9rem; background: var(--glass); }
   .prompt { font-size: 1.15rem; font-weight: 600; }
-  .reading { padding: 0.35rem 0.8rem; background: var(--glass); color: var(--muted); border-left: 3px solid var(--line); }
-  .reading.fresh { color: var(--paper); border-color: var(--paper); font-weight: 600; }
+  /* Most things show no sign, so only a real one gets a box. */
+  .reading { color: var(--muted); font-size: 0.85rem; text-shadow: 0 1px 3px #000; }
+  .reading.fresh { padding: 0.35rem 0.8rem; background: var(--glass); color: var(--paper); border-left: 3px solid var(--paper); font-size: inherit; font-weight: 600; }
   .out { font-size: 1.4rem; font-weight: 700; }
   .healing > i { height: 0.5rem; width: 14rem; margin-top: 0.4rem; }
   kbd {
@@ -207,8 +210,9 @@
 
   @media (max-height: 30rem) {
     .play { gap: 0.4rem 1rem; padding-top: max(0.6rem, env(safe-area-inset-top)); }
-    .status { width: 11rem; gap: 0.35rem; font-size: 0.875rem; }
-    .counts { font-size: 0.85rem; }
+    .status { width: 12rem; padding: 0.5rem; gap: 0.35rem; font-size: 0.875rem; }
+    .counts { gap: 0.1rem 0.6rem; font-size: 0.8rem; }
+    .counts b { font-size: 1rem; }
     .map { width: 6.5rem; padding: 0.35rem; }
     .map span { font-size: 0.8rem; margin-top: 0.2rem; }
     .captions { font-size: 0.95rem; }
@@ -226,12 +230,16 @@
   }
   /* Thumbs own the bottom corners, so words move to the middle or above them. */
   .touch .centre { padding-inline: 0; }
-  @media (max-width: 40rem) { .touch .centre { padding-bottom: 15.2rem; } }
+  @media (max-width: 40rem) {
+    .touch .centre { padding-bottom: 15.2rem; }
+    /* The button already says it, and a blow matters more. */
+    .touch .blow-by ~ .prompt { display: none; }
+  }
   /* An offer needs reading, so the fighting buttons step aside for it and the words say it once. */
   .touch.offered .captions { display: none; }
   @media (max-width: 40rem) { .touch.offered .centre { padding-bottom: 7.5rem; } .touch.offered .map { visibility: hidden; } }
   @media (min-width: 40.01rem) and (max-height: 30rem) {
-    .touch.play { grid-template-columns: 11rem minmax(0, 1fr) 11rem; }
+    .touch.play { grid-template-columns: 12rem minmax(0, 1fr) 11rem; }
     .touch .centre { margin-inline: 0 3.5rem; }
     .touch.offered .centre { grid-column: 2 / -1; margin: 0; z-index: 1; }
     .touch.offered .map { visibility: hidden; }

@@ -68,8 +68,8 @@ test('rivals can tell the tick it ran, and a rival next door can hear it', () =>
   const { state } = simulation
   expect(state.copierRanAt).toBe(state.now)
   const copier = { position: copierPosition, room: 'G4' as const }
-  expect(canHear({ position: { x: 9, z: 20 }, room: 'G3' }, copier, copierRules.heardWithin, state.open)).toBe(true)
-  expect(canHear({ position: { x: 1, z: 1 }, room: 'G1' }, copier, copierRules.heardWithin, state.open)).toBe(false)
+  expect(canHear({ position: { x: 9, z: 20 }, room: 'G3' }, copier, copierRules.heardWithin, state)).toBe(true)
+  expect(canHear({ position: { x: 1, z: 1 }, room: 'G1' }, copier, copierRules.heardWithin, state)).toBe(false)
 })
 
 test('Nia only reads about a copier she could hear', () => {
