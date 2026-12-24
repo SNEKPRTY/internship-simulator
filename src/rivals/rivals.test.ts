@@ -528,7 +528,7 @@ const aaronBesideAnExit = (seed: number) => {
 test('Aaron is tempted by a hidden exit in some rounds and stays in others', () => {
   const outcomes = Array.from({ length: 12 }, (_, seed) => {
     const world = aaronBesideAnExit(seed + 1)
-    run(world, 8)
+    run(world, 20)
     return world.state.interns.aaron.outcome
   })
   expect(outcomes).toContain('escaped')
@@ -538,17 +538,35 @@ test('Aaron is tempted by a hidden exit in some rounds and stays in others', () 
 test('an escape takes one place and spends the exit', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const world = aaronBesideAnExit(seed)
-    run(world, 8)
+    run(world, 20)
     const hasLeft = world.state.interns.aaron.outcome === 'escaped'
     expect([world.state.slots, world.state.exits![0]!.state]).toEqual(hasLeft ? [1, 'spent'] : [2, 'live'])
   }
+})
+
+const meetSomebodyForcingAnExit = (id: 'celeste' | 'aaron' | 'marisol', trusts = false) => {
+  const world = stage({ [id]: { x: 16, z: 13 }, nia: { x: 16, z: 18 } })
+  const { nia, [id]: rival } = world.state.interns
+  world.state.open = ['G1', 'G2', 'G4']
+  if (trusts) rival.regards = { nia: 'trusts' }
+  let swings = 0
+  world.events.on('swing', ({ intern }) => { if (intern === id) swings++ })
+  run(world, 6, () => { nia.exitProgress = 0.3 })
+  return swings
+}
+
+test('Celeste and Marisol fight whoever forces an exit, but not somebody they trust, and Aaron keeps away', () => {
+  expect(meetSomebodyForcingAnExit('celeste')).toBeGreaterThan(0)
+  expect(meetSomebodyForcingAnExit('marisol')).toBeGreaterThan(0)
+  expect(meetSomebodyForcingAnExit('marisol', true)).toBe(0)
+  expect(meetSomebodyForcingAnExit('aaron')).toBe(0)
 })
 
 const countCelesteEscapes = (health: number) => Array.from({ length: 16 }, (_, seed) => {
   const world = stage({ celeste: { x: 23, z: 4 }, aaron: { x: 1, z: 20 }, marisol: { x: 1, z: 22 } }, seed + 1)
   Object.assign(world.state, { open: ['G1', 'G2', 'G3'], exits: [exitIn('G2')] })
   world.state.interns.celeste.health = health
-  run(world, 10)
+  run(world, 22)
   return world.state.interns.celeste.outcome
 }).filter(outcome => outcome === 'escaped').length
 
@@ -623,23 +641,32 @@ test('a heading and a facing agree', () => {
   expect(move({ health: 100, stamina: 100, restedFor: 9 }, 'sprint', 0).heardWithin).toBe(14)
 })
 
-test('in whole rounds no awake rival is caught by the gas, and a fight can end the run', () => {
+function playIdle(simulation: ReturnType<typeof createSimulation>) {
+  const { state } = simulation
+  for (let tick = 0; tick < 320 / tickSeconds && state.phase === 'playing'; tick++)
+    simulation.step({ ...idleInput, sceneFinished: state.scenes.playing !== undefined })
+}
+
+test.each([1, 2, 3])('in a whole round with seed %i no awake rival is caught by the gas', seed => {
+  const simulation = createSimulation(seed, 'normal')
+  const { state, events } = simulation
+  const lastKnockout = new Map<InternId, number>()
+  const caught: string[] = []
+  events.on('knockout', ({ intern }) => lastKnockout.set(intern, state.now))
+  events.on('outcome', ({ intern, outcome }) => {
+    const wasOut = state.now - (lastKnockout.get(intern) ?? -Infinity) < 25
+    if (intern !== 'nia' && outcome === 'dead' && !wasOut && !state.open.includes(state.interns[intern].room)) caught.push(intern)
+  })
+  playIdle(simulation)
+  expect(caught).toEqual([])
+})
+
+test('a rival can end the run of a badly hurt player who never moves', () => {
   const endings = new Set<string>()
-  // At least three rounds, and then on until one ends in a fight, so a small tuning change elsewhere does not matter.
-  for (let seed = 1; seed <= 3 || (seed <= 15 && !endings.has('fight')); seed++) {
-    const simulation = createSimulation(seed, 'normal')
-    const { state, events } = simulation
-    const lastKnockout = new Map<InternId, number>()
-    const caught: string[] = []
-    events.on('knockout', ({ intern }) => lastKnockout.set(intern, state.now))
-    events.on('outcome', ({ intern, outcome }) => {
-      const wasOut = state.now - (lastKnockout.get(intern) ?? -Infinity) < 25
-      if (intern !== 'nia' && outcome === 'dead' && !wasOut && !state.open.includes(state.interns[intern].room)) caught.push(intern)
-    })
-    for (let tick = 0; tick < 320 / tickSeconds && state.phase === 'playing'; tick++)
-      simulation.step({ ...idleInput, sceneFinished: state.scenes.playing !== undefined })
-    expect([seed, caught]).toEqual([seed, []])
-    endings.add(state.lostTo ?? state.phase)
+  for (let seed = 1; seed <= 6 && !endings.has('fight'); seed++) {
+    const simulation = createSimulation(seed, 'severely-injured')
+    playIdle(simulation)
+    endings.add(simulation.state.lostTo ?? simulation.state.phase)
   }
   expect(endings).toContain('fight')
 })

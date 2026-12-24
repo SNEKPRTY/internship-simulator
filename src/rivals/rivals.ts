@@ -1,6 +1,6 @@
 import { beginFinisher, combatRules, evade, finishingOf, headingOf, isBusy, strike } from '../combat/combat.ts'
 import { nameOf } from '../combat/fighters.ts'
-import { canNoticeExit, claimExit, exitRules } from '../exits/exits.ts'
+import { canNoticeExit, exitRules, workExit } from '../exits/exits.ts'
 import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
@@ -87,7 +87,11 @@ function notice(turn: Turn, before: Focus | undefined, heard: Point | undefined)
   }
   if (before && !world.state.interns[before.id].outcome && (before.stance === 'fight' || before.stance === 'follow'))
     follow(turn, before.contact.position, 'lost sight')
-  if (heard) follow(turn, heard, 'sound')
+  const isForcingExit = heard && internsOf(world).some(each =>
+    each !== rival && each.exitProgress !== undefined && distance(each.position, heard) < 4)
+  if (isForcingExit && turn.temperament.attitude !== 'avoider')
+    mind.lead = { at: heard, from: 'sound', stage: 'go', until: Infinity, isUrgent: true }
+  else if (heard) follow(turn, heard, 'sound')
   else if (!mind.lead) {
     const glimpsed = [...mind.contacts.values()].find(({ isVisible, awareness }) => isVisible && awareness > senseRules.glimpse)
     if (glimpsed) follow(turn, glimpsed.position, 'glimpse')
@@ -150,7 +154,10 @@ function escape({ world, rival, mind, temperament, seconds }: Turn): boolean {
     const step = walkable(world, rival).includes(room)
       ? goTo(world, rival, mind, position, 'walk', seconds, exitRules.reach * 0.8) : 'blocked'
     if (step === 'moving') return true
-    if (step === 'there' && claimExit(world, rival)) return true
+    if (step === 'there') {
+      stand(world, rival, seconds, position)
+      if (workExit(world, rival, seconds) !== 'impossible') return true
+    }
     mind.exits.delete(room)
   }
   return false
@@ -331,7 +338,7 @@ function checkLead(turn: Turn): boolean {
     return true
   }
   if (lead.stage === 'go') {
-    const gait = lead.from === 'lost sight' && rival.stamina > 60 ? 'sprint' : 'walk'
+    const gait = (lead.isUrgent && rival.stamina > 15) || (lead.from === 'lost sight' && rival.stamina > 60) ? 'sprint' : 'walk'
     const step = goTo(world, rival, mind, lead.at, gait, seconds, 0.8)
     if (step === 'blocked') mind.lead = undefined
     else if (step === 'there') Object.assign(lead, { stage: 'search', until: now + temperament.searchSeconds })

@@ -46,7 +46,7 @@ export function listen(world: World): Heard {
     heard.noises.push({ at: { ...at }, room: roomOf(at), within, by, isAlarming })
   const makeAt = (id: InternId, within: number) => make(state.interns[id].position, within, id)
   events.on('step', ({ intern, gait, position }) => make(position, footstepRadius(state.interns[intern], gait), intern, false))
-  events.on('diversion', ({ position }) => make(position, copierRules.heardWithin))
+  events.on('diversion', ({ position, by }) => make(position, copierRules.heardWithin, by))
   events.on('swing', ({ intern, heavy }) => {
     makeAt(intern, senseRules.swingHeardWithin)
     heard.swings.push({ by: intern, isHeavy: heavy })
