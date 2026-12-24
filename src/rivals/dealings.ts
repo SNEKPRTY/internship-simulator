@@ -116,7 +116,7 @@ function keepOrBreak(world: World, dealings: Dealings, blows: readonly Blow[]) {
       blame(world, dealings, interns[blow.victim], blow.by)
       continue
     }
-    say(world, celeste!, `Sorry, ${nameOf(partner.id)}. The deal is off.`)
+    say(world, celeste!, `You’re hurt and I’m not, ${nameOf(partner.id)}. The deal is off.`)
     if (canAct(partner) && canHear(partner, celeste!, dealRules.earshot, world.state)) blame(world, dealings, partner, 'celeste')
   }
 }
