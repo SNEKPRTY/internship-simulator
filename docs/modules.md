@@ -24,7 +24,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 ## Rules
 
-`src/simulation/simulation.ts` runs the systems in a fixed order: player, items, exits, rivals, combat, traces, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
+`src/simulation/simulation.ts` runs the systems in a fixed order: player, items, exits, rivals, combat, traces, story, vaults, doors, Nia's own surrender, lockout. She is offered a surrender only when nothing else wants the action button. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
 
 - Use `world.random` for every choice.
 - Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.
@@ -55,7 +55,7 @@ A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what tha
 
 `surrenders.ts` decides when a rival yields, how they answer somebody who yields, and what everybody who saw it remembers. The rules of a surrender are in `src/combat/surrender.ts`.
 
-`demands.ts` is the threat in the middle of the round. After a room seals, Celeste walks up to a Nia she has been following and asks for what she holds, or for the room. Nia has a few seconds to put it down, leave or stand her ground. If she ignores it, Celeste hurts her once or twice, stops there and does not ask again. A contact in `mind.ts` keeps how somebody looked when last seen, so `stance.ts` never reads a stranger's live health.
+`demands.ts` is the threat in the middle of the round. After a room seals, Celeste walks up to a Nia she has been following and asks for what she holds, or for the room. Nia has a few seconds to put it down, to leave the room she was told to leave, or to stand her ground. Opening the offer, a truce or an accepted surrender ends the demand. Whoever accepts a surrender keeps `peace` in their mind, which only a new blow or the last stand ends early. If she ignores it, Celeste hurts her once or twice, stops there and does not ask again. A contact in `mind.ts` keeps how somebody looked when last seen, so `stance.ts` never reads a stranger's live health.
 
 Before the first blow of a new fight with Nia, a rival says why and waits a moment. Nobody strikes right after a scene.
 

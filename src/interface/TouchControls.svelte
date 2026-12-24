@@ -129,7 +129,7 @@
     <button class="strike" tabindex="-1" {@attach hold('light')}>{session.hud?.pistol?.isAiming ? 'Fire' : 'Strike'}</button>
     {#if session.hud?.pistol?.canReload}<button class="reload" tabindex="-1" {@attach hold('reload')}>Reload</button>{/if}
     {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" {@attach hold('place')}>Radio</button>{/if}
-    {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}
+    {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal<small>hold</small></button>{/if}
   {/if}
   {#if prompt && !session.hud?.offer && !isDown}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.label ?? words[prompt.action] ?? 'Hold'}</button>{/if}
 </div>
@@ -149,6 +149,7 @@
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
   }
   button:active, [aria-pressed='true'] { background: var(--paper); color: var(--ink); }
+  small { display: block; margin-top: 0.15rem; font-size: 0.75rem; font-weight: 500; }
   .strike { --x: 0rem; --y: 0rem; width: 5rem; height: 5rem; font-size: 1rem; }
   .heavy { --x: 5.5rem; --y: 0rem; }
   .evade { --x: 4.6rem; --y: 4.25rem; }

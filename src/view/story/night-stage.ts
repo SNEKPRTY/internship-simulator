@@ -38,7 +38,7 @@ const waiting: Pose = {
   spine_03: [0.06, 0, 0], head: [0.14, 0, 0], upperarm_l: [-0.45, 0, -0.12], lowerarm_l: [-1.35, -1.05, 0], upperarm_r: [-0.5, 0, 0.12], lowerarm_r: [-1.45, 1.05, 0],
 }
 const raisesHand: Pose = { ...niaPoses['looks up'], upperarm_r: [-0.4, 0, -0.9], lowerarm_r: [-0.3, 0, -1.7] }
-const suit: Outfit = { skin: 0xb98a6c, hair: 0x77736c, jacket: 0x343c46, trousers: 0x272c33, shoes: 0x14110f, accent: 0xdfe1da, style: 'cropped' }
+const suit: Outfit = { skin: 0xb98a6c, hair: 0x77736c, jacket: 0x343c46, trousers: 0x272c33, shoes: 0x14110f, accent: 0xdfe1da, style: 'cropped', tie: 0x6e2f35 }
 const teammate: Outfit = { skin: 0xc48a63, hair: 0x5a3a22, jacket: 0x4d5f86, trousers: 0x33373b, shoes: 0x1b1917, accent: 0xe8e2d6, style: 'short' }
 const priyaLook: Outfit = { skin: 0x9a6241, hair: 0x15110f, jacket: 0xb98a3e, trousers: 0x2c2f33, shoes: 0x171514, accent: 0xf0e6d4, style: 'ponytail' }
 const still: PoseInput = { motion: 'idle', speed: 0, injured: false }

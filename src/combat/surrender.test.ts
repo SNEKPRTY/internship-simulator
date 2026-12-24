@@ -2,12 +2,13 @@ import { expect, test } from 'bun:test'
 import mitt from 'mitt'
 import { stepLockout } from '../lockout/schedule.ts'
 import { stepPlayer } from '../player/player.ts'
-import { roomOf } from '../simulation/geometry.ts'
+import { doorCentre, doors, roomOf } from '../simulation/geometry.ts'
+import { createSimulation } from '../simulation/simulation.ts'
 import { seededRandom } from '../simulation/random.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type Input, type Intern, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
-import { acceptSurrender, combatRules, isBusy, stepCombat, strike, surrender, withdrawSurrender } from './combat.ts'
+import { acceptSurrender, combatRules, isBusy, stepCombat, stepYield, strike, surrender, withdrawSurrender } from './combat.ts'
 
 const { waits, within } = combatRules.surrender
 
@@ -26,7 +27,7 @@ function faceOff(gap = 1.2) {
   world.events.on('surrender', ({ intern, to, stage }) => stages.push(`${intern} to ${to}: ${stage}`))
   const run = (seconds: number, input: Partial<Input> = {}) => {
     for (let tick = 0; tick < Math.round(seconds / tickSeconds); tick++)
-      for (const step of [stepPlayer, stepCombat, stepLockout]) step(world, { ...idleInput, ...input }, tickSeconds)
+      for (const step of [stepPlayer, stepCombat, stepYield, stepLockout]) step(world, { ...idleInput, ...input }, tickSeconds)
   }
   const press = (input: Partial<Input>) => {
     run(tickSeconds)
@@ -159,4 +160,91 @@ test('moving or striking takes the surrender back, and she cannot offer another 
     run(1.5)
     expect(state.prompt?.action).not.toBe('surrender')
   }
+})
+
+/** The whole game, with Celeste close behind a badly hurt Nia and everybody else gone. */
+function cornered(at: Point, facing: number, behind: Point) {
+  const { state, step } = createSimulation(7, 'normal')
+  const { nia, celeste, aaron, marisol } = state.interns
+  state.pickups = []
+  state.shelves = []
+  aaron.outcome = marisol.outcome = 'incapacitated'
+  put(nia, at, facing)
+  put(celeste, behind, facing)
+  nia.health = 20
+  nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
+  const press = () => {
+    step(idleInput)
+    const shown = state.prompt?.action
+    step({ ...idleInput, action: true })
+    return shown
+  }
+  return { state, nia, press }
+}
+
+test('a shut door keeps the action button, even with whoever struck Nia behind her', () => {
+  const door = doors.find(({ a, b }) => a.x === b.x)!
+  const { x, z } = doorCentre(door)
+  const { state, nia, press } = cornered({ x: x - 0.8, z }, Math.PI / 2, { x: x - 2.4, z })
+  state.shutDoors = [door.id]
+  expect(press()).toBe('door')
+  expect(nia.surrender).toBeUndefined()
+  expect(state.shutDoors).not.toContain(door.id)
+})
+
+test('something to vault keeps the action button too', () => {
+  const { nia, press } = cornered({ x: 6, z: 18 }, Math.PI, { x: 6, z: 19.6 })
+  expect(press()).toBe('vault')
+  expect(nia.surrender).toBeUndefined()
+  expect(nia.vault).toBeDefined()
+})
+
+test('in the open the whole game still offers the surrender', () => {
+  const { nia, press } = cornered({ x: 4, z: 7 }, 0, { x: 4, z: 5.4 })
+  expect(press()).toBe('surrender')
+  expect(nia.surrender).toBeDefined()
+})
+
+test('a surrender pressed while running lasts until Nia lets go and moves again', () => {
+  const { nia, run, stages } = beaten()
+  const running = { move: { x: 0, z: -1 }, sprint: true }
+  run(tickSeconds, running)
+  run(tickSeconds, { ...running, action: true })
+  run(1, running)
+  expect(nia.surrender).toBeDefined()
+  run(0.2)
+  expect(nia.surrender).toBeDefined()
+  run(tickSeconds, running)
+  expect(nia.surrender).toBeUndefined()
+  expect(stages.at(-1)).toBe('nia to celeste: withdrawn')
+})
+
+test('striking or evading takes a surrender back even while movement is still held', () => {
+  for (const input of [{ attack: true }, { evade: true }]) {
+    const { nia, run } = beaten()
+    const move = { x: 0, z: -1 }
+    run(tickSeconds, { move })
+    run(tickSeconds, { move, action: true })
+    run(tickSeconds, { move, ...input })
+    expect(nia.surrender).toBeUndefined()
+  }
+})
+
+test('a heal does nothing with her hands up, and the player is told why once a press', () => {
+  const { nia, run, press, state } = beaten()
+  press({ action: true })
+  run(1, { heal: true })
+  expect(nia.healProgress).toBeUndefined()
+  expect(nia.surrender).toBeDefined()
+  expect(state.notices.filter(({ text }) => /hands are up/.test(text))).toHaveLength(1)
+})
+
+test('accepting an item with full pockets says that it lies on the floor', () => {
+  const { world, state, nia, celeste, said } = faceOff()
+  nia.carrying.push('radio', 'radio')
+  celeste.carrying.push('heal')
+  surrender(world, celeste, nia, 'heal')
+  acceptSurrender(world, nia, celeste)
+  expect(state.pickups.map(({ item }) => item)).toEqual(['heal'])
+  expect(said(/pockets are full.*heal.*floor/i)).toBe(true)
 })

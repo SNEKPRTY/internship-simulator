@@ -27,7 +27,7 @@ export const exitRules = {
 /** A light needs a clear view, a draught needs the same room, and a latch carries as far as its sound does. */
 type Clue = { sense: 'light' | 'draught' | 'latch'; text: string }
 export const exitClues: Partial<Record<RoomId, Clue>> = {
-  G2: { sense: 'light', text: 'A thin line of light shows behind a side panel.' },
+  G2: { sense: 'light', text: 'A thin line of light shows round the edge of a service door.' },
   G3: { sense: 'draught', text: 'Cool air whistles through a wall grille.' },
   G4: { sense: 'latch', text: 'A latch rattles close by.' },
   U2: { sense: 'light', text: 'A short pulse of light shows beside the side door.' },
@@ -78,7 +78,7 @@ function makeNoise(world: World, intern: Intern, exit: HiddenExit) {
   const position = { ...exit.position }
   world.events.emit('diversion', { position, by: intern.id, from: 'exit' })
   if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state))
-    notify(world, { kind: 'sound', text: 'Somebody forces a panel loudly.', position })
+    notify(world, { kind: 'sound', text: 'Somebody is forcing a way out open, loudly.', position })
 }
 
 /**
@@ -131,27 +131,33 @@ function giveClues(world: World) {
   for (const exit of exits) {
     const clue = exitClues[exit.room]
     const isDue = now - (lastClues.get(exit) ?? -Infinity) >= exitRules.clueEvery
-    if (!clue || !isDue || !canNoticeExit(world, interns.nia, exit)) continue
+    // Beside it, the prompt already says what it is.
+    if (!clue || !isDue || exitInReach(world, interns.nia) === exit || !canNoticeExit(world, interns.nia, exit)) continue
     lastClues.set(exit, now)
     notify(world, { kind: clue.sense === 'light' ? 'status' : 'sound', text: clue.text, position: { ...exit.position } })
   }
 }
 
-/** Tell Nia why a panel beside her is no way out. A live one gives its own clue. */
-const lastRead = new WeakMap<World['state'], { text: string; at: number }>()
-function readPanel(world: World) {
+/** Tell Nia why a way out beside her does not work, and when it might. A live one has a prompt. */
+const lastRead = new WeakMap<World['state'], { why: string; at: number }>()
+function readBolts(world: World) {
   const { state } = world
   const { nia } = state.interns
   const socket = exitSockets[nia.room]
   if (!socket || !canAct(nia) || distance(socket, nia.position) > exitRules.reach) return
   const exit = state.exits?.find(({ room }) => room === nia.room)
   if (exit?.state === 'live') return
-  const text = !state.exits ? 'This panel is bolted for now.'
-    : exit?.state === 'spent' ? 'Somebody has already used this way out.' : 'This panel is bolted. No way out here.'
+  const sealedAt = firstSeals.get(state)
+  const why = state.exits ? exit?.state ?? 'not chosen' : sealedAt === undefined ? 'no seal yet' : 'waiting'
   const last = lastRead.get(state)
-  if (last?.text === text && state.now - last.at < exitRules.clueEvery) return
-  lastRead.set(state, { text, at: state.now })
-  notify(world, { kind: 'status', text, position: { ...socket } })
+  if (last?.why === why && state.now - last.at < exitRules.clueEvery) return
+  lastRead.set(state, { why, at: state.now })
+  const texts: Record<string, string> = {
+    'no seal yet': `A hidden way out, bolted. Two of these unlock ${exitRules.opensAfter} seconds after the first room shuts.`,
+    waiting: `A hidden way out, bolted. Two of these unlock in ${Math.ceil((sealedAt ?? 0) + exitRules.opensAfter - state.now)} seconds.`,
+    spent: 'Somebody has already used this way out.',
+  }
+  notify(world, { kind: 'status', text: texts[why] ?? 'This way out stays bolted. Look in another room.', position: { ...socket } })
 }
 
 /** Hidden exits and the copier. It runs after the player, who clears the prompt, and before rivals react. */
@@ -167,9 +173,9 @@ export const stepExits: System = (world, input, seconds) => {
   for (const exit of state.exits ?? [])
     if (exit.state === 'live' && !state.open.includes(exit.room)) exit.state = 'sealed'
   giveClues(world)
-  readPanel(world)
+  readBolts(world)
 
-  const isFree = !state.prompt && !nia.finishing && nia.healProgress === undefined
+  const isFree = !state.prompt && !nia.surrender && !nia.finishing && nia.healProgress === undefined
   const offered: Offered | undefined = !isFree ? undefined
     : exitInReach(world, nia) ? 'exit' : canRunCopier(world, nia) ? 'diversion' : undefined
   const before = buttons.get(state)
@@ -179,7 +185,7 @@ export const stepExits: System = (world, input, seconds) => {
   const done = nia.exitProgress ?? 0
   const isWorking = isForExit && length(input.move) < 0.05 && workExit(world, nia, seconds) !== 'impossible'
   if (isWorking && !nia.outcome && (nia.exitProgress ?? 0) < done)
-    notify(world, { kind: 'status', text: 'You were hurt. The panel slams shut, and you have to start again.' })
+    notify(world, { kind: 'status', text: 'You were hurt. The way out slams shut, and you have to start again.' })
   if (!offered || nia.outcome) return
   if (offered === 'exit') {
     const left = Math.ceil(exitRules.holdSeconds * (1 - (nia.exitProgress ?? 0)))

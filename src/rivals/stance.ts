@@ -45,6 +45,7 @@ function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId, other: 
   const isAggressor = mind.aggressors.has(id)
   const mayHunt = sealedRooms(world) > 0 || isAggressor
   const isSpared = (mind.spared.get(id) ?? -1) > world.state.now
+  if (!isLast && (mind.peace.get(id) ?? -1) > world.state.now) return 'ignore'
   if (other.isDown && regard === 'trusts' && !isLast) return 'ignore'
   if (other.isDown) {
     // They let a first knockout go. Somebody who attacked them for no reason and comes back gets no second chance.
