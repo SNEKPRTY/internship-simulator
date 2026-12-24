@@ -261,3 +261,27 @@ test('a strike already under way or pressed in the same moment does not refuse a
   expect(celeste.surrender).toBeDefined()
   expect(stages).toEqual(['celeste to nia: offered'])
 })
+
+test('a surrender protects only whoever yields: a blow or a new strike at somebody beside them still lands', () => {
+  for (const isEarly of [true, false]) {
+    const { world, nia, celeste, aaron, run, stages } = faceOff()
+    put(aaron, { x: 4.8, z: 8.2 }, Math.PI)
+    if (isEarly) run(tickSeconds, { heavy: true })
+    surrender(world, celeste, nia, 'leave')
+    if (!isEarly) run(tickSeconds, { heavy: true })
+    run(1)
+    expect(nia.stamina).toBeLessThan(100)
+    expect(aaron.health).toBe(100 - combatRules.heavy.damage)
+    expect(celeste.health).toBe(100)
+    expect(stages).toEqual(['celeste to nia: offered'])
+  }
+})
+
+test('with nobody else near, a strike pressed as somebody yields costs nothing', () => {
+  const { world, nia, celeste, run } = faceOff()
+  surrender(world, celeste, nia, 'leave')
+  run(tickSeconds, { heavy: true })
+  run(1)
+  expect(nia.stamina).toBe(100)
+  expect(celeste.surrender).toBeDefined()
+})

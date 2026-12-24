@@ -46,9 +46,12 @@ export type Actor = {
  * protected previews serve. Everyone starts as a mannequin, and the finished figure takes over once it has loaded.
  * Only somebody who stands in the real rooms may hide behind their walls.
  */
-export function openActor(id: InternId, isInRound = false, load = loadOnce): Actor {
+export const openActor = (id: InternId, isInRound = false, load = loadOnce): Actor => openPerson(id, outfits[id], isInRound, load)
+
+/** Somebody who only appears in a scene. The pack may hold a finished figure for them too. */
+export function openPerson(id: string, outfit: Outfit, isInRound = false, load = loadOnce): Actor {
   const object = new THREE.Group()
-  let figure: Figure = createMannequin(outfits[id])
+  let figure: Figure = createMannequin(outfit)
   object.add(figure.object)
   let isOpen = true
 

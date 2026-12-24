@@ -1,11 +1,12 @@
 import { barriersFor, crossSeam, keepClear, roomOf } from '../simulation/geometry.ts'
+import { canSee } from '../simulation/perception.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
 import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger, type Aim } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
-import { refuseSurrender } from './surrender.ts'
+import { hasJustYielded, refuseSurrender } from './surrender.ts'
 
 /** Cosines. Starting an attack turns to a target almost beside you. Landing it needs them in front. */
 const cones = { aim: -0.2, land: 0.5 } as const
@@ -25,10 +26,18 @@ function paceOf(attacker: Intern, now: number, seconds: number): number {
   return slowed
 }
 
-/** Nothing to say when nobody was near enough to be the target. */
-function whyMissed(world: World, attacker: Intern, reach: number): 'out of reach' | 'missed' | undefined {
-  if (opponentInReach(world, attacker, reach, -1)) return 'missed'
-  return opponentInReach(world, attacker, reach + tellsMissWithin, cones.land) && 'out of reach'
+/** The same aim, which also spares whoever put their hands up too late for the attacker to have seen it. */
+const sparingYielders = (attacker: Intern, struckAt: number, { at, spares }: Aim = {}): Aim => ({
+  at, spares: other => hasJustYielded(attacker, other, struckAt) || (spares?.(other) ?? false),
+})
+
+/** Nothing to say when nobody was near enough to be the target, or when Nia could not see them. */
+function whyMissed(world: World, attacker: Intern, reach: number, { spares }: Aim): 'out of reach' | 'missed' | undefined {
+  const isUnseen = ({ position, gait }: Intern) => attacker.id === 'nia'
+    && !canSee(attacker.position, headingOf(attacker.facing), { position, isQuiet: gait === 'quiet' }, world.state)
+  const seen: Aim = { spares: other => isUnseen(other) || (spares?.(other) ?? false) }
+  if (opponentInReach(world, attacker, reach, -1, seen)) return 'missed'
+  return opponentInReach(world, attacker, reach + tellsMissWithin, cones.land, seen) && 'out of reach'
 }
 
 /** Start an attack. Without an `aim` it goes to the nearest opponent. Returns false when the attacker is busy, down or too tired. */
@@ -37,12 +46,12 @@ export function strike(world: World, attacker: Intern, heavy: boolean, aim?: Aim
   if (!canAct(attacker) || isBusy(world, attacker) || attacker.stamina < rules.stamina) return false
   interrupt(world, attacker)
   const { now } = world.state
-  const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim, aim)
+  const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim, sparingYielders(attacker, now, aim))
   if (target) attacker.facing = facingOf(direction(attacker.position, target.position))
   attacker.stamina -= rules.stamina
   attacker.attackingUntil = now + rules.seconds * (heavy ? 1 : paceOf(attacker, now, rules.seconds))
   attacker.attack = { heavy, landsAt: now + rules.landsAfter }
-  Object.assign(fighterOf(attacker), { isBlowDue: true, aim })
+  Object.assign(fighterOf(attacker), { isBlowDue: true, aim, struckAt: now })
   world.events.emit('swing', { intern: attacker.id, heavy })
   return true
 }
@@ -115,9 +124,10 @@ export function continueStrikes(world: World, seconds: number): void {
     if (!attack || !fighter.isBlowDue || attack.landsAt > world.state.now) return []
     fighter.isBlowDue = false
     const { reach } = attack.heavy ? combatRules.heavy : combatRules.light
-    const target = opponentInReach(world, attacker, reach, cones.land, fighter.aim)
+    const aim = sparingYielders(attacker, fighter.struckAt ?? 0, fighter.aim)
+    const target = opponentInReach(world, attacker, reach, cones.land, aim)
     if (target) return [{ attacker, target, heavy: attack.heavy }]
-    const why = whyMissed(world, attacker, reach)
+    const why = whyMissed(world, attacker, reach, aim)
     if (why) attacker.lastMiss = { at: world.state.now, why }
     world.events.emit('miss', { intern: attacker.id, heavy: attack.heavy })
     return []

@@ -34,6 +34,10 @@ function edgeOver(world: World, rival: Intern, other: Contact, isAggressor: bool
     + (isAggressor ? stanceRules.aggressorWeight : 0)
 }
 
+/** Whether they still stay out of the way of whoever beat them or let them go. */
+export const keepsClearOf = (world: World, mind: Mind, id: InternId) =>
+  !isFinalStand(world) && (mind.beatenBy.get(id) ?? -1) > world.state.now
+
 /** Whether a promise or trust holds between them, and no fresh blow has ended it. In the final stand nothing does. */
 export function isAtPeace(world: World, rival: Intern, mind: Mind, id: InternId): boolean {
   const { now } = world.state
