@@ -124,7 +124,7 @@ function beaten() {
   nia.health = 20
   nia.carrying.push('heal')
   nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
-  scene.run(timeToRead)
+  scene.run(tickSeconds)
   return scene
 }
 
@@ -176,7 +176,7 @@ function cornered(at: Point, facing: number, behind: Point) {
   nia.health = 20
   nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
   const press = () => {
-    for (let time = 0; time < timeToRead; time += tickSeconds) step(idleInput)
+    step(idleInput)
     const shown = state.prompt?.action
     step({ ...idleInput, action: true })
     return shown
@@ -355,20 +355,50 @@ test('a tap to yield never goes to somebody else or gives another item', () => {
   expect(untouched.nia.surrender).toMatchObject({ to: 'celeste', offers: 'heal' })
 })
 
-test('a press just as the words appear was meant for something else', () => {
-  const { nia, celeste, state, run } = faceOff()
-  nia.health = 30
-  run(tickSeconds)
-  nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
-  run(tickSeconds)
-  expect(state.prompt).toMatchObject({ action: 'surrender' })
-  run(tickSeconds, { action: true })
-  run(timeToRead)
+/** Celeste hits a badly hurt Nia beside a door. The door has the button until then, and again once she can act. */
+function hitBesideDoor() {
+  const { state, step, events } = createSimulation(7, 'normal')
+  const world: World = { state, random: () => 0.5, events }
+  const { nia, celeste, aaron, marisol } = state.interns
+  const door = doors.find(({ a, b }) => a.x === b.x)!
+  const { x, z } = doorCentre(door)
+  Object.assign(state, { pickups: [], shelves: [], shutDoors: [door.id] })
+  aaron.outcome = marisol.outcome = 'incapacitated'
+  put(nia, { x: x - 0.8, z }, Math.PI / 2)
+  put(celeste, { x: x - 2, z }, Math.PI / 2)
+  nia.health = 45
+  step(idleInput)
+  expect(state.prompt?.action).toBe('door')
+  strike(world, celeste, true)
+  while (!nia.lastHit) step(idleInput)
+  while (state.prompt?.action !== 'surrender') step(idleInput)
+  const wait = (seconds: number, isDone = () => false) => {
+    for (let time = 0; time < seconds && !isDone(); time += tickSeconds) step(idleInput)
+  }
+  return { nia, celeste, state, door, wait, press: () => step({ ...idleInput, action: true }) }
+}
+
+test('a press just after the button did something else was meant for that', () => {
+  const { nia, wait, press } = hitBesideDoor()
+  press()
+  wait(1)
   expect(nia.surrender).toBeUndefined()
-  expect(celeste.surrender).toBeUndefined()
-  run(tickSeconds, { action: true })
-  run(tickSeconds)
+})
+
+test('a surrender pressed beside a door still counts when Nia can act again', () => {
+  const { nia, wait, press, state, door } = hitBesideDoor()
+  wait(readFor)
+  expect(state.prompt?.action).toBe('surrender')
+  press()
+  wait(1, () => nia.surrender !== undefined)
   expect(nia.surrender).toMatchObject({ to: 'celeste' })
+  expect(state.shutDoors).toContain(door.id)
+})
+
+test('in the open a press counts as soon as the words are there', () => {
+  const { nia, press } = beaten()
+  press({ action: true })
+  expect(nia.surrender).toBeDefined()
 })
 
 test('peace between two rivals does not stop Nia yielding to one of them', () => {
@@ -381,4 +411,25 @@ test('peace between two rivals does not stop Nia yielding to one of them', () =>
   acceptSurrender(world, celeste, aaron)
   run(tickSeconds)
   expect(state.prompt).toMatchObject({ action: 'surrender', text: 'Surrender to Celeste' })
+})
+
+test('a press just after the person or the item changes does nothing', () => {
+  for (const wait of [tickSeconds, timeToRead]) {
+    const { nia, aaron, state, run } = beaten()
+    put(aaron, { x: 5, z: 7 }, -Math.PI / 2)
+    nia.lastHit = { by: 'aaron', at: state.now, heavy: false }
+    run(wait)
+    expect(state.prompt?.text).toContain('to Aaron')
+    run(tickSeconds, { action: true })
+    expect(nia.surrender?.to).toBe(wait === timeToRead ? 'aaron' : undefined)
+  }
+  for (const wait of [tickSeconds, timeToRead]) {
+    const { nia, state, run } = beaten()
+    nia.carrying.push('radio')
+    nia.inHand = 'radio'
+    run(wait)
+    expect(state.prompt?.text).toContain('your radio')
+    run(tickSeconds, { action: true })
+    expect(nia.surrender?.offers).toBe(wait === timeToRead ? 'radio' : undefined)
+  }
 })

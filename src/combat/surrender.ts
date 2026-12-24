@@ -15,9 +15,11 @@ export const hasJustYielded = (to: Intern, { surrender: offered }: Intern, struc
 type Stage = GameEvents['surrender']['stage']
 /** When somebody's last surrender ended, on the round clock. */
 const endedAt = new WeakMap<Intern, number>()
-/** What the screen offered Nia to give up, to whom and since when, and when she pressed the button for exactly that. */
-type Yielding = { to: InternId; offers: Surrender['offers']; since: number; pressedAt?: number }
+/** What the screen offered Nia to give up and to whom, and when she pressed the button for exactly that. */
+type Yielding = { to: InternId; offers: Surrender['offers']; pressedAt?: number }
 const yieldings = new WeakMap<Intern, Yielding>()
+/** When the button last did something else, such as opening a door. */
+const otherPromptAt = new WeakMap<Intern, number>()
 const rules = combatRules.surrender
 /** What Nia still holds down from before her surrender. */
 const held = new WeakMap<Surrender, { isMoving: boolean; isHealing: boolean }>()
@@ -141,22 +143,26 @@ export function yieldsBeforeExits(world: World): boolean {
 export const stepYield: System = (world, { attack, heavy, evade }) => {
   const { state } = world
   const { now, interns: { nia } } = state
+  if (state.prompt) otherPromptAt.set(nia, now)
   const striker = yieldsTo(world)
-  if (!striker || state.prompt) {
+  if (!striker) {
     yieldings.delete(nia)
     return
   }
   const hand = handOf(nia)
   const offers = hand ?? 'leave'
   // A press counts only for the person and the item that the screen named, so any change starts again.
+  // Once it counts, a door that takes the button when she can act again does not undo it.
   let offered = yieldings.get(nia)
   if (offered?.to !== striker.id || offered.offers !== offers) {
-    offered = { to: striker.id, offers, since: now }
+    // A press right after the words change was still meant for the old ones.
+    if (offered) otherPromptAt.set(nia, now)
+    offered = { to: striker.id, offers }
     yieldings.set(nia, offered)
   }
   const text = hand ? `Surrender your ${itemNames[hand]} to ${nameOf(striker.id)}` : `Surrender to ${nameOf(striker.id)}`
   const isPressed = offerAction(world, { action: 'surrender', text, label: 'Yield' }, `${striker.id} ${offers}`)
-  if (isPressed && now - offered.since >= rules.readFor) offered.pressedAt = now
+  if (isPressed && now - (otherPromptAt.get(nia) ?? -Infinity) >= rules.readFor) offered.pressedAt = now
   if (attack || heavy || evade) offered.pressedAt = undefined
   if (now - (offered.pressedAt ?? -Infinity) > rules.pressLasts || isBusy(world, nia)) return
   yieldings.delete(nia)

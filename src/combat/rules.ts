@@ -51,7 +51,7 @@ export const combatRules = {
     beforeExitsFor: 3,
     /** A tap while she reels or swings still counts for this long. */
     pressLasts: 0.8,
-    /** A press this soon after the words appear was meant for whatever they replaced. */
+    /** A press this soon after the button did something else was meant for that. */
     readFor: 0.25,
   },
   /** How far away a blow that lands is heard. */
