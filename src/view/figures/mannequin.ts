@@ -23,9 +23,9 @@ export const mannequinRig: Rig = {
 
 type Colours = { skin: number; hair: number; jacket: number; trousers: number; shoes: number; accent: number }
 export type HairStyle = 'bun' | 'ponytail' | 'bob' | 'short' | 'cropped'
-export type Outfit = Colours & { style: HairStyle }
+export type Outfit = Colours & { style: HairStyle; /** Worn with a collar and lapels. */ tie?: number }
 const faceColours = { white: 0xf2ede4, dark: 0x1c1718, lips: 0x8a4038 }
-type Part = keyof Colours | keyof typeof faceColours
+type Part = keyof Colours | keyof typeof faceColours | 'tie'
 
 const limbs: [from: string, to: string, radius: number, part: Part][] = [
   ['pelvis', 'spine_03', 0.13, 'jacket'], ['spine_03', 'spine_05', 0.15, 'jacket'], ['neck_01', 'head', 0.05, 'skin'],
@@ -37,8 +37,8 @@ const limbs: [from: string, to: string, radius: number, part: Part][] = [
 
 export function createMannequin(outfit: Outfit): Figure {
   const pose = new PoseSolver(mannequinRig)
-  const { style, ...worn } = outfit
-  const colours: Record<Part, number> = { ...worn, ...faceColours }
+  const { style, tie = 0, ...worn } = outfit
+  const colours: Record<Part, number> = { ...worn, ...faceColours, tie }
   const object = new THREE.Group()
   const geometries: THREE.BufferGeometry[] = []
   const materials = new Map<Part, THREE.MeshLambertMaterial>()
@@ -70,6 +70,23 @@ export function createMannequin(outfit: Outfit): Figure {
     mesh.position.lerpVectors(a, b, 0.5)
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize())
   }
+  /** A flat piece of cloth on the chest, given by its corners from the front. It leans back with the chest towards the neck. */
+  const cloth = (part: Part, corners: [x: number, y: number][], depth: number, thick = 0.008) => {
+    const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(corners.map(corner => new THREE.Vector2(...corner))), { depth: thick, bevelEnabled: false })
+    const mesh = add('spine_05', geometry.translate(0, -1.2, 0), part)
+    mesh.position.set(0, 1.2, depth)
+    mesh.rotation.x = -0.24
+  }
+  function wearSuit() {
+    ball('spine_05', 'jacket', [0, 1.375, 0], [0.225, 0.065, 0.085])
+    ball('spine_05', 'jacket', [0, 1.25, 0.03], [0.175, 0.17, 0.125])
+    cloth('accent', [[-0.055, 1.43], [0.055, 1.43], [0, 1.17]], 0.166)
+    cloth('tie', [[-0.014, 1.415], [0.014, 1.415], [0.02, 1.24], [0, 1.2], [-0.02, 1.24]], 0.176)
+    for (const side of [-1, 1]) {
+      cloth('jacket', [[side * 0.05, 1.445], [side * 0.1, 1.38], [side * 0.075, 1.35], [side * 0.095, 1.335], [0, 1.15]], 0.174, 0.012)
+      cloth('accent', [[side * 0.008, 1.42], [side * 0.05, 1.46], [side * 0.052, 1.405]], 0.178)
+    }
+  }
   /** A ball on the head or chest, squashed to size. */
   const ball = (joint: string, part: Part, at: Vec3, size: Vec3) => {
     const mesh = add(joint, new THREE.SphereGeometry(1, 16, 12), part)
@@ -84,6 +101,7 @@ export function createMannequin(outfit: Outfit): Figure {
     ball('head', 'dark', [x, 1.612, 0.109], [0.009, 0.01, 0.006])
     ball('head', 'hair', [x, 1.637, 0.105], [0.023, 0.005, 0.01])
   }
+  for (const x of [-0.1, 0.1]) ball('head', 'skin', [x, 1.595, 0], [0.012, 0.028, 0.018])
   const cap = add('head', new THREE.SphereGeometry(0.118, 18, 14, 0, Math.PI * 2, 0, 1.75), 'hair')
   cap.position.set(0, 1.62, -0.006)
   cap.rotation.x = -0.65
@@ -99,8 +117,14 @@ export function createMannequin(outfit: Outfit): Figure {
   if (style === 'short') ball('head', 'hair', [0.02, 1.715, 0.07], [0.07, 0.03, 0.05])
   ball('pelvis', 'trousers', [0, 0.92, 0], [0.155, 0.12, 0.137])
   // A shirt front, so front and back never look the same.
-  ball('spine_05', 'accent', [0, 1.33, 0.125], [0.045, 0.1, 0.035])
-  for (const side of ['l', 'r']) add(`hand_${side}`, new THREE.SphereGeometry(0.05, 12, 10), 'skin').position.copy(rest(`hand_${side}`)).add(new THREE.Vector3(0, -0.04, 0))
+  if (outfit.tie === undefined) ball('spine_05', 'accent', [0, 1.33, 0.125], [0.045, 0.1, 0.035])
+  else wearSuit()
+  for (const [side, inwards] of [['l', -1], ['r', 1]] as const) {
+    const { x, y, z } = rest(`hand_${side}`)
+    ball(`hand_${side}`, 'skin', [x, y - 0.035, z], [0.024, 0.05, 0.04])
+    ball(`hand_${side}`, 'skin', [x, y - 0.095, z + 0.006], [0.019, 0.045, 0.034])
+    ball(`hand_${side}`, 'skin', [x + inwards * 0.012, y - 0.05, z + 0.042], [0.013, 0.036, 0.014])
+  }
 
   const holders = [...joints].map(([name, holder]) => ({ holder, offset: pose.joint(name) * 12 }))
   function place() {

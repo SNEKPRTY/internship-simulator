@@ -1,5 +1,5 @@
 import mitt from 'mitt'
-import { stepCombat } from '../combat/combat.ts'
+import { stepCombat, stepYield } from '../combat/combat.ts'
 import { stepDoors } from '../doors/doors.ts'
 import { stepExits } from '../exits/exits.ts'
 import { isInGas } from '../lockout/pocket.ts'
@@ -17,7 +17,7 @@ import { tickSeconds, type CreateSimulation, type GameEvents, type GameState } f
 import type { System, World } from './world.ts'
 
 /** The order is part of the rules. The clock comes last, so everyone has moved before a room seals. */
-const systems: readonly System[] = [stepPlayer, stepItems, stepExits, stepRivals, stepCombat, stepTraces, stepStory, stepVault, stepDoors, stepLockout]
+const systems: readonly System[] = [stepPlayer, stepItems, stepExits, stepRivals, stepCombat, stepTraces, stepStory, stepVault, stepDoors, stepYield, stepLockout]
 
 export function decidePhase(state: GameState) {
   const { nia } = state.interns

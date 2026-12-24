@@ -1,3 +1,4 @@
+import { combatRules } from '../combat/rules.ts'
 import { movementRules } from '../interns/movement.ts'
 import { handOf } from '../items/inventory.ts'
 import { itemNames, itemRules } from '../items/rules.ts'
@@ -33,6 +34,8 @@ export type Hud = {
   /** The last blow the player landed, for a moment after it. */
   struck?: { id: InternId; at: number }
   prompt?: Prompt
+  /** From 0 to 1, how much of the wait for an answer to Nia's surrender has passed. */
+  handsUp?: number
   /** Signs of recent use beside Nia. */
   reading?: { text: string; isFresh: boolean }
   /** The intern whose eyes on the player matter most. A partner only counts when nobody else is looking. */
@@ -111,6 +114,7 @@ export function readHud(state: GameState): Hud {
     hitBy: isRecent(nia) ? { id: nia.lastHit!.by, from: { ...state.interns[nia.lastHit!.by].position }, at: nia.lastHit!.at } : undefined,
     struck: struck && { id: struck.id, at: struck.lastHit!.at },
     prompt: state.prompt && { ...state.prompt },
+    handsUp: nia.surrender && Math.min(1, (state.now - nia.surrender.since) / combatRules.surrender.waits),
     reading: state.reading && { text: state.reading.text, isFresh: state.reading.secondsAgo !== undefined },
     watcher: readWatcher(state),
     rooms: state.roundRooms.map(id => ({

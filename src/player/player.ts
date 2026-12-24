@@ -19,7 +19,7 @@ const pickupInReach = ({ state }: World): Pickup | undefined => {
 /** Take what is in reach. With full hands, the prompt says what would stay behind. */
 function offerPickup(world: World) {
   const { nia } = world.state.interns
-  const pickup = pickupInReach(world)
+  const pickup = nia.surrender ? undefined : pickupInReach(world)
   if (!pickup) return
   const name = itemNames[pickup.item]
   const hand = nia.carrying.length < itemRules.slots ? undefined : handOf(nia)

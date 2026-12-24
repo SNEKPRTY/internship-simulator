@@ -122,3 +122,34 @@ test('nobody strikes right after a scene', () => {
   run(world, 10, () => swings.length > 0)
   expect(swings[0]! - endedAt).toBeGreaterThan(1.4)
 })
+
+test('putting down one of two radios answers the demand', () => {
+  const world = followed(['radio', 'radio'])
+  let swings = 0
+  world.events.on('swing', () => swings++)
+  run(world, latest, () => said(world, /put that radio down/i))
+  dropItem(world, world.state.interns.nia)
+  run(world, 20)
+  expect(said(world, /smart/i)).toBe(true)
+  expect(swings).toBe(0)
+})
+
+test('talking about the offer or earning her trust ends a demand', () => {
+  for (const makeUp of [
+    ({ state }: World) => void (state.offer.state = 'open'),
+    ({ state }: World) => void (state.interns.celeste.regards = { nia: 'trusts' }),
+  ]) {
+    for (const wait of [1, demandRules.waits + 0.2]) {
+      const world = followed()
+      run(world, latest, () => said(world, /this room is mine/i))
+      run(world, wait)
+      makeUp(world)
+      let swings = 0
+      world.events.on('swing', () => swings++)
+      run(world, 1)
+      world.state.offer.state = 'resolved'
+      run(world, 15)
+      expect(swings).toBe(0)
+    }
+  }
+})
