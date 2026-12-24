@@ -44,8 +44,6 @@ export type Hud = {
   offer?: OfferWords
 }
 
-const cueSeconds = 1.5
-
 /** Every slot, the empty ones included, with the one that a drop or a swap would use. */
 function readSlots(nia: Intern): Hud['slots'] {
   const hand = handOf(nia)
@@ -54,6 +52,8 @@ function readSlots(nia: Intern): Hud['slots'] {
     return { name: item && itemNames[item], isInHand: item !== undefined && nia.carrying.indexOf(hand!) === index }
   })
 }
+
+const cueSeconds = 1.5
 
 /** Plain values for one frame. The rules change their state in place, so nothing here may point into it. */
 export function readHud(state: GameState): Hud {

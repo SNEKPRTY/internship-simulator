@@ -10,13 +10,14 @@ import { stepRivals } from '../rivals/rivals.ts'
 import { isClockPaused } from '../story/missing-file.ts'
 import { stepScene, stepStory } from '../story/offer.ts'
 import { stepTraces } from '../traces/traces.ts'
+import { stepVault } from '../vault/vault.ts'
 import { seededRandom } from './random.ts'
 import { startState } from './starts.ts'
 import { tickSeconds, type CreateSimulation, type GameEvents, type GameState } from './types.ts'
 import type { System, World } from './world.ts'
 
 /** The order is part of the rules. The clock comes last, so everyone has moved before a room seals. */
-const systems: readonly System[] = [stepPlayer, stepItems, stepExits, stepRivals, stepCombat, stepTraces, stepStory, stepDoors, stepLockout]
+const systems: readonly System[] = [stepPlayer, stepItems, stepExits, stepRivals, stepCombat, stepTraces, stepStory, stepVault, stepDoors, stepLockout]
 
 export function decidePhase(state: GameState) {
   const { nia } = state.interns
