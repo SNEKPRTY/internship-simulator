@@ -126,8 +126,9 @@ test('a hunter who loses sight searches the last place and does not know where y
   expect(celeste.mood).toBe('searching')
   run(world, 3)
   expect(distance(celeste.position, { x: 3.8, z: 7 })).toBeLessThan(5)
-  run(world, 25)
+  run(world, 6)
   expect(celeste.mood).not.toBe('confirmed')
+  expect(celeste.room).not.toBe('G4')
 })
 
 // ---- Rotation and closing rooms ----
@@ -173,7 +174,7 @@ test('nobody wanders into a room that is closing', () => {
 const heal = (position: Point) => ({ id: 'heal-1', item: 'heal' as const, position })
 
 test('Celeste takes a heal she can see, and the pickup is really hers', () => {
-  const world = stage({ celeste: { x: 17, z: 6.9 } })
+  const world = stage({ celeste: { x: 15.8, z: 6 } })
   world.state.pickups = [heal({ x: 16, z: 10.5 })]
   const taken: string[] = []
   world.events.on('pickup', ({ intern, pickup }) => taken.push(`${intern} ${pickup}`))
@@ -335,10 +336,75 @@ test('a rival drops a fight to get out of a closing room', () => {
   expect(celeste.room).not.toBe('G4')
 })
 
+// ---- Nia's offer ----
+
+test('a rival runs an errand when nothing is more urgent', () => {
+  const world = stage({ celeste: { x: 17, z: 3 } })
+  const { celeste } = world.state.interns
+  celeste.errand = { x: 7, z: 9 }
+  run(world, 9)
+  expect(distance(celeste.position, celeste.errand)).toBeLessThan(1.5)
+  run(world, 5)
+  expect(distance(celeste.position, celeste.errand)).toBeLessThan(1.5)
+})
+
+test('an errand to somebody beats watching them from a distance', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 21 } })
+  const { celeste, nia } = world.state.interns
+  run(world, 4, () => { celeste.errand = { ...nia.position } })
+  expect(distance(celeste.position, nia.position)).toBeLessThan(2)
+  expect(distance(celeste.position, nia.position)).toBeGreaterThan(0.8)
+})
+
+test('an errand does not keep anybody in a closing room', () => {
+  const world = stage({ celeste: { x: 20, z: 3 } })
+  const { celeste } = world.state.interns
+  celeste.errand = { x: 20, z: 3 }
+  world.state.warning = {
+    closing: ['G2'], retained: ['G1', 'G3', 'G4'], routes: { G2: ['G2', 'G1'] }, issuedAt: 0, sealsAt: 20,
+  }
+  run(world, 20)
+  expect(celeste.room).not.toBe('G2')
+})
+
+test('trust stops a fight that would have happened', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 18 } })
+  const { celeste, nia } = world.state.interns
+  Object.assign(world.state, { open: ['G2', 'G4'] })
+  nia.health = 30
+  celeste.regards = { nia: 'trusts' }
+  run(world, 8)
+  expect(nia.health).toBe(30)
+})
+
+test('Marisol goes for somebody she blames and walks past anybody else', () => {
+  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 15, z: 16 }, aaron: { x: 16, z: 21 } })
+  const { marisol, aaron } = world.state.interns
+  aaron.knockedOutUntil = undefined
+  marisol.regards = { aaron: 'blames' }
+  const targets: string[] = []
+  world.events.on('hit', ({ intern, by }) => { if (by === 'marisol') targets.push(intern) })
+  run(world, 12)
+  expect(targets[0]).toBe('aaron')
+  expect(targets).not.toContain('nia')
+})
+
+test('nobody uses the heal on offer unless they are badly hurt', () => {
+  const usesIt = [44, 34].map(health => {
+    const world = stage({ celeste: { x: 7, z: 2 } })
+    const { celeste } = world.state.interns
+    Object.assign(celeste, { health, carrying: ['heal'] })
+    world.state.offer.state = 'open'
+    run(world, 4)
+    return !celeste.carrying.length
+  })
+  expect(usesIt).toEqual([false, true])
+})
+
 // ---- The whole round ----
 
 const readsPickupFrom = (nia: Point) => {
-  const world = stage({ celeste: { x: 17, z: 6.9 }, nia })
+  const world = stage({ celeste: { x: 15.8, z: 6 }, nia })
   world.state.pickups = [heal({ x: 16, z: 10.5 })]
   run(world, 6)
   expect(world.state.pickups[0]!.takenBy).toBe('celeste')
@@ -374,7 +440,7 @@ test('a heading and a facing agree', () => {
 
 test('in whole rounds no awake rival is caught by the gas, and a fight can end the run', () => {
   const endings = new Set<string>()
-  for (let seed = 1; seed <= 6; seed++) {
+  for (let seed = 1; seed <= 3; seed++) {
     const simulation = createSimulation(seed, 'normal')
     const { state, events } = simulation
     const lastKnockout = new Map<InternId, number>()

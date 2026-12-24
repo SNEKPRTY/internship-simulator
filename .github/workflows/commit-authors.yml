@@ -1,4 +1,5 @@
-# Runs only the base branch's copy of the check, never code from the pull request.
+# Runs only the base branch's copy of the script. The workflow file itself comes from the pull request,
+# as the owner chose, so a reviewer must read any change to it.
 # See docs/repository-setup.md for how the first commit on main puts that copy in place.
 name: commit-authors
 

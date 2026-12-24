@@ -33,11 +33,15 @@ export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId):
   const other = world.state.interns[id]
   const temperament = temperaments[rival.id as RivalId]
   const isLast = isLastRoom(world)
-  const hasGrudge = (mind.grudges.get(id) ?? -1) > world.state.now
+  const regard = rival.regards?.[id]
+  const hasGrudge = regard === 'blames' || (mind.grudges.get(id) ?? -1) > world.state.now
   // Everybody gets the opening to find their feet, so nobody hunts until the firm has shown what it does.
   const mayHunt = sealedRooms(world) > 0
+  if (isKnockedOut(other) && regard === 'trusts' && !isLast) return 'ignore'
   if (isKnockedOut(other)) return isLast || (temperament.finishesEarly && (mayHunt || hasGrudge)) ? 'fight' : 'ignore'
   if (isLast) return 'fight'
+  // They never start it with somebody they trust, but a fresh blow still counts.
+  if (regard === 'trusts' && !hasGrudge) return 'ignore'
   if (rival.health < temperament.retreatsBelow) return 'avoid'
   if (temperament.attitude === 'avoider')
     return hasGrudge && distance(rival.position, other.position) < stanceRules.defendsWithin ? 'fight' : 'avoid'
@@ -51,13 +55,15 @@ export type Focus = { id: InternId; contact: Contact; stance: Stance }
 
 /** The one person who matters most now: a fight first, then a threat, then the nearest. */
 export function chooseFocus(world: World, rival: Intern, mind: Mind): Focus | undefined {
-  let best: (Focus & { metres: number }) | undefined
+  let best: (Focus & { metres: number; weight: number }) | undefined
   for (const [id, contact] of mind.contacts) {
     if (!contact.isConfirmed) continue
     const metres = distance(rival.position, contact.position)
     const stance = stanceTo(world, rival, mind, id)
-    const isBetter = !best || urgency[stance] > urgency[best.stance] || (stance === best.stance && metres < best.metres)
-    if (isBetter) best = { id, contact, stance, metres }
+    // Among several fights, the one with somebody they blame comes first.
+    const weight = urgency[stance] + (stance === 'fight' && rival.regards?.[id] === 'blames' ? 1 : 0)
+    if (!best || weight > best.weight || (weight === best.weight && metres < best.metres))
+      best = { id, contact, stance, metres, weight }
   }
   return best
 }

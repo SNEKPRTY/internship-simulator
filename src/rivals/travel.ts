@@ -9,7 +9,8 @@ import type { Intern, Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
 import type { Mind } from './mind.ts'
 
-const planEvery = 0.3
+/** Finding a way is slow, so a plan lasts for a while, a failed one included. */
+const replanAfter = { moved: 0.3, same: 2 } as const
 const nearDoor = 1.2
 const nowhere: Point = { x: 0, z: 0 }
 
@@ -43,16 +44,14 @@ export function goTo(
   const { now } = world.state
   const open = walkable(world, rival)
   const plan = mind.walk
-  if (!plan || now >= plan.nextPlanAt || plan.open !== open.join() || distance(plan.goal, goal) > 0.5) {
-    const path = findPath(rival.position, goal, open)
-    if (!path) {
-      mind.walk = undefined
-      stand(world, rival, seconds)
-      return 'blocked'
-    }
-    mind.walk = { goal: { ...goal }, path, nextPlanAt: now + planEvery, open: open.join() }
-  }
+  const hasMoved = plan && distance(plan.goal, goal) > 0.5
+  if (!plan || plan.open !== open.join() || now - plan.plannedAt >= (hasMoved ? replanAfter.moved : replanAfter.same))
+    mind.walk = { goal: { ...goal }, path: findPath(rival.position, goal, open), plannedAt: now, open: open.join() }
   const { path } = mind.walk!
+  if (!path) {
+    stand(world, rival, seconds)
+    return 'blocked'
+  }
   while (path.length > 1 && distance(rival.position, path[0]!) < 0.15) path.shift()
   const next = path[0]!
   if (distance(rival.position, next) < 0.1) {

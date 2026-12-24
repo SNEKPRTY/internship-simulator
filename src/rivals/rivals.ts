@@ -1,4 +1,5 @@
 import { beginFinisher, combatRules, evade, finishingOf, headingOf, isBusy, strike } from '../combat/combat.ts'
+import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
 import { canHear, canSee } from '../simulation/perception.ts'
@@ -110,7 +111,9 @@ function useHeal(turn: Turn, focus: Focus | undefined, isHurtNow: boolean): bool
   const { world, rival, temperament, seconds } = turn
   const isThreatened = focus && focus.stance !== 'ignore' && focus.stance !== 'follow'
     && distance(rival.position, focus.contact.position) < actRules.keepsAway && !isKnockedOut(world.state.interns[focus.id])
-  const wants = rival.carrying.includes('heal') && rival.health < temperament.usesHealBelow && !isThreatened
+  // The heal on offer has to stay real, so only a bad injury is worth spending it.
+  const usesBelow = world.state.offer.state === 'open' ? movementRules.severeBelow : temperament.usesHealBelow
+  const wants = rival.carrying.includes('heal') && rival.health < usesBelow && !isThreatened
   if (!wants || isHurtNow) {
     stopHealing(turn)
     return false
@@ -249,6 +252,14 @@ function checkLead(turn: Turn): boolean {
   return true
 }
 
+/** The story sends somebody somewhere. They wait there until it sends them on. */
+function runErrand({ world, rival, mind, seconds }: Turn): boolean {
+  if (!rival.errand) return false
+  const step = goTo(world, rival, mind, rival.errand, 'walk', seconds, 1.4)
+  if (step === 'there') stand(world, rival, seconds, rival.errand)
+  return step !== 'blocked'
+}
+
 function glance({ world, rival, mind, seconds }: Turn) {
   const { now } = world.state
   if (!mind.glance || now >= mind.glance.until) {
@@ -309,7 +320,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (useHeal(turn, focus, isHurtNow)) return
   if (focus?.stance === 'fight' && fight(turn, focus)) return
   if (avoid(turn, focus)) return
-  if (fetchHeal(turn) || checkLead(turn)) return
+  if (fetchHeal(turn) || checkLead(turn) || runErrand(turn)) return
   if (focus?.stance === 'follow' && shadow(turn, focus)) return
   if (!leave(turn, false)) stroll(turn)
 }
@@ -324,6 +335,7 @@ export const stepRivals: System = (world, _input, seconds) => {
     if (!canAct(rival)) {
       loseTrack(mind)
       stopHealing(turn)
+      rival.gait = 'still'
       setMood(turn, 'unaware')
       continue
     }

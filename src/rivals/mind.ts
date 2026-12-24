@@ -24,7 +24,7 @@ export type Lead = {
   restsUntil?: number
 }
 
-export type Walk = { goal: Point; path: Point[]; nextPlanAt: number; open: string }
+export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; open: string }
 
 /** What a rival remembers. It is separate from the shared state, so nobody can read what only they know. */
 export type Mind = {
