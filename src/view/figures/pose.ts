@@ -60,10 +60,13 @@ function gait(phase: number, kind: keyof typeof STRIDE): Pose {
   }
 }
 
+/** A steady stance for aiming on the spot. Walking keeps the steps. */
+const aimStance: Pose = { thigh_l: [-0.22, 0, 0], calf_l: [0.3, 0, 0], thigh_r: [0.12, 0, 0] }
+
 function action(motion: Motion, t: number, time: number): Pose {
   switch (motion) {
     case 'aim': return { spine_04: [0.04, 0.12, 0], upperarm_r: [-1.42, -0.12, 0.1], lowerarm_r: [-0.08, 0, 0],
-      upperarm_l: [-1.2, -0.5, -0.05], lowerarm_l: [-0.55, 0, 0], thigh_l: [-0.22, 0, 0], calf_l: [0.3, 0, 0], thigh_r: [0.12, 0, 0] }
+      upperarm_l: [-1.2, -0.5, -0.05], lowerarm_l: [-0.55, 0, 0] }
     case 'use': return { spine_03: [0.24, 0, 0], head: [0.2, 0, 0], upperarm_r: [-0.85 + 0.06 * sin(time * 7), -0.15, 0.1],
       lowerarm_r: [-0.75, 0, 0], upperarm_l: [-0.7, 0.15, -0.1], lowerarm_l: [-0.95 + 0.06 * sin(time * 7), 0, 0] }
     case 'light': { const h = beat(t, 0.4); return { spine_04: [0.1 * h, 0.5 * h - 0.12, 0], upperarm_r: [-1.45 * h - 0.2, -0.25 * h, 0.1],
@@ -151,6 +154,7 @@ export class PoseSolver {
     }
     const length = LENGTH[input.motion] && (input.length ?? LENGTH[input.motion])
     if (!length || this.elapsed < length) this.write(action(input.motion, length ? this.elapsed / length : 1, this.time))
+    if (input.motion === 'aim' && !moving) this.write(aimStance)
     if (input.injured && upright) this.limp()
 
     const rate = input.motion === 'light' || input.motion === 'heavy' || input.motion === 'evade' || input.motion === 'hurt' ? 30 : input.motion === 'knockedOut' ? 7 : 13

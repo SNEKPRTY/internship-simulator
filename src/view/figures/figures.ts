@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu'
 import { uv } from 'three/tsl'
 import type { GameState, InternId } from '../../simulation/types.ts'
 import type { ViewPart } from '../view.ts'
-import { createMannequin, type Outfit } from './mannequin.ts'
+import { createHeldWeapon } from './held.ts'
+import { createMannequin, mannequinRig, type Outfit } from './mannequin.ts'
 import { createMotionReader } from './motion.ts'
 import { openPack, type CharacterPack } from './pack.ts'
 import { createSplatFigure, type Figure } from './splat-figure.ts'
@@ -32,9 +33,10 @@ export async function openFigures(): Promise<ViewPart> {
   const figures = (Object.keys(outfits) as InternId[]).map(id => {
     const holder = new THREE.Group()
     const figure: Figure = createMannequin(outfits[id])
-    holder.add(figure.object, shade.clone())
+    const held = createHeldWeapon()
+    holder.add(figure.object, held.object, shade.clone())
     group.add(holder)
-    return { id, holder, figure, read: createMotionReader() }
+    return { id, holder, figure, held, rig: mannequinRig, read: createMotionReader() }
   })
   let isOpen = true
 
@@ -46,6 +48,7 @@ export async function openFigures(): Promise<ViewPart> {
       if (!isOpen) return
       slot.figure.dispose()
       slot.figure = createSplatFigure(actor.rig, cloud)
+      slot.rig = actor.rig
       slot.holder.add(slot.figure.object)
     }))
   }
@@ -56,17 +59,21 @@ export async function openFigures(): Promise<ViewPart> {
   return {
     group,
     update({ interns, now }: GameState, seconds) {
-      for (const { id, holder, figure, read } of figures) {
+      for (const { id, holder, figure, held, rig, read } of figures) {
         const intern = interns[id]
         holder.visible = intern.outcome !== 'escaped'
         holder.position.set(intern.position.x, 0, intern.position.z)
         holder.rotation.y = intern.facing
         figure.update(seconds, read(intern, now, seconds))
+        held.update(intern, rig, figure.pose, seconds)
       }
     },
     dispose() {
       isOpen = false
-      for (const { figure } of figures) figure.dispose()
+      for (const { figure, held } of figures) {
+        figure.dispose()
+        held.dispose()
+      }
       shade.geometry.dispose()
       shade.material.dispose()
     },

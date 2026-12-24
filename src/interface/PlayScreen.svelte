@@ -16,6 +16,7 @@
     if (!session.learned.moved) return device === 'touch' ? 'Drag on the left to walk. Drag on the right to look.'
       : `${nameOf('move', device)} to walk. ${nameOf('look', device)} to look.`
     if (hud.health < 100 && hud.heals && hud.healProgress === undefined) return device === 'touch' ? 'Hold the Heal button to use your heal.' : `Hold ${nameOf('heal', device)} to use your heal.`
+    if (hud.pistol && !session.learned.aimed) return device === 'touch' ? 'Tap Aim to raise the pistol. Strike fires it.' : `${nameOf('aim', device)} to aim. ${nameOf('light', device)} fires.`
     if (hud.hasRadio && !session.learned.radio) return device === 'touch' ? 'Tap Radio to slide it ahead. Its sound draws others.' : `${nameOf('place', device)} slides your radio ahead. Its sound draws others.`
     if (!session.learned.quiet && session.playedFor < 45) return `${verb} ${nameOf('quiet', device)} to move quietly.`
     return undefined
@@ -44,6 +45,12 @@
         <span><b>{hud.placesLeft}</b> {hud.placesLeft === 1 ? 'offer' : 'offers'} open</span>
       </p>
       <Slots {session} slots={hud.slots} />
+      {#if hud.pistol}
+        <p class="rounds" class:empty={!hud.pistol.loaded}>
+          <span><b>{hud.pistol.loaded}</b> loaded</span> <span><b>{hud.pistol.reserve}</b> spare</span>
+          {#if !hud.pistol.loaded && hud.pistol.reserve && device !== 'touch' && hud.pistol.reloading === undefined}<small><kbd>{nameOf('reload', device)}</kbd>reload</small>{/if}
+        </p>
+      {/if}
       {#if hud.isWatched && !hud.offer}
         <p class="seen">
           <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9C7 0 21 0 27 9C21 18 7 18 1 9Z" /><circle cx="14" cy="9" r="4.5" /></svg>
@@ -68,6 +75,12 @@
       </svg>
     {/if}
 
+    {#if hud.pistol?.isAiming && !hud.offer}
+      <svg class="sight" class:empty={!hud.pistol.loaded} viewBox="-20 -20 40 40" aria-hidden="true">
+        <path d="M0 -16V-7M0 16V7M-16 0H-7M16 0H7" /><circle r="1.4" />
+      </svg>
+    {/if}
+
     <div class="centre">
       {#if hud.knockedOutFor}
         <p class="out" role="status">Knocked out. You wake in {Math.ceil(hud.knockedOutFor)}.</p>
@@ -75,6 +88,8 @@
         <div class="healing" role="status">Healing. Keep holding.<i><i style:width="{hud.healProgress * 100}%"></i></i></div>
       {:else if hud.searchProgress !== undefined}
         <div class="healing" role="status">Searching. Keep holding.<i><i style:width="{hud.searchProgress * 100}%"></i></i></div>
+      {:else if hud.pistol?.reloading !== undefined}
+        <div class="healing" role="status">Reloading<i><i style:width="{hud.pistol.reloading * 100}%"></i></i></div>
       {:else if hud.prompt}
         <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{hud.prompt.text}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}
@@ -127,6 +142,12 @@
   em { display: block; font-style: normal; font-size: 0.9rem; line-height: 1.25; margin-top: 0.3rem; }
   .counts { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
   .counts b { font-size: 1.15rem; }
+  .rounds { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
+  .rounds b { font-size: 1.15rem; }
+  .rounds small { flex-basis: 100%; color: var(--muted); }
+  .sight { position: fixed; inset: 0; margin: auto; width: 2.5rem; fill: #fff; stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+  .sight circle { stroke: none; }
+  .sight.empty { fill: var(--stop-light); stroke: var(--stop-light); }
   .seen {
     justify-self: start; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.6rem; font-weight: 650;
     background: var(--stop); text-shadow: none;

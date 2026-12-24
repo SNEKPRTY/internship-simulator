@@ -53,6 +53,20 @@
     const { controls } = session
     gait = controls.isOn('sprint') ? 'sprint' : controls.isOn('quiet') ? 'quiet' : undefined
   }, 60)
+  /** One tap raises the pistol and the next lowers it, so the thumb is free to look around and to fire. */
+  const toggleAim = (button: HTMLElement) => {
+    const { controls } = session
+    const flip = (event: PointerEvent) => {
+      event.preventDefault()
+      if (controls.isOn('heavy')) controls.release('heavy', 'touch-aim')
+      else controls.press('heavy', 'touch-aim')
+    }
+    button.addEventListener('pointerdown', flip)
+    return () => {
+      controls.release('heavy', 'touch-aim')
+      button.removeEventListener('pointerdown', flip)
+    }
+  }
   const hold = (action: PlayAction) => (button: HTMLElement) => {
     const { controls } = session
     const source = `touch-${action}`
@@ -89,7 +103,11 @@
     <button class="quiet" tabindex="-1" aria-pressed={gait === 'quiet'} {@attach hold('quiet')}>Quiet</button>
     <button class="sprint" tabindex="-1" aria-pressed={gait === 'sprint'} {@attach hold('sprint')}>Sprint</button>
     <button class="evade" tabindex="-1" {@attach hold('evade')}>Evade</button>
-    <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
+    {#if session.hud?.pistol}
+      <button class="heavy" tabindex="-1" aria-pressed={session.hud.pistol.isAiming} {@attach toggleAim}>Aim</button>
+    {:else}
+      <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
+    {/if}
     <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
     {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" {@attach hold('place')}>Radio</button>{/if}
     {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}

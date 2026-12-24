@@ -268,7 +268,7 @@ test('a gunshot carries as far as the caption says, and a reload stops when it i
 test('a hit sounds like the weapon that made it', () => {
   const { simulation } = follow()
   for (const inHand of [undefined, 'stapler', 'umbrella'] as const) {
-    simulation.state.interns.aaron.inHand = inHand
+    Object.assign(simulation.state.interns.aaron, { inHand, carrying: inHand ? [inHand] : [] })
     simulation.events.emit('hit', { intern: 'nia', by: 'aaron', damage: 10 })
   }
   expect(names()).toEqual(['hitLight', 'hitStapler', 'hitUmbrella'])
