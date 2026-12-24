@@ -4,6 +4,8 @@ export const missingFile = 'the missing file'
 export const offerScene = 'the offer'
 export const witnessScene = 'the witness'
 export const answerScene = 'the answer'
+export const accusedScene = 'the accused'
+export const partnerScene = 'another partner'
 export const coverScene = 'from cover'
 /** Short memories. */
 export const handoffScene = 'the messy handoff'

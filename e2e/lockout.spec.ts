@@ -49,12 +49,13 @@ test('J4 a player who stays is shut in with the gas', async ({ game, page }) => 
   await game.hold([])
   expect(later.interns.nia.room).toBe(room)
   expect(later.interns.nia.health).toBeLessThan(sealed.interns.nia.health)
-  await expect(page.getByText(words.gas)).toBeVisible()
+  await expect(page.getByText(words.shutIn)).toBeVisible()
 })
 
 test('J5 moving does not change a warning', async ({ game }) => {
-  await game.startFrom('before-warning', seedWhereMovingMatters('before-warning'))
-  const { warning } = await game.advanceUntil(state => !!state.warning, 5)
+  // Everyone needs time to leave their own room first, or the same room closes in every round.
+  await game.startFrom('normal', seedWhereMovingMatters('normal'))
+  const { warning } = await game.advanceUntil(state => !!state.warning, contractions[0].at + 5, 1_000)
   const moved = await game.walkInto(warning!.closing[0]!)
   expect(moved.interns.nia.room).toBe(warning!.closing[0])
   expect(closingIfChosenNow(moved)).not.toEqual(warning!.closing)

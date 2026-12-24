@@ -147,6 +147,13 @@ const truceLines = {
   marisol: ['NAME, we don’t have to do this. Truce until the next room shuts?', 'NAME, watch my back and I’ll watch yours. Until the next room shuts.', 'Hey, NAME. Truce? Until the next room shuts.'],
 } as const
 
+/** Two interns agree to leave each other alone until the next room seals. */
+export function makeTruce(world: World, by: Intern, to: Intern) {
+  setRegard(by, to.id, 'trusts')
+  setRegard(to, by.id, 'trusts')
+  dealingsOf(world).truces.push({ by: by.id, to: to.id, roomsOpen: world.state.open.length })
+}
+
 function offerTruces(world: World, dealings: Dealings) {
   const { state, random } = world
   const isUnderPressure = state.warning !== undefined || dealings.roomsOpen < 4
@@ -169,9 +176,7 @@ function offerTruces(world: World, dealings: Dealings) {
         continue
       }
       say(world, to, isProven ? 'You kept your word last time. Deal.' : 'Okay. Until the next room.')
-      setRegard(by, to.id, 'trusts')
-      setRegard(to, by.id, 'trusts')
-      dealings.truces.push({ by: by.id, to: to.id, roomsOpen: state.open.length })
+      makeTruce(world, by, to)
     }
 }
 

@@ -37,7 +37,7 @@ const actRules = {
   /** A beat to see the attack coming when they close in. */
   sizesUpFor: 0.5,
   /** The least and most seconds between a blow from whoever they fight and their answer. */
-  answersWithin: [0.3, 0.6],
+  answersWithin: [0.4, 0.8],
   /** Nobody asks who is there this soon after seeing somebody. */
   remembersFor: 15,
   seesHealsWithin: 9,
@@ -408,6 +408,9 @@ function runErrand({ world, rival, mind, seconds }: Turn): boolean {
   return step !== 'blocked'
 }
 
+/** Whoever waits for Nia's answer does not wander off after a noise. */
+const isMakingOffer = ({ world: { state: { offer } }, rival }: Turn) => offer.state === 'open' && offer.terms?.offeredBy === rival.id
+
 function glance({ world, rival, mind, seconds }: Turn) {
   const { now } = world.state
   if (!mind.glance || now >= mind.glance.until) {
@@ -494,6 +497,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (escape(turn)) return
   if (focus?.stance === 'fight' && fight(turn, focus)) return
   if (avoid(turn, focus)) return
+  if (isMakingOffer(turn) && runErrand(turn)) return
   if (rob(turn) || fetchHeal(turn) || checkLead(turn) || runErrand(turn)) return
   if (focus?.stance === 'follow' && shadow(turn, focus)) return
   if (!leave(turn, false) && !searchSupplies(turn)) stroll(turn)

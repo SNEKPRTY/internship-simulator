@@ -17,7 +17,7 @@ test('J10 a player who outlasts the others reaches HR', async ({ page, game }) =
   let state = await game.start(seed)
   for (const { keys, ticks } of moves) {
     // oxlint-disable no-await-in-loop -- Each move depends on the one before it.
-    if (state.screen === 'memory') await game.skipMemory()
+    if (state.screen === 'memory') await game.skipScenes()
     await game.hold(keys)
     state = await game.advance(millisecondsFor(ticks))
     // oxlint-enable no-await-in-loop
@@ -35,7 +35,9 @@ test('J11 a defeat gives its cause, and the keyboard alone restarts the round', 
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: words.getUp })).toBeFocused()
   await page.keyboard.press('Enter')
-  expect((await game.snapshot()).screen).toBe('playing')
+  // Getting up is a film, and Escape skips it.
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await game.snapshot()).screen).toBe('playing')
 
   // Stay in the closing room.
   const first = await game.load('before-warning')
