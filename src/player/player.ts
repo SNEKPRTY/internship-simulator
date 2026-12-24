@@ -2,6 +2,7 @@ import { isBusy } from '../combat/fighters.ts'
 import { walk } from '../interns/walk.ts'
 import { dropItem, handOf, loseItem, takeItem } from '../items/inventory.ts'
 import { itemNames, itemRules, withArticle } from '../items/rules.ts'
+import { hasOpenWay } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { Pickup } from '../simulation/types.ts'
 import { canAct, notify, type System, type World } from '../simulation/world.ts'
@@ -11,7 +12,7 @@ export const playerRules = { reach: 1.4, healSeconds: 2.5, healAmount: 45 } as c
 
 const pickupInReach = ({ state }: World): Pickup | undefined => {
   const { position: at } = state.interns.nia
-  return state.pickups.filter(({ takenBy, position }) => !takenBy && distance(position, at) <= playerRules.reach)
+  return state.pickups.filter(({ takenBy, position }) => !takenBy && distance(position, at) <= playerRules.reach && hasOpenWay(at, position, state))
     .toSorted((left, right) => distance(left.position, at) - distance(right.position, at))[0]
 }
 

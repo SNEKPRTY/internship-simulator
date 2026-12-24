@@ -2,6 +2,8 @@ import { nameOf } from '../combat/fighters.ts'
 import { roomNames } from '../office/office.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
+import { isLastingRegard, setRegard } from '../simulation/regards.ts'
+import { pick } from '../simulation/random.ts'
 import type { Intern, InternId } from '../simulation/types.ts'
 import { activeInterns, canAct, isKnockedOut, notify, type World } from '../simulation/world.ts'
 import { mindOf } from './mind.ts'
@@ -13,16 +15,18 @@ export const dealRules = {
   earshot: 7,
   /** Nia catches a line from this far away. */
   heardByNiaWithin: 14,
+  /** How often they ask at all when they could. */
+  asksShare: 0.6,
   /** How often somebody accepts a truce from a rival who has not proved anything yet. */
   acceptShare: 0.5,
   /** Celeste breaks a truce with a partner who is this many points of health behind her. */
-  betraysAt: 35,
+  betraysAt: 25,
   /** A voice carries to somebody Marisol noticed a little while ago, in sight or not. */
-  warnWithin: 8,
+  warnWithin: 11,
   remembersFor: 15,
   /** Whoever stands this close to somebody knocked out looks guilty. */
   looksGuiltyWithin: 3,
-  blameSeconds: 40,
+  blameSeconds: 60,
 } as const
 
 type Truce = { by: InternId; to: InternId; roomsOpen: number }
@@ -39,7 +43,7 @@ type Dealings = {
   told: Set<string>
   knockouts: Knockout[]
   /** Blame that came from an accusation. It fades, and it never replaces what the story set. */
-  blames: { holder: InternId; about: InternId; until: number }[]
+  blames: { holder: InternId; about: InternId; until: number; wrongAbout?: Knockout }[]
   /** The last blow on each intern, and who saw it. */
   lastBlows: Map<InternId, { by: InternId; seenBy: InternId[] }>
 }
@@ -67,17 +71,12 @@ function say(world: World, speaker: Intern, line: string) {
     notify(world, { kind: 'speech', text: `${nameOf(speaker.id)}: ${line}`, position: { ...speaker.position } })
 }
 
-function regard(holder: Intern, about: InternId, opinion: 'trusts' | 'blames' | undefined) {
-  const { [about]: _old, ...rest } = holder.regards ?? {}
-  holder.regards = opinion ? { ...rest, [about]: opinion } : rest
-}
-
 // ---- Truces ----
 
 function endTruce({ state: { interns } }: World, dealings: Dealings, truce: Truce) {
   dealings.truces.splice(dealings.truces.indexOf(truce), 1)
   for (const [holder, about] of [[truce.by, truce.to], [truce.to, truce.by]] as const)
-    if (interns[holder].regards?.[about] === 'trusts') regard(interns[holder], about, undefined)
+    if (interns[holder].regards?.[about] === 'trusts') setRegard(interns[holder], about, undefined)
 }
 
 /** A truce ends at the next seal, when a partner is hit by the other, or when Celeste sees a better deal. */
@@ -110,7 +109,7 @@ function keepOrBreak(world: World, dealings: Dealings, blows: readonly Blow[]) {
       continue
     }
     say(world, celeste!, `Sorry, ${nameOf(partner.id)}. The deal is off.`)
-    if (canAct(partner) && canHear(partner, celeste!, dealRules.earshot, open)) blame(world, dealings, partner, 'celeste')
+    if (canAct(partner) && canHear(partner, celeste!, dealRules.earshot, world.state)) blame(world, dealings, partner, 'celeste')
   }
 }
 
@@ -121,9 +120,15 @@ function repayNia(world: World, dealings: Dealings) {
   if (dealings.hasThankedNia || offer.choice !== 'back-accusation' || !canAct(celeste)) return
   dealings.hasThankedNia = true
   say(world, celeste, 'You backed me up, Nia. I owe you until the next room shuts.')
-  regard(celeste, 'nia', 'trusts')
+  setRegard(celeste, 'nia', 'trusts')
   dealings.truces.push({ by: 'celeste', to: 'nia', roomsOpen: open.length })
 }
+
+/** Each of them asks in their own way, but the terms are always the same. */
+const truceLines = {
+  celeste: ['NAME, truce? Just until the next room shuts.', 'NAME. We both want the next room. Truce until it shuts?', 'You’re more useful awake, NAME. Truce until the next room shuts?'],
+  marisol: ['NAME, we don’t have to do this. Truce until the next room shuts?', 'NAME, watch my back and I’ll watch yours. Until the next room shuts.', 'Hey, NAME. Truce? Until the next room shuts.'],
+} as const
 
 function offerTruces(world: World, dealings: Dealings) {
   const { state, random } = world
@@ -139,15 +144,16 @@ function offerTruces(world: World, dealings: Dealings) {
       if (by.regards?.[to.id] || to.regards?.[by.id]) continue
       if (by.id === 'celeste' && by.health - to.health >= dealRules.betraysAt) continue
       dealings.asked.add(pair)
-      say(world, by, `${nameOf(to.id)}, truce? Just until the next room shuts.`)
       const isProven = by.id === 'marisol' && dealings.sawMarisolKeep.has(to.id)
+      if (!isProven && random() >= dealRules.asksShare) continue
+      say(world, by, pick(random, truceLines[by.id === 'celeste' ? 'celeste' : 'marisol']).replace('NAME', nameOf(to.id)))
       if (!isProven && random() >= dealRules.acceptShare) {
         say(world, to, 'No. I can’t trust that.')
         continue
       }
       say(world, to, isProven ? 'You kept your word last time. Deal.' : 'Okay. Until the next room.')
-      regard(by, to.id, 'trusts')
-      regard(to, by.id, 'trusts')
+      setRegard(by, to.id, 'trusts')
+      setRegard(to, by.id, 'trusts')
       dealings.truces.push({ by: by.id, to: to.id, roomsOpen: state.open.length })
     }
 }
@@ -172,21 +178,42 @@ function shareWarning(world: World, dealings: Dealings) {
   }
 }
 
+/** Somebody who was attacked without a reason tells whoever they meet to look out. */
+function warnAboutAggressors(world: World, dealings: Dealings) {
+  const { interns, now } = world.state
+  const rivals = activeInterns(world).filter(each => isRival(each) && canAct(each))
+  for (const teller of rivals) {
+    for (const about of mindOf(teller, now).attackedBy) {
+      if (interns[about].outcome) continue
+      for (const listener of rivals) {
+        const key = `look out ${about} ${listener.id}`
+        if (listener === teller || listener.id === about || dealings.told.has(key)) continue
+        if (!isSureOf(teller, listener, now) || !isBesideOf(world, teller, listener, dealRules.talkWithin)) continue
+        dealings.told.add(key)
+        if (mindOf(listener, now).aggressors.has(about)) continue
+        mindOf(listener, now).aggressors.add(about)
+        say(world, teller, `${nameOf(listener.id)}, look out for ${nameOf(about)}. I did nothing and got hit.`)
+      }
+    }
+  }
+}
+
 // ---- Accusations ----
 
-function blame(world: World, dealings: Dealings, holder: Intern, about: InternId) {
+function blame(world: World, dealings: Dealings, holder: Intern, about: InternId, wrongAbout?: Knockout) {
+  if (isLastingRegard(holder, about)) return
   if (!isRival(holder) || holder.id === about || holder.regards?.[about] === 'blames') return
   if (holder.regards?.[about] === 'trusts' && !dealings.truces.some(({ by, to }) =>
     [by, to].includes(holder.id) && [by, to].includes(about))) return
-  regard(holder, about, 'blames')
-  dealings.blames.push({ holder: holder.id, about, until: world.state.now + dealRules.blameSeconds })
+  setRegard(holder, about, 'blames')
+  dealings.blames.push({ holder: holder.id, about, until: world.state.now + dealRules.blameSeconds, wrongAbout })
 }
 
 function forgive(world: World, dealings: Dealings, isOver: (entry: Dealings['blames'][number]) => boolean) {
   dealings.blames = dealings.blames.filter(entry => {
     if (!isOver(entry)) return true
     const holder = world.state.interns[entry.holder]
-    if (holder.regards?.[entry.about] === 'blames') regard(holder, entry.about, undefined)
+    if (holder.regards?.[entry.about] === 'blames') setRegard(holder, entry.about, undefined)
     return false
   })
 }
@@ -216,7 +243,7 @@ function rememberKnockouts(world: World, dealings: Dealings) {
  * did not see it believes them, unless somebody who saw it is there to say who it really was.
  */
 function accuse(world: World, dealings: Dealings) {
-  const { interns, now, open } = world.state
+  const { interns, now } = world.state
   const awake = activeInterns(world).filter(canAct)
   for (const knockout of dealings.knockouts) {
     const victim = interns[knockout.victim]
@@ -229,17 +256,34 @@ function accuse(world: World, dealings: Dealings) {
       knockout.accusedBy.add(finder.id)
       say(world, finder, `${nameOf(suspect.id)}, what did you do to ${nameOf(victim.id)}?`)
       const listeners = awake.filter(each => each !== suspect && isRival(each) &&
-        (each === finder || (!knockout.seenBy.has(each.id) && canHear(each, finder, dealRules.earshot, open))))
+        (each === finder || (!knockout.seenBy.has(each.id) && canHear(each, finder, dealRules.earshot, world.state))))
       const { by } = knockout
       const witness = by && by !== suspect.id && awake.find(each => isRival(each) && each.id !== by &&
-        knockout.seenBy.has(each.id) && canHear(finder, each, dealRules.earshot, open))
+        knockout.seenBy.has(each.id) && canHear(finder, each, dealRules.earshot, world.state))
       if (witness) say(world, witness, `No, I saw it. It was ${nameOf(by)}.`)
       for (const listener of listeners) {
         // They heard one account between them, so nobody accuses the same person again.
         knockout.accusedBy.add(listener.id)
-        blame(world, dealings, listener, witness ? by : suspect.id)
+        blame(world, dealings, listener, witness ? by : suspect.id, witness || by === suspect.id ? undefined : knockout)
       }
     }
+  }
+}
+
+/** A wrong claim holds until its believer meets somebody who saw what happened. */
+function correct(world: World, dealings: Dealings) {
+  const { interns, now } = world.state
+  for (const entry of dealings.blames.slice()) {
+    const { wrongAbout } = entry
+    const holder = interns[entry.holder]
+    if (!wrongAbout?.by || !canAct(holder)) continue
+    const { by, seenBy } = wrongAbout
+    const witness = activeInterns(world).find(each => isRival(each) && canAct(each) && each !== holder && each.id !== by &&
+      seenBy.has(each.id) && isBesideOf(world, each, holder, dealRules.talkWithin) && isSureOf(each, holder, now))
+    if (!witness) continue
+    say(world, witness, `It wasn’t ${nameOf(entry.about)}. ${witness.id === wrongAbout.victim ? `${nameOf(by)} did this to me` : `I saw ${nameOf(by)} do it`}.`)
+    forgive(world, dealings, each => each === entry)
+    blame(world, dealings, holder, by)
   }
 }
 
@@ -256,7 +300,9 @@ export function stepDealings(world: World, blows: readonly Blow[]): void {
   }
   forgive(world, dealings, ({ until }) => now >= until)
   accuse(world, dealings)
+  correct(world, dealings)
   repayNia(world, dealings)
   offerTruces(world, dealings)
   shareWarning(world, dealings)
+  warnAboutAggressors(world, dealings)
 }

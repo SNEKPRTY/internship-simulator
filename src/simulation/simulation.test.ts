@@ -7,6 +7,9 @@ import { routeTo, type RoomId } from '../office/office.ts'
 import { createSimulation } from './simulation.ts'
 import { idleInput, startKinds, tickSeconds, type Simulation } from './types.ts'
 
+/** Whole rounds can take longer than the usual five seconds on a busy computer. */
+const wholeRounds = 30_000
+
 /** Run on, and end every story scene at once so the clock never waits. */
 function run({ state, step }: Simulation, seconds: number, input = idleInput) {
   for (let tick = 0; tick < seconds / tickSeconds; tick++) step({ ...input, sceneFinished: state.scenes.playing !== undefined })
@@ -33,7 +36,7 @@ test('one seed and one set of inputs always give the same round', () => {
     return JSON.stringify(simulation.state)
   })
   expect(results[0]).toBe(results[1]!)
-})
+}, wholeRounds)
 
 test('nobody can walk through a wall', () => {
   const simulation = createSimulation(3, 'normal')

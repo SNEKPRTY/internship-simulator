@@ -31,7 +31,7 @@ const up = ({ x, z }: Point, y: number): Place => [x, y, z]
 
 /** How far a camera can go from here before something solid stops it. */
 function reach(state: GameState, from: Point, to: Point): Point {
-  const { standing } = barriersFor(state.open)
+  const { standing } = barriersFor(state)
   for (let step = 24; step > 0; step--) {
     const place = add(from, scale({ x: to.x - from.x, z: to.z - from.z }, step / 24))
     if (!standing.some(box => segmentTouches(from, place, box, roomForCamera))) return place
@@ -41,7 +41,7 @@ function reach(state: GameState, from: Point, to: Point): Point {
 
 /** Whether a camera here sees somebody, with no wall and nobody else in the way. */
 function isInView(state: GameState, from: Point, of: Point): boolean {
-  const { tall } = barriersFor(state.open)
+  const { tall } = barriersFor(state)
   if (tall.some(box => segmentTouches(from, of, box, 0.05))) return false
   return !Object.values(state.interns).some(({ position: { x, z }, outcome }) =>
     outcome !== 'escaped' && distance({ x, z }, of) > 0.1 &&
@@ -71,7 +71,7 @@ function pairShot(state: GameState, one: Point, other: Point, aspect: number): S
     ? reach(state, one, add(one, add(scale(way, -1.3), beside(way, side * 0.75))))
     : reach(state, middle, add(middle, add(scale(way, -0.35), beside(way, side * (metres * 0.55 + 1.7))))))
   const from = places
-    .filter(place => distance(place, middle) >= 1.2 && isInView(state, place, one) && isInView(state, place, other))
+    .filter(place => distance(place, middle) >= 1.2 && [one, middle, other].every(point => isInView(state, place, point)))
     .toSorted((left, right) => distance(right, middle) - distance(left, middle))[0]
   if (!from) return faceShot(state, other, one)
   return { from: up(from, 1.6), at: up(middle, 1.18), fov: 38, width: aspect < 1 ? 1.7 : metres + 0.8 }

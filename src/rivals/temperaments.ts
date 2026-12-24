@@ -41,7 +41,7 @@ export type Temperament = {
 export const temperaments: Record<RivalId, Temperament> = {
   // Ruthless. She looks for leverage, takes supplies first and strikes when the odds suit her.
   celeste: {
-    attitude: 'opportunist', ear: 1, noticesIn: 0.7, pause: 0.6, investigates: true, searchSeconds: 12,
+    attitude: 'opportunist', ear: 1, noticesIn: 0.7, pause: 0.6, investigates: true, searchSeconds: 8,
     lingers: [2, 4], leavesWith: 6, wantsHealBelow: 101, usesHealBelow: 45, retreatsBelow: 25,
     secondsBetweenStrikes: 1.7, chaseSeconds: 7, heavyShare: 0.4, evadeShare: 0.35, finishesEarly: true, temptedShare: 0.25, leavesBelow: 45,
     lines: {

@@ -30,7 +30,9 @@ export const doors: readonly Door[] = plan.portals.map(({ id, from, to, a, b }) 
 }))
 
 /** Clear glass between two rooms. It stops bodies, and only the wall under its sill hides anybody. */
-const windows = plan.windows.map(({ a, b }) => ({ a: toPoint(a), b: toPoint(b) }))
+export const windows: readonly Door[] = plan.windows.map(({ id, from, to, a, b }) => ({
+  id, between: [from as RoomId, to as RoomId], a: toPoint(a), b: toPoint(b),
+}))
 
 export const copierPosition: Point = { x: 19.25, z: 23.4 }
 /**
@@ -110,7 +112,9 @@ export type Barriers = {
   glazed: readonly Bounds[]
 }
 /** The open rooms alone, or with the doors that somebody has shut between them. A whole `GameState` fits. */
-export type Floor = readonly RoomId[] | { open: readonly RoomId[]; shutDoors?: readonly string[] }
+export type Floor = readonly RoomId[] | SeenFloor
+/** What sight and sound need. A bare list would forget the shut doors. */
+export type SeenFloor = { open: readonly RoomId[]; shutDoors?: readonly string[] }
 const isList = (floor: Floor): floor is readonly RoomId[] => Array.isArray(floor)
 export const openRoomsOf = (floor: Floor) => (isList(floor) ? floor : floor.open)
 export const shutDoorsOf = (floor: Floor): readonly string[] => (isList(floor) ? [] : floor.shutDoors ?? [])

@@ -22,7 +22,7 @@
 
 <!-- The picture behind this is the 3D view. -->
 <section class="film on-dark" data-menu aria-label="Cutscene">
-  <i class="bar top" aria-hidden="true"></i><i class="bar" aria-hidden="true"></i>
+  <i class="fade" aria-hidden="true"></i><i class="bar top" aria-hidden="true"></i><i class="bar" aria-hidden="true"></i>
   {@render children?.()}
   {#if place}<p class="place" class:raised={line}>{place}</p>{/if}
   <div class="live" class:asks={task} aria-live="polite">
@@ -41,6 +41,8 @@
 
 <style>
   .film { --bar: clamp(2.9rem, 9.5vh, 6rem); position: fixed; inset: 0; overflow: hidden; }
+  .fade { position: absolute; inset: 0; background: #000; pointer-events: none; animation: fade 0.8s ease-out both; }
+  @keyframes fade { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }
   .bar { position: absolute; inset: auto 0 0; height: var(--bar); background: #000; animation: close 0.7s ease-out both; }
   .bar.top { inset: 0 0 auto; }
   @keyframes close { from { height: 0; } }

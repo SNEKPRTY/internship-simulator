@@ -143,7 +143,9 @@ export class Sound {
         else if (source !== 'radio') this.#playAt('copier', position)
         else if (radio && radio.sounds <= 1) this.#playAt('radio', position)
       },
-      door: ({ intern, position, within }) => this.#playAt('doorSlide', position, within > 3 ? 1 : 0.45, intern),
+      door: ({ intern, position, within }) => this.#playAt('doorSlide', position, within > 3 ? 1 : 0.45, intern, within),
+      vault: ({ intern, position, hasLanded, within }) =>
+        this.#playAt(hasLanded ? 'stepHard' : 'evade', position, hasLanded ? 2 : 0.8, intern, within || undefined),
       drop: ({ intern }) => from('pickup', intern, 0.7),
       search: ({ intern, stage }) => stage === 'started' && from('pickup', intern, 0.6),
       warning: () => this.#announce('paWarning'),

@@ -13,10 +13,12 @@ import { temperaments, type RivalId } from './temperaments.ts'
 export const senseRules = {
   swingHeardWithin: 5, knockoutHeardWithin: 7,
   quietShare: 0.6, sprintShare: 1.6,
-  glimpse: 0.35, forgetsIn: 3,
+  glimpse: 0.35, forgetsIn: 2,
   /** How long somebody who slips out of view still counts as seen. */
   grace: 0.5,
   grudgeSeconds: 40,
+  /** A blow this soon after one from the other side is an answer, not an attack. */
+  answersWithin: 20,
   /** A sound this near to somebody just seen, this recently, is no news. */
   expectedWithin: 6, expectedFor: 8,
 } as const
@@ -46,8 +48,11 @@ export function listen(world: World): Heard {
     heard.noises.push({ at: { ...at }, room: roomOf(at), within, by, isAlarming })
   const makeAt = (id: InternId, within: number) => make(state.interns[id].position, within, id)
   events.on('step', ({ intern, gait, position }) => make(position, footstepRadius(state.interns[intern], gait), intern, false))
-  events.on('diversion', ({ position, within, by }) => make(position, within ?? copierRules.heardWithin, by))
+  events.on('diversion', ({ position, by, within }) => make(position, within ?? copierRules.heardWithin, by))
   events.on('door', ({ intern, position, within }) => make(position, within, intern, false))
+  events.on('vault', ({ intern, position, hasLanded, within }) => {
+    if (hasLanded) make(position, within, intern)
+  })
   events.on('swing', ({ intern, heavy }) => {
     makeAt(intern, senseRules.swingHeardWithin)
     heard.swings.push({ by: intern, isHeavy: heavy })
@@ -101,7 +106,15 @@ export function feelBlows(world: World, rival: Intern, mind: Mind, blows: readon
   for (const { victim, by } of blows) {
     const isMe = victim === rival.id
     const attacker = state.interns[by]
-    if (by === rival.id || attacker.outcome) continue
+    if (attacker.outcome) continue
+    const hasSeen = isMe || by === rival.id || mind.contacts.get(by)?.isConfirmed
+    if (hasSeen) mind.seenBlows.set(`${by}>${victim}`, state.now)
+    if (by === rival.id) continue
+    const wasProvoked = state.now - (mind.seenBlows.get(`${victim}>${by}`) ?? -Infinity) < senseRules.answersWithin
+    if (hasSeen && !wasProvoked) {
+      mind.aggressors.add(by)
+      if (isMe) mind.attackedBy.add(by)
+    }
     const caresForOthers = temperaments[rival.id as RivalId].attitude === 'neighbour'
     if (!isMe && !(caresForOthers && mind.contacts.get(by)?.isConfirmed)) continue
     mind.spared.delete(by)
