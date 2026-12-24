@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mannequinRig } from './mannequin.ts'
 import { PoseSolver, type Motion } from './pose.ts'
 
-const motions: Motion[] = ['idle', 'walk', 'quiet', 'sprint', 'aim', 'use', 'light', 'heavy', 'evade', 'hurt', 'knockedOut', 'surrender']
+const motions: Motion[] = ['idle', 'walk', 'quiet', 'sprint', 'aim', 'use', 'light', 'heavy', 'evade', 'vault', 'hurt', 'knockedOut', 'surrender']
 const speeds: Partial<Record<Motion, number>> = { walk: 3, quiet: 1.7, sprint: 5.4 }
 
 function settle(motion: Motion, seconds = 2) {

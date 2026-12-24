@@ -4,7 +4,7 @@ import type { Rig } from './pack.ts'
 
 export type Motion =
   | 'idle' | 'walk' | 'quiet' | 'sprint' | 'aim' | 'use'
-  | 'light' | 'heavy' | 'evade' | 'hurt' | 'knockedOut' | 'surrender'
+  | 'light' | 'heavy' | 'evade' | 'vault' | 'hurt' | 'knockedOut' | 'surrender'
 
 export type PoseInput = {
   motion: Motion
@@ -23,7 +23,7 @@ type Vec3 = [number, number, number]
 type Pose = Record<string, Vec3>
 
 const STRIDE = { quiet: 0.95, walk: 1.35, sprint: 2.5 }
-const LENGTH: Partial<Record<Motion, number>> = { light: 0.38, heavy: 0.75, evade: 0.45, hurt: 0.4 }
+const LENGTH: Partial<Record<Motion, number>> = { light: 0.38, heavy: 0.75, evade: 0.45, vault: 0.6, hurt: 0.4 }
 const { sin, cos, PI, min, max, exp } = Math
 const clamp01 = (x: number) => max(0, min(1, x))
 const ease = (x: number) => { const t = clamp01(x); return t * t * (3 - 2 * t) }
@@ -73,6 +73,9 @@ function action(motion: Motion, t: number, time: number): Pose {
         upperarm_l: [-0.6, 0, -0.2], lowerarm_l: [-1.4, 0, 0], thigh_l: [-0.5 * hit, 0, 0], calf_l: [0.6 * hit, 0, 0], thigh_r: [0.35 * hit, 0, 0] } }
     case 'evade': { const h = beat(t, 0.35); return { spine_01: [0.45 * h, 0, 0.28 * h], thigh_l: [-0.95 * h, 0, 0], calf_l: [1.35 * h, 0, 0], foot_l: [-0.4 * h, 0, 0],
       thigh_r: [-0.35 * h, 0, 0.25 * h], calf_r: [0.8 * h, 0, 0], foot_r: [-0.35 * h, 0, 0], upperarm_l: [-0.9 * h, 0, -0.1], lowerarm_l: [-1.6 * h, 0, 0], upperarm_r: [-0.7 * h, 0, 0.1], lowerarm_r: [-1.6 * h, 0, 0] } }
+    // One hand down on the obstacle, both knees up and through.
+    case 'vault': { const h = beat(t, 0.45); return { spine_01: [0.55 * h, 0, 0.2 * h], head: [-0.3 * h, 0, 0], upperarm_l: [-0.95 * h, 0, -0.35 * h], lowerarm_l: [-0.15, 0, 0],
+      upperarm_r: [0.5 * h, 0, 0.6 * h], lowerarm_r: [-0.9 * h, 0, 0], thigh_l: [-1.5 * h, 0, 0], calf_l: [1.6 * h, 0, 0], thigh_r: [-1.25 * h, 0, 0.35 * h], calf_r: [1.7 * h, 0, 0] } }
     case 'hurt': { const h = beat(t, 0.2); return { spine_03: [-0.3 * h, 0.25 * h, 0], head: [0.3 * h, 0.2 * h, 0], upperarm_l: [-0.6 * h, 0, -0.1], lowerarm_l: [-1.2 * h, 0, 0], upperarm_r: [0.3 * h, 0, 0.25 * h] } }
     case 'surrender': return { spine_03: [0.05, 0, 0], upperarm_l: [-0.25, 0, 1.25], lowerarm_l: [-0.2, 0, 1.45], upperarm_r: [-0.25, 0, -1.25], lowerarm_r: [-0.2, 0, -1.45] }
     // Lying on the back with one knee raised, so it never reads as standing.

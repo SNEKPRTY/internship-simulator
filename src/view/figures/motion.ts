@@ -13,7 +13,7 @@ export function createMotionReader() {
   let action: { motion: Motion; until: number; length: number } | undefined
 
   return function read(intern: Intern, now: number, seconds: number): PoseInput {
-    const { position, gait, outcome, knockedOutUntil, attackingUntil = 0, evadingUntil = 0, healProgress } = intern
+    const { position, gait, outcome, knockedOutUntil, attackingUntil = 0, evadingUntil = 0, vault, healProgress } = intern
     if (seconds > 0) {
       const travelled = last ? Math.hypot(position.x - last.x, position.z - last.z) : 0
       // Rules tick at their own rate, so smooth over frames. A restart or respawn is not a sprint.
@@ -29,11 +29,11 @@ export function createMotionReader() {
       action = undefined
       return { motion: 'knockedOut', speed: 0, injured }
     }
-    const until = Math.max(evadingUntil, attackingUntil)
+    const until = Math.max(evadingUntil, attackingUntil, vault?.endsAt ?? 0)
     if (until > now) {
       if (action?.until !== until) {
         const length = until - now
-        action = { motion: evadingUntil === until ? 'evade' : length > heavySeconds ? 'heavy' : 'light', until, length }
+        action = { motion: vault?.endsAt === until ? 'vault' : evadingUntil === until ? 'evade' : length > heavySeconds ? 'heavy' : 'light', until, length }
       }
       return { motion: action.motion, speed, injured, length: action.length, action: until }
     }

@@ -47,6 +47,9 @@ export function listen(world: World): Heard {
   events.on('step', ({ intern, gait, position }) => make(position, footstepRadius(state.interns[intern], gait), intern, false))
   events.on('diversion', ({ position, within }) => make(position, within ?? copierRules.heardWithin))
   events.on('door', ({ intern, position, within }) => make(position, within, intern, false))
+  events.on('vault', ({ intern, position, hasLanded, within }) => {
+    if (hasLanded) make(position, within, intern)
+  })
   events.on('swing', ({ intern, heavy }) => {
     makeAt(intern, senseRules.swingHeardWithin)
     heard.swings.push({ by: intern, isHeavy: heavy })

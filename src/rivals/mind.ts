@@ -25,7 +25,8 @@ export type Lead = {
   restsUntil?: number
 }
 
-export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; open: string }
+/** With `vaults`, the path ends beside a low obstacle, and that is the way over it. */
+export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; open: string; vaults?: Point }
 
 /** What a rival remembers. It is separate from the shared state, so nobody can read what only they know. */
 export type Mind = {

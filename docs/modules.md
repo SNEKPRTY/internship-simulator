@@ -39,6 +39,8 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 `src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Pass the whole state, not `state.open`, to `barriersFor`, `canSee`, `canHear` and `hasClearView`, or shut doors are ignored. Routes use `state.open`, because a rival opens the doors on its way.
 
+`src/vault/` carries anybody over the obstacles listed in `vaultables`. Start one with `beginVault`. The landing always finishes and is loud.
+
 ### Signs of use
 
 Crossing a doorway or running the copier emits `used` and leaves a trace. Call `leaveTrace` in `src/traces/traces.ts` for any new thing. Beside one, Nia reads how long ago somebody else used it, never who, in `state.reading`. `inspect` fires once for each check.

@@ -21,9 +21,9 @@ export function fighterOf(intern: Intern): Fighter {
   return fighter
 }
 
-/** Whether an attack, an evade or a stagger holds someone. They cannot walk or start anything else. */
+/** Whether an attack, an evade, a vault or a stagger holds someone. They cannot walk or start anything else. */
 export function isBusy({ state: { now } }: World, intern: Intern): boolean {
-  const ends = [intern.attackingUntil, intern.evadingUntil, fighterOf(intern).staggeredUntil]
+  const ends = [intern.attackingUntil, intern.evadingUntil, intern.vault?.endsAt, fighterOf(intern).staggeredUntil]
   return ends.some(end => end !== undefined && end > now)
 }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { uv } from 'three/tsl'
 import type { GameState, InternId } from '../../simulation/types.ts'
+import { liftAt } from '../../vault/vault.ts'
 import type { ViewPart } from '../view.ts'
 import { createMannequin, type Outfit } from './mannequin.ts'
 import { createMotionReader } from './motion.ts'
@@ -61,6 +62,7 @@ export async function openFigures(): Promise<ViewPart> {
         holder.visible = intern.outcome !== 'escaped'
         holder.position.set(intern.position.x, 0, intern.position.z)
         holder.rotation.y = intern.facing
+        figure.object.position.y = liftAt(intern.vault, now)
         figure.update(seconds, read(intern, now, seconds))
       }
     },
