@@ -9,7 +9,7 @@
 <main class="sheet" data-menu>
   <Mark />
   <h1>Internship Simulator</h1>
-  <p>Four interns wake in a sealed office. Two will leave with a return offer. You are Nia Brooks.</p>
+  <p>Four interns wake in a sealed office. Its rooms fill with gas one by one, and the last two interns inside get a return offer. Hide, bargain or fight. You are Nia Brooks.</p>
   <div class="actions push">
     {#if session.view === 'failed'}
       <p role="alert">This browser could not open the 3D view. Try a browser with WebGL 2.</p>

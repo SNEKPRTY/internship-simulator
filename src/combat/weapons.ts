@@ -1,7 +1,7 @@
 import { handOf, loseItem } from '../items/inventory.ts'
 import { endFor } from '../round/contest.ts'
 import { barriersFor } from '../simulation/geometry.ts'
-import { hasClearView } from '../simulation/perception.ts'
+import { hasClearView, hasOpenWay } from '../simulation/perception.ts'
 import { add, dot, facingOf, scale, segmentTouches, subtract } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
@@ -24,11 +24,12 @@ export function lower(intern: Intern): void {
   intern.isAiming = undefined
 }
 
-/** Where a round stops when it meets nobody. Low furniture is below the line. */
+/** Where a round stops when it meets nobody. Glass stops it, and low furniture is below the line. */
 function endOfLine(from: Point, heading: Point, world: World): Point {
-  const { tall } = barriersFor(world.state.open)
+  const { tall, glazed } = barriersFor(world.state)
+  const solid = [...tall, ...glazed]
   let [clear, blocked] = [0, pistol.range as number]
-  const isBlocked = (metres: number) => tall.some(box => segmentTouches(from, add(from, scale(heading, metres)), box))
+  const isBlocked = (metres: number) => solid.some(box => segmentTouches(from, add(from, scale(heading, metres)), box))
   if (!isBlocked(blocked)) return add(from, scale(heading, blocked))
   while (blocked - clear > 0.05) {
     const middle = (clear + blocked) / 2
@@ -59,7 +60,7 @@ export function shoot(world: World, shooter: Intern, aside = 0): boolean {
     const beside = Math.abs(gap.x * heading.z - gap.z * heading.x)
     const isInLine = other !== shooter && canAct(other) && ahead > 0 && ahead <= pistol.range && beside <= pistol.halfWidth
     const target = { position: other.position, isQuiet: other.gait === 'quiet' }
-    return isInLine && hasClearView(shooter.position, target, world.state.open) ? [{ other, ahead }] : []
+    return isInLine && hasClearView(shooter.position, target, world.state) && hasOpenWay(shooter.position, other.position, world.state) ? [{ other, ahead }] : []
   })
   const target = reached.toSorted((left, right) => left.ahead - right.ahead)[0]?.other
   const to = target ? { ...target.position } : endOfLine(from, heading, world)

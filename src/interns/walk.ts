@@ -22,7 +22,7 @@ export function walk(world: World, intern: Intern, towards: Point, wanted: Gait,
   intern.stamina = step.body.stamina
   stride.restedFor = step.body.restedFor
   if (step.gait === 'still') return
-  intern.position = keepClear(add(intern.position, scale(heading, step.metres)), barriersFor(world.state.open))
+  intern.position = keepClear(add(intern.position, scale(heading, step.metres)), barriersFor(world.state))
   intern.facing = facingOf(heading)
   intern.room = roomOf(intern.position)
   stride.walked += step.metres * push

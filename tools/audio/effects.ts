@@ -307,6 +307,13 @@ export const effects: Record<string, () => Signal> = {
       [rustle(485, 0.3, 1300), 0.06, 0.4],
     ]),
   'door-seal': seal,
+  // Rollers along a track, then the soft knock of the two leaves.
+  'door-slide': () =>
+    layered(0.75, [
+      [shape(filter(noise(0.5, rng(41)), 'bandpass', t => 500 + t * 900, 1.4), swell(0.16, 0.3, 0.5)), 0, 0.9],
+      [shape(filter(noise(0.45, rng(42)), 'highpass', () => 2600, 0.7), swell(0.1, 0.3, 0.45)), 0.02, 0.12],
+      [thump(0.22, 130, 70, 0.14), 0.4, 0.6],
+    ]),
   copier,
   radio,
   pickup: () =>

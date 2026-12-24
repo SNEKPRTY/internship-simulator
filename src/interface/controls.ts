@@ -117,11 +117,15 @@ export class Controls {
       this.release('heavy', `mouse-${event.button}`)
     }, options)
     window.addEventListener('contextmenu', event => this.mode === 'play' && event.preventDefault(), options)
+    // Browsers can report a big jump around the moment they lock the pointer.
+    let looksFrom = Infinity
     window.addEventListener('mousemove', event => {
       if (this.mode !== 'play' || this.device === 'touch') return
-      if (document.pointerLockElement === canvas || event.buttons) this.look(event.movementX, event.movementY, 0.0024)
+      const isLocked = document.pointerLockElement === canvas
+      if (isLocked ? event.timeStamp >= looksFrom : event.buttons) this.look(event.movementX, event.movementY, 0.0024)
     }, options)
-    document.addEventListener('pointerlockchange', () => {
+    document.addEventListener('pointerlockchange', event => {
+      looksFrom = document.pointerLockElement === canvas ? event.timeStamp + 200 : Infinity
       if (this.mode === 'play' && !document.pointerLockElement) this.#hands.onPause()
     }, options)
     return () => stop.abort()

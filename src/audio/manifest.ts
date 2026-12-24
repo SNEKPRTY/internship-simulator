@@ -50,6 +50,7 @@ export const CUES = {
   finishQuiet: cue('finish-quiet', 0.35, { heardWithin: 2.5, reach: 2 }),
   finishLoud: cue('finish-loud', 0.8, { heardWithin: 16, reach: 6 }),
   doorSeal: cue('door-seal', 0.85, { reach: 8 }),
+  doorSlide: cue('door-slide', 0.45, { heardWithin: 6, reach: 3, voices: 3 }),
   copier: cue('copier', 0.6, { heardWithin: 18, reach: 5, voices: 2 }),
   radio: cue('radio', 0.5, { heardWithin: 14, reach: 5, vary: 0, voices: 2 }),
   pickup: cue('pickup', 0.4, { heardWithin: 4 }),

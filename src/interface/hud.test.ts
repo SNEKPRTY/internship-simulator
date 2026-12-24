@@ -69,3 +69,37 @@ test('the pistol shows its rounds only while it is in the hand', () => {
   nia.inHand = 'ammo'
   expect(readHud(state).pistol).toBeUndefined()
 })
+
+test('a blow shows who struck for a moment, in both directions', () => {
+  const state = roundAt(1)
+  const { nia, celeste } = state.interns
+  nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
+  celeste.lastHit = { by: 'nia', at: state.now, heavy: true }
+  expect(readHud(state)).toMatchObject({ hitBy: { id: 'celeste', from: celeste.position }, struck: { id: 'celeste' } })
+  state.now += 5
+  expect(readHud(state)).toMatchObject({ hitBy: undefined, struck: undefined })
+})
+
+test('only somebody who is looking at the player counts as watching', () => {
+  const state = roundAt(1)
+  const { nia, aaron } = state.interns
+  aaron.position = { x: nia.position.x, z: nia.position.z - 4 }
+  Object.assign(aaron, { mood: 'confirmed', facing: 0 })
+  // Standing still would let the furniture between them hide her.
+  nia.gait = 'walk'
+  expect(readHud(state).watcher?.id).toBe('aaron')
+  aaron.facing = Math.PI
+  expect(readHud(state).watcher).toBeUndefined()
+})
+
+test('a shut room is a trap, and a finished round has no wake-up time', () => {
+  const state = roundAt(1)
+  const { nia } = state.interns
+  nia.knockedOutUntil = state.now + 17
+  expect(readHud(state)).toMatchObject({ isTrapped: false, knockedOutFor: 17 })
+  nia.outcome = 'dead'
+  state.open = state.open.filter(room => room !== nia.room)
+  const hud = readHud(state)
+  expect(hud.isTrapped).toBe(true)
+  expect(hud.knockedOutFor).toBeUndefined()
+})

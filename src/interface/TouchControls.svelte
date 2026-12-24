@@ -112,7 +112,7 @@
     {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" {@attach hold('place')}>Radio</button>{/if}
     {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}
   {/if}
-  {#if prompt && !session.hud?.offer}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.label ?? 'Hold'}</button>{/if}
+  {#if prompt && !session.hud?.offer}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.action === 'exit' && session.settings.gaitButtons === 'tap' ? 'Force' : prompt.label ?? 'Hold'}</button>{/if}
 </div>
 
 <style>

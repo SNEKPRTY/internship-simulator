@@ -37,6 +37,8 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 `src/items/` holds one shared pool of slots, shelves to search and the radio. Gain or lose an item only with `takeItem`, `loseItem`, `dropItem` or `giveItem`, so the slot limit and the hand stay right. `Pickup` can hold any item, so check `item`. For something on the action button, call `offerAction` in `src/player/action.ts`. It needs a new press of what the screen already showed.
 
+`src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Pass the whole state, not `state.open`, to `barriersFor`, `canSee`, `canHear` and `hasClearView`, or shut doors are ignored. Routes use `state.open`, because a rival opens the doors on its way.
+
 ### Signs of use
 
 Crossing a doorway or running the copier emits `used` and leaves a trace. Call `leaveTrace` in `src/traces/traces.ts` for any new thing. Beside one, Nia reads how long ago somebody else used it, never who, in `state.reading`. `inspect` fires once for each check.
@@ -47,7 +49,13 @@ Each rival runs through the same steps every tick: `senses.ts` updates what they
 
 A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what that rival perceived. Do not read another intern's position in a decision unless a contact, a sound or a blow gave it to them.
 
-Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time.
+`dealings.ts` is what they say to each other and to Nia: truces until the next room shuts, a warning about a closing room, blame for whoever stands over a body, and a witness who puts it right. It writes only `regards`, and it never replaces a regard that a story scene set.
+
+These limits are our own choices, not the design's:
+
+- Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time.
+- A rival gives up a chase after a few seconds, and leaves the first person they knock out time to wake and go.
+- They hesitate over somebody who is down before a finisher starts. Only Celeste uses one before the final pocket shrinks.
 
 ## View
 
@@ -57,6 +65,15 @@ Nobody hunts until the first room has sealed, so a new player gets a minute and 
 - `openFigures()` in `src/view/figures/figures.ts` draws the four interns by `InternId`.
 
 Load files with a relative address such as `office/rooms.bin`, because a preview may not sit at the root.
+
+## Cutscenes
+
+A scene waits in `state.scenes` until the story starts it, and only a playing scene stops the round clock. `src/interface/story/StoryScene.svelte` picks the screen for each name.
+
+- `src/view/story/film.ts` plays beats: a shot, where the camera ends up, and at most one line. `placeCamera` widens or moves a shot so that a phone still shows what it needs.
+- Scenes in the real rooms are in `live-scenes.ts`. `session.film` draws them, and `Look.shot`, `poses` and `healHeldBy` stage them without touching the round.
+- Memories have a set of their own in `night-set.ts` and `night-stage.ts`. `session.filmStage` draws it.
+- `Cutscene.svelte` holds the bars, the subtitle, Next and Skip. Buttons over things in the picture are its children.
 
 ## Sound
 
@@ -76,7 +93,7 @@ The PA's lines are in `src/audio/announcements.ts`, by the exact words of each n
 node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
-A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door, so keep windows in the dressing.
+A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
 
 ## Look of the screens
 

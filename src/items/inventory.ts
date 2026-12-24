@@ -46,7 +46,7 @@ export function giveItem(world: World, from: Intern, to: Intern, item: Item): bo
 /** Lay an item on the floor, where anybody can take it. */
 export function layItem({ state }: World, item: Item, at: Point): Pickup {
   const pickup: Pickup = {
-    id: `${item}-${state.pickups.length + 1}`, item, position: keepClear(at, barriersFor(state.open)),
+    id: `${item}-${state.pickups.length + 1}`, item, position: keepClear(at, barriersFor(state)),
     ...(item in itemRules.rounds && { rounds: itemRules.rounds[item as keyof typeof itemRules.rounds] }),
   }
   state.pickups.push(pickup)

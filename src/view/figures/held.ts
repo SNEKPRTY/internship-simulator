@@ -22,6 +22,7 @@ function makeFlash() {
 export function createHeldWeapon() {
   const object = new THREE.Group()
   object.matrixAutoUpdate = false
+  object.visible = false
   const models = new Map<Item, THREE.Group>()
   const flash = makeFlash()
   object.add(flash)
@@ -54,11 +55,11 @@ export function createHeldWeapon() {
     get isFlashing() {
       return flash.visible
     },
-    update(intern: Intern, rig: Rig, pose: PoseSolver, seconds: number) {
-      const hand = handOf(intern)
+    update(intern: Intern | undefined, rig: Rig, pose: PoseSolver, seconds: number) {
+      const hand = intern && handOf(intern)
       const item = hand && hand in tips ? hand : undefined
-      const isShot = item === 'pistol' && loaded !== undefined && intern.loaded === loaded - 1
-      loaded = item === 'pistol' ? intern.loaded : undefined
+      const isShot = item === 'pistol' && loaded !== undefined && intern?.loaded === loaded - 1
+      loaded = item === 'pistol' ? intern?.loaded : undefined
       flashLeft = isShot ? flashSeconds : Math.max(0, flashLeft - seconds)
       flash.visible = flashLeft > 0 && item === 'pistol'
       object.visible = item !== undefined

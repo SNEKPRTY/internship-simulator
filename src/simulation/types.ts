@@ -46,6 +46,8 @@ export type Intern = {
   endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' }
   /** From 0 to 1 while using a heal. */
   healProgress?: number
+  /** From 0 to 1 while forcing a hidden exit open. */
+  exitProgress?: number
   outcome?: Outcome
   /** Where the story would like a rival to go when nothing is more urgent. */
   errand?: Point
@@ -99,7 +101,7 @@ export type ThingKind = 'door' | 'copier' | 'shelf'
 export type Reading = { thing: string; kind: ThingKind; position: Point; secondsAgo?: number; text: string }
 /** Something the action button would do now, in plain words. */
 export type Prompt = {
-  action: 'take' | 'swap' | 'search' | 'diversion' | 'exit' | 'incapacitate' | 'talk'
+  action: 'take' | 'swap' | 'search' | 'diversion' | 'exit' | 'door' | 'incapacitate' | 'talk'
   text: string
   /** One word for a touch button. */
   label?: string
@@ -114,6 +116,10 @@ export type GameState = {
   warning?: Warning
   /** The next room on the player's way to safety, when their room is closing. */
   nextRoom?: RoomId
+  /** Doors that are shut but not sealed, by their id in the plan. Anybody in reach can open them. */
+  shutDoors?: string[]
+  /** When each door that opened again will shut by itself. Somebody in reach holds it. */
+  doorsShutAt?: Record<string, number>
   pickups: Pickup[]
   shelves?: Shelf[]
   radios?: Radio[]
@@ -186,8 +192,10 @@ export type GameEvents = {
   pickup: { intern: InternId; pickup: string }
   drop: { intern: InternId; pickup: string }
   search: { intern: InternId; shelf: string; stage: 'started' | 'stopped' | 'finished'; found?: Item }
-  /** Something noisy. The copier's own loudness counts when `within` is missing. */
-  diversion: { position: Point; within?: number; from?: 'copier' | 'radio' }
+  /** A noise that draws people. The copier's own loudness counts when `within` is missing. */
+  diversion: { position: Point; within?: number; from?: 'copier' | 'radio' | 'exit'; by?: InternId }
+  /** A door that moved. Nobody moved it when it shut by itself. */
+  door: { door: string; isShut: boolean; intern?: InternId; position: Point; within: number }
   /** Somebody finished using a door, the copier or a shelf. */
   used: { intern: InternId; thing: string; kind: ThingKind }
   /** Nia finished checking a thing for signs of use. `secondsAgo` is missing when there were none. */

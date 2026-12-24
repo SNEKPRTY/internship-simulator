@@ -4,7 +4,7 @@ import { isInGas } from '../lockout/pocket.ts'
 import type { RoomId } from '../office/office.ts'
 import { isNiaWatched, noticesSearch, stepsHeardWithin } from '../simulation/awareness.ts'
 import { doorCentre, doors, roomOf, rooms } from '../simulation/geometry.ts'
-import { hasClearView, soundDistance } from '../simulation/perception.ts'
+import { hasOpenWay, soundDistance } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { GameEvents, GameState, InternId, Point, Simulation } from '../simulation/types.ts'
 import { canAct } from '../simulation/world.ts'
@@ -151,9 +151,11 @@ export class Sound {
       // One recording covers the whole time a radio plays, so its later sounds only matter to rivals.
       diversion: ({ position, from: source }) => {
         const radio = source === 'radio' && state.radios?.find(each => distance(each.position, position) < 0.01)
-        if (source !== 'radio') this.#playAt('copier', position)
+        if (source === 'exit') this.#playAt('exitRattle', position)
+        else if (source !== 'radio') this.#playAt('copier', position)
         else if (radio && radio.sounds <= 1) this.#playAt('radio', position)
       },
+      door: ({ intern, position, within }) => this.#playAt('doorSlide', position, within > 3 ? 1 : 0.45, intern),
       drop: ({ intern }) => from('pickup', intern, 0.7),
       search: ({ intern, stage }) => stage === 'started' && from('pickup', intern, 0.6),
       warning: () => this.#announce('paWarning'),
@@ -182,8 +184,8 @@ export class Sound {
   /** Nia's own sounds stay centred. Everyone else's fade out where the rules say she stops hearing them. */
   #playAt(cue: CueName, position: Point, gain = 1, intern?: InternId, heardWithin: number = CUES[cue].heardWithin) {
     if (intern === 'nia') return this.#engine.play(cue, { gain, by: intern })
-    const { interns, open } = this.#simulation!.state
-    const share = soundDistance(interns.nia, { position, room: roomOf(position) }, open) / heardWithin
+    const { state } = this.#simulation!
+    const share = soundDistance(state.interns.nia, { position, room: roomOf(position) }, state) / heardWithin
     if (share < 1) this.#place(cue, position, gain * (1 - share ** 2), intern)
   }
 
@@ -193,8 +195,8 @@ export class Sound {
   }
 
   #isBlocked(position: Point) {
-    const { interns, open } = this.#simulation!.state
-    return !hasClearView(interns.nia.position, { position, isQuiet: false }, open)
+    const { state } = this.#simulation!
+    return !hasOpenWay(state.interns.nia.position, position, state)
   }
 
   #announce(cue: CueName) {

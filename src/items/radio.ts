@@ -1,8 +1,8 @@
 import { headingOf } from '../combat/fighters.ts'
-import { barriersFor, roomOf } from '../simulation/geometry.ts'
+import { barriersFor, roomOf, type Floor } from '../simulation/geometry.ts'
 import { canHear } from '../simulation/perception.ts'
 import { add, scale } from '../simulation/points.ts'
-import type { GameState, Intern, Point } from '../simulation/types.ts'
+import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, notify, type World } from '../simulation/world.ts'
 import { loseItem } from './inventory.ts'
 import { itemRules } from './rules.ts'
@@ -12,8 +12,8 @@ const halfWidth = 0.15
 const stepMetres = 0.1
 
 /** Where a radio slid along the floor stops: at full reach, or against the first thing in its way. */
-export function landingFrom({ open }: Pick<GameState, 'open'>, { position, facing }: Intern, towards = headingOf(facing)): Point {
-  const { standing } = barriersFor(open)
+export function landingFrom(floor: Floor, { position, facing }: Intern, towards = headingOf(facing)): Point {
+  const { standing } = barriersFor(floor)
   const step = scale(towards, stepMetres)
   let at = position
   for (let metres = stepMetres; metres <= rules.metres + 1e-6; metres += stepMetres) {
@@ -48,7 +48,7 @@ export function playRadios(world: World): void {
     if (!isDue) continue
     radio.sounds += 1
     events.emit('diversion', { position: { ...position }, within: rules.heardWithin, from: 'radio' })
-    if (sounds === 0 && canAct(nia) && canHear(nia, { position, room: roomOf(position) }, rules.heardWithin, state.open))
+    if (sounds === 0 && canAct(nia) && canHear(nia, { position, room: roomOf(position) }, rules.heardWithin, state))
       notify(world, { kind: 'sound', text: 'The radio starts to play.', position: { ...position } })
   }
   if (state.radios) state.radios = state.radios.filter(({ endsAt }) => endsAt > now)

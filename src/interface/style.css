@@ -55,6 +55,8 @@ canvas:focus { outline: none; }
   .sheet h1 { font-size: 2rem; }
   .sheet h2 { font-size: 1.6rem; }
   .button { min-height: 2.75rem; }
+  .actions { grid-template-columns: 1fr 1fr; }
+  .actions:has(> :nth-child(3)) > :first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 30rem) {
   .sheet { padding-inline: max(1.5rem, var(--edge-left)) max(1.5rem, var(--edge-right)); }
