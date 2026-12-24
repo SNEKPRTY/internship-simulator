@@ -64,7 +64,7 @@ function makeNoise(world: World, intern: Intern, exit: HiddenExit) {
   const { nia } = world.state.interns
   const position = { ...exit.position }
   world.events.emit('diversion', { position, by: intern.id })
-  if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state.open))
+  if (intern !== nia && canAct(nia) && canHear(nia, exit, copierRules.heardWithin, world.state))
     notify(world, { kind: 'sound', text: 'Somebody forces a panel loudly.', position })
 }
 
