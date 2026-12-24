@@ -3,7 +3,7 @@
   import FloorMap from './FloorMap.svelte'
   import { nameOfIntern } from '../story/words.ts'
   import { bearing, clock, sideOf } from './hud.ts'
-  import { isShown } from './moments.ts'
+  import { isShown, mostUseful } from './moments.ts'
   import OfferPanel from './OfferPanel.svelte'
   import type { Session } from './session.svelte.ts'
   import Slots from './Slots.svelte'
@@ -23,8 +23,9 @@
     return undefined
   })
   /** What the player has to know shows even when captions of sounds and voices are off. */
-  const captions = $derived(session.captions
-    .filter(caption => isShown(caption, session.settings.captions)).slice(-2))
+  const captions = $derived(mostUseful(
+    session.captions.filter(caption => isShown(caption, session.settings.captions)), hud?.prompt || hud?.offer || hint ? 1 : 2))
+  const watchWords = { attacks: 'is fighting you', watches: 'sees you', helps: 'is with you' }
   const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Press once') : hud?.prompt?.text)
   const hitTurn = $derived(hud?.hitBy && bearing(hud.player.position, hud.hitBy.from, yaw))
   const cueTurn = $derived(session.cue && hud && bearing(hud.player.position, session.cue.from, yaw))
@@ -52,17 +53,19 @@
         <span><b>{hud.placesLeft}</b> {hud.placesLeft === 1 ? 'offer' : 'offers'} open</span>
       </p>
       <Slots {session} slots={hud.slots} />
-      {#if hud.watcher && !hud.offer}
-        <p class="seen">
-          <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9C7 0 21 0 27 9C21 18 7 18 1 9Z" /><circle cx="14" cy="9" r="4.5" /></svg>
-          {nameOfIntern[hud.watcher.id]} sees you, {sideOf(bearing(hud.player.position, hud.watcher.position, yaw))}
-        </p>
-      {/if}
     </section>
 
     <div class="alerts">
       <Warning {hud} {yaw} />
       {#if hud.inGas}<p class="breathing" role="alert">{hud.isTrapped ? 'The doors are shut and the gas is in. There is no way out.' : 'You are breathing gas. Get out.'}</p>{/if}
+      {#if hud.hitBy && hitTurn !== undefined}<p class="word danger" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}</p>
+      {:else if hud.struck}<p class="word" role="status">You hit {nameOfIntern[hud.struck.id]}</p>
+      {:else if hud.watcher && !hud.offer && !hud.knockedOutFor}
+        <p class="word" class:danger={hud.watcher.manner === 'attacks'}>
+          <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9C7 0 21 0 27 9C21 18 7 18 1 9Z" /><circle cx="14" cy="9" r="4.5" /></svg>
+          {nameOfIntern[hud.watcher.id]} {watchWords[hud.watcher.manner]}, {sideOf(bearing(hud.player.position, hud.watcher.position, yaw))}
+        </p>
+      {/if}
     </div>
 
     <button class="map" aria-label="Open the floor plan" tabindex="-1" onclick={() => (session.isMapLarge = true)}>
@@ -87,8 +90,6 @@
     {/if}
 
     <div class="centre">
-      {#if hud.hitBy && hitTurn !== undefined}<p class="blow-by" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}</p>
-      {:else if hud.struck}<p class="struck" role="status">You hit {nameOfIntern[hud.struck.id]}</p>{/if}
       {#if hud.knockedOutFor}
         <p class="out" role="status">Knocked out. You wake in {Math.ceil(hud.knockedOutFor)}.</p>
       {:else if hud.healProgress !== undefined}
@@ -151,12 +152,11 @@
   .touch .more { display: none; }
   .counts { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
   .counts b { font-size: 1.15rem; }
-  .seen {
-    justify-self: start; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.6rem; font-weight: 650;
-    background: var(--stop); text-shadow: none;
-  }
-  .seen svg { width: 1.6rem; fill: #fff; }
-  .seen circle { fill: var(--stop); }
+  /* Who looks at the player and who struck. It stays at the top, clear of Nia and of the thumbs. */
+  .word { justify-self: center; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.7rem; font-weight: 650; background: var(--glass); }
+  .word.danger { background: var(--stop); }
+  .word svg { width: 1.6rem; fill: currentColor; }
+  .word circle { fill: #17211d; }
   .alerts { grid-area: alerts; display: grid; gap: 0.5rem; align-content: start; }
   .breathing { padding: 0.5rem 0.9rem; background: var(--gas); color: #1c2204; font-weight: 700; text-align: center; }
   .map {
@@ -172,8 +172,6 @@
   /* Without movement the cues hold still until they go. */
   :global(.less-motion) .cue { animation: none !important; }
   @media (prefers-reduced-motion: reduce) { .cue { animation: none !important; } }
-  .blow-by, .struck { padding: 0.35rem 0.8rem; font-size: 1.15rem; font-weight: 700; background: var(--stop); }
-  .struck { background: var(--glass); }
   @keyframes cue { 70% { opacity: 1; } 100% { opacity: 0; } }
   .centre { grid-area: 1 / 2 / -1 / 3; display: grid; gap: 0.75rem; justify-items: center; align-content: end; text-align: center; }
   .prompt, .hint, .out, .healing { padding: 0.5rem 0.9rem; background: var(--glass); }
@@ -233,8 +231,10 @@
   @media (max-width: 40rem) {
     .touch .centre { padding-bottom: 15.2rem; }
     /* The button already says it, and a blow matters more. */
-    .touch .blow-by ~ .prompt { display: none; }
+    .touch .alerts:has(.danger) ~ .centre .prompt { display: none; }
   }
+  /* The two people the offer is about stay in the picture. */
+  @media (min-width: 64rem) { .offered .centre { grid-column: 2 / -1; justify-self: end; width: 28rem; } }
   /* An offer needs reading, so the fighting buttons step aside for it and the words say it once. */
   .touch.offered .captions { display: none; }
   @media (max-width: 40rem) { .touch.offered .centre { padding-bottom: 7.5rem; } .touch.offered .map { visibility: hidden; } }

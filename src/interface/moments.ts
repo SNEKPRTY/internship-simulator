@@ -1,4 +1,4 @@
-import type { Notice } from '../simulation/types.ts'
+import type { Intern, Notice } from '../simulation/types.ts'
 import { handoffScene, missingFile, saturdayScene } from '../story/missing-file.ts'
 import type { Phase } from './session.svelte.ts'
 
@@ -10,6 +10,16 @@ export const isShown = ({ kind }: Pick<Caption, 'kind'>, hasCaptions: boolean) =
 /** The newest lines. A line that will not show never pushes out one that does. */
 export const addCaption = (before: readonly Caption[], caption: Caption, hasCaptions: boolean): Caption[] =>
   [...before.filter(({ text }) => text !== caption.text), caption].filter(each => isShown(each, hasCaptions)).slice(-3)
+
+/** The lines there is room for. Sounds give way first, because a direction cue shows them too. */
+export function mostUseful(captions: readonly Caption[], room: number): Caption[] {
+  const kept = new Set(captions.toReversed().toSorted((a, b) => Number(a.kind === 'sound') - Number(b.kind === 'sound')).slice(0, room))
+  return captions.filter(caption => kept.has(caption))
+}
+
+/** Whether a blow has just undone Nia's work on a hidden exit. */
+export const hasLostGrip = (before: number | undefined, { exitProgress = 0, lastHit }: Intern, now: number) =>
+  before !== undefined && exitProgress < before && lastHit !== undefined && now - lastHit.at < 0.1
 
 const memories = new Set<string | undefined>([missingFile, handoffScene, saturdayScene])
 

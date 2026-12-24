@@ -90,3 +90,18 @@ test('a shut room is a trap, and a finished round has no wake-up time', () => {
   expect(hud.isTrapped).toBe(true)
   expect(hud.knockedOutFor).toBeUndefined()
 })
+
+test('somebody who fights the player stands out from one who only looks', () => {
+  const state = roundAt(1)
+  const { nia, aaron } = state.interns
+  aaron.position = { x: nia.position.x, z: nia.position.z - 1.8 }
+  Object.assign(aaron, { mood: 'confirmed', facing: 0 })
+  nia.gait = 'walk'
+  expect(readHud(state).watcher?.manner).toBe('watches')
+  state.offer.partner = 'aaron'
+  expect(readHud(state).watcher?.manner).toBe('helps')
+  nia.lastHit = { by: 'aaron', at: state.now, heavy: false }
+  expect(readHud(state).watcher?.manner).toBe('attacks')
+  state.now += 10
+  expect(readHud(state).watcher?.manner).toBe('helps')
+})
