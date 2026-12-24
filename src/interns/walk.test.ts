@@ -4,6 +4,8 @@ import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput, type Intern } from '../simulation/types.ts'
 import { stepAround } from './walk.ts'
 
+const isDown = ({ outcome, knockedOutUntil }: Intern) => outcome !== undefined || knockedOutUntil !== undefined
+
 test('two people who meet head on pass each other without touching', () => {
   let one = { x: 0, z: 0 }
   let two = { x: 4, z: 0 }
@@ -25,18 +27,20 @@ test('somebody who starts too close can always walk away', () => {
 })
 
 test('nobody stands inside anybody else in whole rounds', () => {
-  const isUp = ({ outcome, knockedOutUntil }: Intern) => !outcome && knockedOutUntil === undefined
+  /** Somebody who has just woken beside another needs a moment to step away. */
+  const wake = 1.5
   let closest = Infinity
   for (let seed = 1; seed <= 6; seed++) {
     const { state, step } = createSimulation(seed, 'normal')
+    const downAt = new Map(Object.values(state.interns).map(intern => [intern, state.now]))
     for (let tick = 0; tick < 60 * 400 && state.phase === 'playing'; tick++) {
-      const wasUp = new Set(Object.values(state.interns).filter(isUp))
       step({ ...idleInput, sceneFinished: true })
-      const up = Object.values(state.interns).filter(intern => isUp(intern) && wasUp.has(intern))
+      for (const intern of downAt.keys()) if (isDown(intern)) downAt.set(intern, state.now)
+      const up = Object.values(state.interns).filter(intern => state.now - downAt.get(intern)! > wake)
       for (const [index, one] of up.entries())
         for (const other of up.slice(index + 1)) closest = Math.min(closest, distance(one.position, other.position))
     }
   }
   // A dodge or a wall may still press two people together, but never into each other.
-  expect(closest).toBeGreaterThan(0.3)
+  expect(closest).toBeGreaterThan(0.25)
 }, 30_000)

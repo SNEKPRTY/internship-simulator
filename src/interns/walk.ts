@@ -11,16 +11,18 @@ const strides = new WeakMap<Intern, Stride>()
 
 /** The least space between two people who are on their feet. A body on the floor can be stepped over. */
 const personalSpace = 0.55
+/** How far apart one step brings two people who are too close, such as after one wakes beside the other. */
+const makesRoom = 0.02
 /** Two people who meet head on each give way to one side, so neither stands still. */
 const giveWay = 0.35
 
-/** Turn a step into somebody aside, around them. People who already stand closer only may not get closer still. */
+/** Turn a step into somebody aside, around them. People who already stand closer part a little with every step. */
 export function stepAround(from: Point, to: Point, others: readonly Point[]): Point {
   let next = to
   for (const other of others) {
     const now = distance(from, other)
-    const space = Math.min(personalSpace, now)
-    if (space === 0 || distance(next, other) >= space) continue
+    const space = Math.min(personalSpace, now + makesRoom)
+    if (now === 0 || distance(next, other) >= space) continue
     const away = scale(subtract(from, other), 1 / now)
     const side = { x: -away.z, z: away.x }
     const step = subtract(next, from)
