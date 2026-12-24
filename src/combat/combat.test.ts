@@ -505,7 +505,7 @@ test('one hold beside the copier runs it and takes nobody out', () => {
   hold(0.1, false)
   expect(state.prompt?.action).toBe('diversion')
   hold(wholeHold, true)
-  expect(state.copierRanAt).toBeDefined()
+  expect(state.copierRuns?.G4).toBeDefined()
   expect(celeste.outcome).toBeUndefined()
 })
 

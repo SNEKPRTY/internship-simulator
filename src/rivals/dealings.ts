@@ -156,7 +156,7 @@ export function makeTruce(world: World, by: Intern, to: Intern) {
 
 function offerTruces(world: World, dealings: Dealings) {
   const { state, random } = world
-  const isUnderPressure = state.warning !== undefined || dealings.roomsOpen < 4
+  const isUnderPressure = state.warning !== undefined || dealings.roomsOpen < state.roundRooms.length
   if (!isUnderPressure || state.open.length < 2 || state.offer.state === 'open') return
   const rivals = activeInterns(world).filter(each => isRival(each) && canAct(each))
   for (const by of rivals.filter(({ id }) => id === 'celeste' || id === 'marisol'))

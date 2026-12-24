@@ -339,7 +339,7 @@ test('the copier brings the messy handoff once, and only when Nia is there to se
   for (const [place, played] of [[{ x: 19, z: 21 }, [handoffScene]], [{ x: 4, z: 9 }, []]] as const) {
     const simulation = openStory('normal')
     put(simulation, 'nia', place)
-    simulation.state.copierRanAt = 0
+    simulation.state.copierRuns = { G4: { at: 0, by: 'nia' } }
     expect(throughScenes(simulation, offerRules.learnsAfter + 3)).toEqual([...played])
   }
 })

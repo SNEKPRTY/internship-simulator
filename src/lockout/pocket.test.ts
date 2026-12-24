@@ -4,8 +4,10 @@ import { barriersFor, internRadius, roomOf, rooms } from '../simulation/geometry
 import { distance } from '../simulation/points.ts'
 import { createStillRound } from './still-round.ts'
 import { idleInput, tickSeconds, type InternId, type Point, type Simulation } from '../simulation/types.ts'
-import { isInGas, pocketRules } from './pocket.ts'
-import { contractions } from './schedule.ts'
+import { oneFloor } from './pacing.ts'
+import { isInGas } from './pocket.ts'
+
+const { contractions, pocket: times } = oneFloor
 
 const step = (simulation: Simulation, seconds: number) => {
   for (let tick = 0; tick < seconds / tickSeconds; tick++) simulation.step(idleInput)
@@ -47,7 +49,7 @@ test.each(['G1', 'G2', 'G3', 'G4'] as RoomId[])('the safe pocket in %s starts ar
 
 test('no pocket exists while two rooms are open', () => {
   const simulation = createStillRound(7, 'normal')
-  step(simulation, contractions[1].at + contractions[1].lead + 1)
+  step(simulation, contractions[1]!.at + contractions[1]!.lead + 1)
   expect(simulation.state.pocket).toBeUndefined()
 })
 
@@ -55,11 +57,11 @@ test('the pocket waits, then shrinks slower than the slowest injured intern', ()
   const simulation = inLastRoom('G1')
   const pocket = simulation.state.pocket!
   const whole = pocket.radius
-  step(simulation, pocketRules.waitSeconds - 1)
+  step(simulation, times.waitSeconds - 1)
   expect(pocket.radius).toBe(whole)
   step(simulation, 11)
   expect(pocket.radius).toBeLessThan(whole)
-  expect(whole / pocketRules.shrinkSeconds).toBeLessThan(1.7 * 0.7 * 0.5)
+  expect(whole / times.shrinkSeconds).toBeLessThan(1.7 * 0.7 * 0.5)
 })
 
 test('gas hurts only those outside the pocket', () => {
@@ -78,7 +80,7 @@ test('a round where nobody dies still ends, and the last two near the middle are
   const { state } = simulation
   const { centre } = state.pocket!
   for (const [index, id] of everyone.entries()) place(simulation, id, { x: centre.x + index * 0.5, z: centre.z })
-  step(simulation, pocketRules.waitSeconds + pocketRules.shrinkSeconds + 6)
+  step(simulation, times.waitSeconds + times.shrinkSeconds + 6)
   expect(state.phase).toBe('won')
   expect(everyone.map(id => state.interns[id].outcome)).toEqual(['released', 'released', 'dead', 'dead'])
 })
@@ -88,7 +90,7 @@ test('dying outside the pocket is a loss to gas', () => {
   const { state } = simulation
   for (const id of everyone) place(simulation, id, state.pocket!.centre)
   place(simulation, 'nia', corner.G1!)
-  step(simulation, pocketRules.waitSeconds + pocketRules.shrinkSeconds)
+  step(simulation, times.waitSeconds + times.shrinkSeconds)
   expect(state).toMatchObject({ phase: 'lost', lostTo: 'gas' })
 })
 

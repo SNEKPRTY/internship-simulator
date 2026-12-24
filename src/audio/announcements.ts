@@ -1,5 +1,5 @@
-import { contractions, warningRules } from '../lockout/schedule.ts'
-import { pocketRules } from '../lockout/pocket.ts'
+import { oneFloor } from '../lockout/pacing.ts'
+import { warningRules } from '../lockout/schedule.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
 
 const groundRooms = ['G1', 'G2', 'G3', 'G4'] as const satisfies readonly RoomId[]
@@ -14,11 +14,11 @@ export const opening = 'opening'
 export const announcements: Readonly<Record<string, string>> = {
   ...Object.fromEntries(
     groundRooms.flatMap(room => [
-      [`Great work, team! ${roomNames[room]} will close in ${contractions[0].lead} seconds. Please move along.`, `warning-${room}`],
+      [`Great work, team! ${roomNames[room]} will close in ${oneFloor.contractions[0].lead} seconds. Please move along.`, `warning-${room}`],
       [`Final call! ${roomNames[room]} will close in ${warningRules.finalCall} seconds.`, `final-${room}`],
       [`Now closed: ${roomNames[room]}. Thank you for being a team player.`, `closed-${room}`],
       [
-        `Too many interns are still here. In ${pocketRules.waitSeconds} seconds, the safe area in ${roomNames[room]} will shrink. Please follow the clean air.`,
+        `Too many interns are still here. In ${oneFloor.pocket.waitSeconds} seconds, the safe area in ${roomNames[room]} will shrink. Please follow the clean air.`,
         `pocket-${room}`,
       ],
     ]),

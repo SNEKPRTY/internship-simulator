@@ -137,10 +137,8 @@ export type GameState = {
   vaultLanding?: Point
   exits?: HiddenExit[]
   pocket?: Pocket
-  /** When the copier last ran, on the round clock. */
-  copierRanAt?: number
-  /** Who ran it. Only the rules may use this; a clue or a message never names them. */
-  copierRanBy?: InternId
+  /** The last run of each copier, on the round clock. Only the rules may use who ran it; a clue or a message never names them. */
+  copierRuns?: Partial<Record<RoomId, { at: number; by: InternId }>>
   /** When somebody other than Nia last used each door, copier or shelf, on the round clock. */
   traces?: Record<string, number>
   reading?: Reading

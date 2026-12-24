@@ -2,6 +2,7 @@ import { advanceContest } from '../round/contest.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
 import { activeInterns, notify, type System } from '../simulation/world.ts'
 import { issueWarning } from './lockout.ts'
+import { pacingFor } from './pacing.ts'
 import { stepPocket } from './pocket.ts'
 
 /**
@@ -14,20 +15,15 @@ export const warningRules = {
   reserve: { walk: 12, quiet: 5 },
   finalCall: 10,
 } as const
-const lead = 30
 
-/** When each warning comes and how many rooms stay open after it. Playtests set the final times. */
-export const contractions = [
-  { at: 60, keep: 3, lead },
-  { at: 150, keep: 2, lead },
-  { at: 240, keep: 1, lead },
-] as const
+const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })
+const namesOf = (closing: readonly RoomId[]) => listed.format(closing.map(room => roomNames[room]))
 
-const namesOf = (rooms: readonly RoomId[]) => rooms.map(room => roomNames[room]).join(' and ')
-
+/** Warn, seal and shrink, at the times that fit the size of the office this round began with. */
 export const stepLockout: System = (world, _input, seconds) => {
   const { state } = world
-  const next = contractions.find(({ keep }) => keep < state.open.length)
+  const { contractions: steps, pocket } = pacingFor(state.roundRooms.length)
+  const next = steps.find(({ keep }) => keep < state.open.length)
   if (next && !state.warning && state.now >= next.at) {
     const open = new Set(state.open)
     const crowd = activeInterns(world).map(intern => intern.room).filter(room => open.has(room))
@@ -37,7 +33,7 @@ export const stepLockout: System = (world, _input, seconds) => {
     world.events.emit('warning', { rooms: closing })
   }
   const { warning, now } = state
-  advanceContest(world, seconds, stepPocket(world, seconds))
+  advanceContest(world, seconds, stepPocket(world, seconds, pocket))
   if (warning) {
     const finalCallAt = warning.sealsAt - warningRules.finalCall
     if (now < finalCallAt && state.now >= finalCallAt)

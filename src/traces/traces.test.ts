@@ -95,7 +95,7 @@ test('she reads the thing beside her, not one behind a wall', () => {
   run(1)
   expect(state.reading?.thing).toBe('door G1-G2')
   // The copier stands behind the mailroom shelf from here.
-  state.copierRanAt = state.now
+  state.copierRuns = { G4: { at: state.now, by: 'nia' } }
   place('nia', { x: 13.6, z: 23 })
   run(1)
   expect(state.reading).toBeUndefined()
@@ -105,7 +105,7 @@ test('the copier shows that a rival ran it, once', () => {
   const { state, place, run, world } = round()
   const used: string[] = []
   world.events.on('used', ({ intern, kind }) => used.push(`${intern} ${kind}`))
-  Object.assign(state, { copierRanAt: state.now, copierRanBy: 'marisol' })
+  Object.assign(state, { copierRuns: { G4: { at: state.now, by: 'marisol' } } })
   run(1)
   expect(used).toEqual(['marisol copier'])
   place('nia', { x: copierPosition.x, z: copierPosition.z - 0.9 })

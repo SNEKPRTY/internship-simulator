@@ -40,10 +40,9 @@ function makePrints(at: Point, way: Point, material: THREE.Material, sole: THREE
 export function openTraces(): ViewPart {
   const group = new THREE.Group()
   const sole = new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2).scale(0.11, 1, 0.29)
-  const all = things.map(({ id, kind, position }) => {
+  const all = things.map(({ id, position, front }) => {
     const material = new THREE.MeshBasicMaterial({ color: 0xe4efe2, transparent: true, opacity: 0, depthWrite: false })
-    // People stand in front of a machine or a shelf, not inside it.
-    const at = kind === 'copier' ? { x: position.x, z: position.z - 0.85 } : position
+    const at = front ?? position
     const prints = makePrints(at, wayPast(id), material, sole)
     group.add(prints)
     return { id, at, prints, material }

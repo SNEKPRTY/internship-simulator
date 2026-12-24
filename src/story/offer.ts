@@ -454,7 +454,8 @@ function watchForMoments(world: World, memory: Memory): void {
   const { state } = world
   const { nia } = state.interns
   if (!canAct(nia)) return
-  const hasRun = state.copierRanAt !== undefined && state.now - state.copierRanAt >= offerRules.learnsAfter
+  const run = state.copierRuns?.G4
+  const hasRun = run !== undefined && state.now - run.at >= offerRules.learnsAfter
   if (hasRun && distance(nia.position, copierPosition) <= offerRules.seesCopierWithin)
     state.scenes = queueScene(state.scenes, handoffScene)
   if (state.scenes.played.includes(coverScene) || state.offer.state === 'open') return

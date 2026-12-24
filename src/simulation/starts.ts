@@ -1,5 +1,5 @@
 import { roomIds, type RoomId } from '../office/office.ts'
-import { contractions } from '../lockout/schedule.ts'
+import { oneFloor } from '../lockout/pacing.ts'
 import { mindOf } from '../rivals/mind.ts'
 import { survivalSlots } from '../round/round.ts'
 import { stockShelves } from '../items/shelves.ts'
@@ -37,7 +37,7 @@ export function startState(seed: number, start: StartKind, random: Random): Game
   }
   const { nia, celeste, aaron, marisol } = state.interns
   if (start === 'severely-injured' || start === 'before-warning-severe') Object.assign(nia, { health: 30, stamina: 0 })
-  if (start === 'before-warning' || start === 'before-warning-severe') state.now = contractions[0].at - 2
+  if (start === 'before-warning' || start === 'before-warning-severe') state.now = oneFloor.contractions[0].at - 2
   if (start === 'before-offer') {
     Object.assign(state.pickups[0]!, { takenBy: 'celeste', seenTakenBy: ['marisol'] })
     celeste.carrying.push('heal')
