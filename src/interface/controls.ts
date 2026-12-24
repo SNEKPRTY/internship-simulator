@@ -49,7 +49,6 @@ const names: Record<string, Record<Device, string>> = {
   place: { keyboard: 'F', gamepad: '↑', touch: 'Radio' },
   map: { keyboard: 'M', gamepad: 'Y', touch: 'Floor plan' },
   pause: { keyboard: 'Esc or P', gamepad: 'Start', touch: 'Pause' },
-  skip: { keyboard: 'Esc', gamepad: 'B', touch: 'Skip' },
   'back-accusation': { keyboard: '1', gamepad: '↑', touch: '' },
   'limited-account': { keyboard: '2', gamepad: '←', touch: '' },
   'ask-witness': { keyboard: '3', gamepad: '→', touch: '' },
@@ -79,7 +78,6 @@ export class Controls {
   #latched = new Set<Tapped>()
   #toggled = new Set<Gait>()
   #choice: OfferChoice | undefined
-  #skipping = new Set<string>()
   #padBefore: boolean[] = []
   #padStick = { right: 0, forward: 0 }
   #padMenuAt = 0
@@ -101,7 +99,6 @@ export class Controls {
     window.addEventListener('keyup', event => {
       const action = keys[event.code]
       if (action) this.release(action, event.code)
-      this.#skipping.delete(event.code)
     }, options)
     window.addEventListener('blur', () => {
       this.releaseAll()
@@ -113,8 +110,11 @@ export class Controls {
     })
     canvas.addEventListener('mousedown', event => {
       if (this.mode !== 'play' || this.device === 'touch') return
-      if (document.pointerLockElement !== canvas && !this.#isLockRefused) this.lock(canvas)
-      else this.press(event.button === 2 ? 'heavy' : 'light', `mouse-${event.button}`)
+      const isLocked = document.pointerLockElement === canvas
+      const strikes = isLocked || this.#isLockRefused
+      // A browser that refused once may agree to the next click.
+      if (!isLocked) this.lock(canvas)
+      if (strikes) this.press(event.button === 2 ? 'heavy' : 'light', `mouse-${event.button}`)
     }, options)
     window.addEventListener('mouseup', event => {
       this.release('light', `mouse-${event.button}`)
@@ -129,7 +129,9 @@ export class Controls {
       if (isLocked ? event.timeStamp >= looksFrom : event.buttons) this.look(event.movementX, event.movementY, 0.0024)
     }, options)
     document.addEventListener('pointerlockchange', event => {
-      looksFrom = document.pointerLockElement === canvas ? event.timeStamp + 200 : Infinity
+      const isLocked = document.pointerLockElement === canvas
+      looksFrom = isLocked ? event.timeStamp + 200 : Infinity
+      if (isLocked) this.#isLockRefused = false
       if (this.mode === 'play' && !document.pointerLockElement) this.#hands.onPause()
     }, options)
     return () => stop.abort()
@@ -193,7 +195,6 @@ export class Controls {
     this.#held.clear()
     this.#latched.clear()
     this.#toggled.clear()
-    this.#skipping.clear()
     this.#choice = undefined
     this.stick = { right: 0, forward: 0 }
     this.#padStick = { right: 0, forward: 0 }
@@ -201,15 +202,6 @@ export class Controls {
 
   isOn(action: Held): boolean {
     return this.#held.has(action) || this.#toggled.has(action as Gait)
-  }
-
-  get skipping() {
-    return this.#skipping.size > 0
-  }
-
-  holdSkip(source: string, on: boolean) {
-    if (on) this.#skipping.add(source)
-    else this.#skipping.delete(source)
   }
 
   /** Read held looking once a frame. */
@@ -265,10 +257,7 @@ export class Controls {
     const isRange = event.target instanceof HTMLInputElement && event.target.type === 'range'
     if (isRange && (command === 'left' || command === 'right') && event.code.startsWith('Arrow')) return
     event.preventDefault()
-    if (command === 'back') {
-      if (event.repeat) return
-      this.#skipping.add(event.code)
-    }
+    if (command === 'back' && event.repeat) return
     this.#hands.onMenu(command)
   }
 
@@ -302,7 +291,6 @@ export class Controls {
         return
       }
       const command = padMenu[index]
-      if (command === 'back') this.holdSkip(source, down)
       if (command && down) this.#hands.onMenu(command)
     })
     if (this.mode === 'play') {
