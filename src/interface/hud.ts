@@ -36,8 +36,8 @@ export type Hud = {
   prompt?: Prompt
   /** Signs of recent use beside Nia. */
   reading?: { text: string; isFresh: boolean }
-  /** The nearest intern who knows about the player and is looking at them now. */
-  watcher?: { id: InternId; position: Point }
+  /** The intern whose eyes on the player matter most. A partner only counts when nobody else is looking. */
+  watcher?: { id: InternId; position: Point; manner: 'attacks' | 'watches' | 'helps' }
   rooms: { id: RoomId; name: string; state: RoomState; isNext: boolean }[]
   route: RoomId[]
   player: { position: Point; facing: number; room: RoomId }
@@ -54,6 +54,20 @@ function readSlots(nia: Intern): Hud['slots'] {
 }
 
 const cueSeconds = 1.5
+/** How long somebody who traded a blow with Nia still counts as attacking her. */
+const angerSeconds = 6
+
+function readWatcher(state: GameState): Hud['watcher'] {
+  const { nia } = state.interns
+  const traded = (hit: Intern['lastHit'], by: InternId) => hit?.by === by && state.now - hit.at < angerSeconds
+  const mannerOf = (rival: Intern) =>
+    rival.attack || traded(nia.lastHit, rival.id) || traded(rival.lastHit, 'nia') ? 'attacks'
+      : state.offer.partner === rival.id ? 'helps' : 'watches'
+  const order = ['attacks', 'watches', 'helps']
+  return watchersOfNia(state)
+    .map(rival => ({ id: rival.id, position: { ...rival.position }, manner: mannerOf(rival) } as const))
+    .toSorted((a, b) => order.indexOf(a.manner) - order.indexOf(b.manner))[0]
+}
 
 /** Plain values for one frame. The rules change their state in place, so nothing here may point into it. */
 export function readHud(state: GameState): Hud {
@@ -67,7 +81,6 @@ export function readHud(state: GameState): Hud {
   const others = interns.filter(each => each !== nia)
   const isRecent = ({ lastHit }: Intern) => lastHit !== undefined && state.now - lastHit.at < cueSeconds
   const struck = others.filter(each => isRecent(each) && each.lastHit!.by === 'nia').toSorted((a, b) => b.lastHit!.at - a.lastHit!.at)[0]
-  const watcher = watchersOfNia(state)[0]
   return {
     health: nia.health,
     severe: nia.health < movementRules.severeBelow,
@@ -100,7 +113,7 @@ export function readHud(state: GameState): Hud {
     struck: struck && { id: struck.id, at: struck.lastHit!.at },
     prompt: state.prompt && { ...state.prompt },
     reading: state.reading && { text: state.reading.text, isFresh: state.reading.secondsAgo !== undefined },
-    watcher: watcher && { id: watcher.id, position: { ...watcher.position } },
+    watcher: readWatcher(state),
     rooms: groundRooms.map(id => ({
       id, name: roomNames[id], isNext: id === next,
       state: !state.open.includes(id) ? 'sealed' : isClosing(id) ? 'closing' : 'open',
