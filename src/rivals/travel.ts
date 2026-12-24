@@ -1,10 +1,11 @@
 import { headingOf, isBusy } from '../combat/combat.ts'
+import { gapTo, isShut, moveDoor } from '../doors/doors.ts'
 import { isSeverelyInjured, movementRules, type Gait } from '../interns/movement.ts'
 import { walk } from '../interns/walk.ts'
 import type { RoomId } from '../office/office.ts'
-import { barriersFor, doorCentre, doors, internRadius, onMapOf, rooms } from '../simulation/geometry.ts'
+import { barriersFor, doorBounds, doorCentre, doors, internRadius, onMapOf, rooms } from '../simulation/geometry.ts'
 import { findPath, pathLength } from '../simulation/navigation.ts'
-import { direction, distance, facingOf, turnTowards } from '../simulation/points.ts'
+import { direction, distance, facingOf, segmentTouches, turnTowards } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
 import type { Mind } from './mind.ts'
@@ -12,6 +13,10 @@ import type { Mind } from './mind.ts'
 /** Finding a way is slow, so a plan lasts for a while, a failed one included. */
 const replanAfter = { moved: 0.3, same: 2 } as const
 const nearDoor = 1.2
+/** How long a rival needs at a shut door. A chase gains Nia this much. */
+const opensDoorIn = 0.5
+/** Well inside the reach of a door, or they would stand before one they cannot open. */
+const opensDoorWithin = 1
 const nowhere: Point = { x: 0, z: 0 }
 
 /** Whether a sealing door could still catch them. */
@@ -31,6 +36,22 @@ export function stand(world: World, rival: Intern, seconds: number, towards?: Po
   walk(world, rival, nowhere, 'walk', seconds)
   if (!towards || isBusy(world, rival) || distance(rival.position, towards) < 0.05) return
   rival.facing = facingOf(turnTowards(headingOf(rival.facing), direction(rival.position, towards), Math.min(1, seconds * 9)))
+}
+
+/** Stop at a shut door in the way and open it. Returns whether that took the tick. */
+function openDoorAhead(world: World, rival: Intern, mind: Mind, next: Point, seconds: number): boolean {
+  const { state } = world
+  const door = state.shutDoors?.length ? doors.find(each =>
+    isShut(state, each) && gapTo(each, rival.position) < opensDoorWithin
+    && segmentTouches(rival.position, next, doorBounds(each), internRadius)) : undefined
+  if (!door) {
+    mind.door = undefined
+    return false
+  }
+  if (mind.door?.id !== door.id) mind.door = { id: door.id, opensAt: state.now + opensDoorIn }
+  stand(world, rival, seconds, doorCentre(door))
+  if (state.now >= mind.door.opensAt && moveDoor(world, rival, door, false)) mind.door = undefined
+  return true
 }
 
 /** Take one step along the way. */
@@ -61,6 +82,7 @@ export function goTo(
     stand(world, rival, seconds)
     return 'there'
   }
+  if (openDoorAhead(world, rival, mind, next, seconds)) return 'moving'
   walk(world, rival, direction(rival.position, next), gait, seconds)
   return 'moving'
 }

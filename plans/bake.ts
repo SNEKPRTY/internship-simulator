@@ -1,8 +1,8 @@
 /**
- * Compiles the ground floor: `node plans/bake.ts <EnvironmentBuilder V2 folder>`.
+ * Compiles the building: `node plans/bake.ts <EnvironmentBuilder V2 folder>`.
  *
  * EnvironmentBuilder turns the plan and its dressing into meshes. This then works out how the visible lamps light
- * every corner, with two bounces, and packs the result into public/office/rooms.bin. The game only has to draw it.
+ * every corner, with two bounces, and packs the result into one file for each part of the building in public/office/. The game only has to draw it.
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -11,8 +11,9 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
-import { beyond, beyondSector } from './beyond.ts'
+import { corridor, sameRoom } from './beyond.ts'
 import { catalogue, lamps } from './dressing.ts'
+import { builderPlan, cutOpenings, flights, openings, sectorOf, void_ } from './shell.ts'
 import { findCovered, gather, lightDirectly, makeTracer, spreadLight, type Mesh } from './trace.ts'
 
 type Vector = [number, number, number]
@@ -35,6 +36,23 @@ const looks: Record<string, string> = {
 const minus = (to: Vector, from: Vector): Vector => [to[0] - from[0], to[1] - from[1], to[2] - from[2]]
 const cross = (u: Vector, v: Vector): Vector => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 const cornerOf = (list: Float32Array, index: number): Vector => [list[index * 3]!, list[index * 3 + 1]!, list[index * 3 + 2]!]
+
+const slabUnder = (room: string) => (sectorOf(room).floor + sectorOf(room).floor - 0.5) / 2
+/** The room a triangle belongs to, so the game can hide a room that nobody can see. */
+function roomAt(corners: Vector[]): string {
+  const [x, y, z] = [0, 1, 2].map(axis => corners.reduce((sum, corner) => sum + corner[axis]!, 0) / 3) as Vector
+  if (z < 0) return corridor.room
+  if (z > 24.2) return sameRoom.room
+  // The upper half of a flight is seen from the room above, and stays when the floor below is not even loaded.
+  const flight = flights.find(({ x0, x1, z0, z1, lower, higher }) => x > (x0 + x1) / 2 - 0.1 && x < x1 + 0.12 && z > z0 - 0.12 && z < z1 + 0.12
+    && y > (lower.floor + higher.floor) / 2 - 0.35 && y < higher.floor + 0.01)
+  if (flight) return flight.higher.id
+  const isEast = x > 14, isSouth = z > 12
+  // The space over the lobby is part of it.
+  if (y < sectorOf('B1').ceiling + 0.6) return isEast ? isSouth ? 'B4' : 'B2' : isSouth ? 'B3' : 'B1'
+  if (y < slabUnder('U1') || (!isEast && z < void_.z1 - 0.1)) return isEast ? isSouth ? 'G4' : 'G2' : isSouth ? 'G3' : 'G1'
+  return isEast ? isSouth ? 'U3' : 'U2' : isSouth ? 'U4' : 'U1'
+}
 
 /** Collects triangles, splitting long ones so light can change along them. */
 class Shape {
@@ -70,8 +88,9 @@ class Shape {
       this.add(look, [half, corners[b]!, corners[c]!], [between, normals[b]!, normals[c]!], tint, strength, edge)
       return
     }
-    const part = this.parts.get(look) ?? []
-    this.parts.set(look, part)
+    const key = `${roomAt(corners)} ${look}`
+    const part = this.parts.get(key) ?? []
+    this.parts.set(key, part)
     part.push(...corners.map((corner, i) => this.corner(corner, normals[i]!, tint, strength)))
   }
 }
@@ -82,13 +101,12 @@ async function readBuild(build: string): Promise<Shape> {
   for (const { role, verts, normal, material, tint } of [...quads, ...tris]) {
     // The dressing draws its own panes and frames.
     if (role === 'portal-mid' || material === 'glass') continue
-    const faces = verts.length === 4 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]
-    for (const face of faces) {
-      const corners = face.map(i => verts[i]!)
+    for (const piece of cutOpenings(verts)) for (let next = 1; next + 1 < piece.length; next++) {
+      const corners = [piece[0]!, piece[next]!, piece[next + 1]!]
       const [a, b, c] = corners as [Vector, Vector, Vector]
       const facing = cross(minus(b, a), minus(c, a)).reduce((sum, value, axis) => sum + value * normal[axis]!, 0)
       if (facing < 0) corners.reverse()
-      const look = role === 'floor' && material === 'concrete' ? 'screed' : looks[material]!
+      const look = role === 'floor' && material === 'concrete' ? 'screed' : role === 'wall' && material === 'plaster' ? 'painted' : looks[material]!
       shape.add(look, corners, [normal, normal, normal], tint, 0, role === 'floor' ? finestFloor : longestEdge)
     }
   }
@@ -121,11 +139,11 @@ async function share(mesh: Mesh, pass: number, light: Float32Array): Promise<Flo
 
 /** Everything that changes the picture. A test compares it, so a changed plan cannot ship with an old bake. */
 export const sourceHash = () => createHash('sha256').update(readFileSync(new URL('./building.json', import.meta.url)))
-  .update(JSON.stringify(catalogue)).update(JSON.stringify(lamps)).update(JSON.stringify(beyondSector)).digest('hex')
+  .update(JSON.stringify(catalogue)).update(JSON.stringify(lamps)).update(JSON.stringify(builderPlan())).update(JSON.stringify(openings)).digest('hex')
 
 async function main() {
   if (!folder) throw new Error('Use: node plans/bake.ts <EnvironmentBuilder V2 folder>')
-  const work = mkdtempSync(join(tmpdir(), 'ground-floor-'))
+  const work = mkdtempSync(join(tmpdir(), 'building-'))
   const [blueprints, build] = [join(work, 'blueprints'), join(work, 'build')]
   mkdirSync(blueprints)
   writeFileSync(join(blueprints, 'manifest.json'), JSON.stringify({ version: 1, replacedAssemblyPatterns: [], palette: {}, catalogs: ['rooms.json'], prefabs: [] }))
@@ -133,35 +151,25 @@ async function main() {
   // The dressing draws every piece in detail. With the plain blocks left in, the builder would remove any detailed face
   // that lies flush with one, such as a table top.
   const plan = join(work, 'plan.json')
-  const { windows, ...full } = JSON.parse(readFileSync(new URL('./building.json', import.meta.url), 'utf8')) as
-    { windows: object[], sectors: object[], portals: object[] }
-  const view = {
-    id: 'beyond-glass', kind: 'window', from: beyond.room, to: 'beyond', a: [beyond.window.x0, 0], b: [beyond.window.x1, 0],
-    sill: beyond.window.sill, height: beyond.window.top - beyond.window.sill,
-  }
-  writeFileSync(plan, JSON.stringify({
-    ...full, pieces: [], sectors: [...full.sectors, beyondSector],
-    portals: [...full.portals, ...windows, view],
-  }))
+  writeFileSync(plan, JSON.stringify(builderPlan()))
   execFileSync(process.execPath, [join(resolve(folder), 'tools/build.ts'), build, plan, '--anatomy', blueprints], { stdio: 'inherit' })
   const shape = await readBuild(build)
   rmSync(work, { recursive: true })
 
-  const looksInOrder = [...shape.parts.keys()].toSorted()
-  const indices = new Uint32Array(looksInOrder.reduce((sum, look) => sum + shape.parts.get(look)!.length, 0))
-  const groups: { look: string, start: number, count: number }[] = []
+  const parts = [...shape.parts].toSorted(([left], [right]) => (left < right ? -1 : 1))
+  const indices = new Uint32Array(parts.reduce((sum, [, part]) => sum + part.length, 0))
+  const groups: { room: string, look: string, start: number, count: number }[] = []
   let start = 0
-  for (const look of looksInOrder) {
-    const part = shape.parts.get(look)!
+  for (const [key, part] of parts) {
+    const [room, look] = key.split(' ') as [string, string]
     indices.set(part, start)
-    groups.push({ look, start, count: part.length })
+    groups.push({ room, look, start, count: part.length })
     start += part.length
   }
-  const clear = groups.find(({ look }) => look === 'glass'), glowing = groups.find(({ look }) => look === 'glow')
   const mesh: Mesh = {
     positions: new Float32Array(shape.positions), normals: new Float32Array(shape.normals), tints: new Uint8Array(shape.tints), indices, lamps,
     // Light passes through glass, and a lamp must not shade itself.
-    through: [clear, glowing].filter(each => each !== undefined).map(({ start: from, count }) => [from / 3, (from + count) / 3] as [number, number]),
+    through: groups.filter(({ look }) => look === 'glass' || look === 'glow').map(({ start: from, count }) => [from / 3, (from + count) / 3]),
   }
   const covered = findCovered(mesh, makeTracer(mesh))
   const direct = await share(mesh, 0, new Float32Array())
@@ -171,20 +179,53 @@ async function main() {
   const light = plus(direct, await share(mesh, 1, once))
   spreadLight(mesh, covered, light)
 
-  const vertices = mesh.positions.length / 3
+  for (const [name, holds] of Object.entries(files)) pack(name, mesh, light, groups.filter(({ room }) => holds.includes(room)))
+}
+
+/**
+ * The game starts on the ground floor, which shows the gallery over the lobby too. It fetches the other files only
+ * for a round that uses those floors.
+ */
+const files: Record<string, string[]> = {
+  rooms: ['G1', 'G2', 'G3', 'G4', 'U1'], upper: ['U2', 'U3', 'U4'], basement: ['B1', 'B2', 'B3', 'B4'],
+}
+
+type Part = { room: string, look: string, start: number, count: number }
+function pack(name: string, mesh: Mesh, light: Float32Array, parts: Part[]) {
+  // Keep only the corners that this file's triangles use.
+  const numbers = new Map<number, number>()
+  const indices = new Uint32Array(parts.reduce((sum, { count }) => sum + count, 0))
+  const groups: Part[] = []
+  let start = 0
+  for (const part of parts) {
+    groups.push({ ...part, start })
+    for (let at = part.start; at < part.start + part.count; at++) {
+      const corner = mesh.indices[at]!
+      const number = numbers.get(corner) ?? numbers.size
+      numbers.set(corner, number)
+      indices[start++] = number
+    }
+  }
+  const vertices = numbers.size
   // A square root keeps the dark corners smooth in eight bits. The game squares it again.
   const brightest = 4
-  const packedLight = new Uint8Array(vertices * 4)
-  for (let i = 0; i < vertices; i++) for (let c = 0; c < 3; c++) packedLight[i * 4 + c] = Math.round(Math.sqrt(Math.min(1, light[i * 3 + c]! / brightest)) * 255)
-  const packedNormals = new Int8Array(vertices * 4)
-  for (let i = 0; i < vertices; i++) for (let c = 0; c < 3; c++) packedNormals[i * 4 + c] = Math.round(mesh.normals[i * 3 + c]! * 127)
-  const text = JSON.stringify({ version: 1, source: sourceHash(), vertices, indices: indices.length, brightest, groups, lamps })
+  const positions = new Float32Array(vertices * 3), normals = new Int8Array(vertices * 4)
+  const tints = new Uint8Array(vertices * 4), packedLight = new Uint8Array(vertices * 4)
+  for (const [from, to] of numbers) {
+    for (let c = 0; c < 3; c++) {
+      positions[to * 3 + c] = mesh.positions[from * 3 + c]!
+      normals[to * 4 + c] = Math.round(mesh.normals[from * 3 + c]! * 127)
+      packedLight[to * 4 + c] = Math.round(Math.sqrt(Math.min(1, light[from * 3 + c]! / brightest)) * 255)
+    }
+    for (let c = 0; c < 4; c++) tints[to * 4 + c] = mesh.tints[from * 4 + c]!
+  }
+  const text = JSON.stringify({ version: 2, source: sourceHash(), vertices, indices: indices.length, brightest, groups, lamps })
   const header = Buffer.from(text.padEnd(Math.ceil(Buffer.byteLength(text) / 4) * 4))
   const size = Buffer.alloc(4)
   size.writeUInt32LE(header.length)
-  const bytes = Buffer.concat([size, header, ...[mesh.positions, packedNormals, mesh.tints, packedLight, indices].map(part => Buffer.from(part.buffer))])
-  writeFileSync(new URL('../public/office/rooms.bin', import.meta.url), bytes)
-  console.log(`${vertices} corners, ${indices.length / 3} triangles, ${groups.length} materials, ${(bytes.length / 1e6).toFixed(1)} MB`)
+  const bytes = Buffer.concat([size, header, ...[positions, normals, tints, packedLight, indices].map(part => Buffer.from(part.buffer))])
+  writeFileSync(new URL(`../public/office/${name}.bin`, import.meta.url), bytes)
+  console.log(`${name}: ${vertices} corners, ${indices.length / 3} triangles, ${(bytes.length / 1e6).toFixed(1)} MB`)
 }
 
 if (!isMainThread && workerData) {

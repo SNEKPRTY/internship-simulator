@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { copierPosition, rooms } from '../../simulation/geometry.ts'
+import { copierPosition, exitSockets, rooms } from '../../simulation/geometry.ts'
+import type { RoomId } from '../../office/office.ts'
 import type { HiddenExit, Point } from '../../simulation/types.ts'
+import { standAt } from '../place.ts'
 import type { ViewPart } from '../view.ts'
 
 /** The wall a hidden exit opens in, and the way its panel faces. */
@@ -40,18 +42,24 @@ function makeHeal() {
   return pouch
 }
 
-function makeTell() {
+/** What hides each exit: a service door, or the low air grille in visitor administration. The light fits round it. */
+const doorway = { height: 2.02, middle: 1.07, side: 0.525, bar: 1.25 }
+const grille = { height: 0.78, middle: 0.54, side: 0.425, bar: 0.54 }
+export const coverOf = (room: RoomId) => (room === 'G3' ? grille : doorway)
+
+function makeTell(room: RoomId) {
+  const { height, middle, side, bar: barHeight } = coverOf(room)
   const panel = new THREE.Group()
   const glow = new THREE.MeshBasicMaterial({ color: 0xffe7b0 })
-  const crack = new THREE.Mesh(new THREE.BoxGeometry(0.022, 2.02, 0.012), glow)
-  crack.position.set(0.525, 1.07, 0.056)
+  const crack = new THREE.Mesh(new THREE.BoxGeometry(0.022, height, 0.012), glow)
+  crack.position.set(side, middle, 0.056)
   const spill = new THREE.Mesh(
     new THREE.PlaneGeometry(0.16, 0.8),
     new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.22, depthWrite: false }))
   spill.rotation.x = -Math.PI / 2
-  spill.position.set(0.525, 0.018, 0.46)
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.05), new THREE.MeshStandardMaterial({ color: 0x3a3d3c, roughness: 0.6 }))
-  bar.position.set(0, 1.25, 0.085)
+  spill.position.set(side, 0.018, 0.46)
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(side * 2.3, 0.12, 0.05), new THREE.MeshStandardMaterial({ color: 0x3a3d3c, roughness: 0.6 }))
+  bar.position.set(0, barHeight, 0.085)
   panel.add(crack, spill, bar)
   return { panel, live: [crack, spill], bar }
 }
@@ -75,17 +83,25 @@ export function openClues(): ViewPart {
   const scan = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.02), new THREE.MeshBasicMaterial({ color: 0xd8ffe6 }))
   group.add(scan)
 
-  const showExit = ({ position, state }: HiddenExit) => {
+  const tellFor = ({ room, position }: Pick<HiddenExit, 'room' | 'position'>) => {
     const key = `${position.x},${position.z}`
     let tell = tells.get(key)
     if (!tell) {
-      tell = makeTell()
+      tell = makeTell(room)
       const wall = nearestWall(position)
-      tell.panel.position.set(wall.position.x, 0, wall.position.z)
+      standAt(tell.panel, wall.position)
       tell.panel.rotation.y = wall.turn
       tells.set(key, tell)
       group.add(tell.panel)
     }
+    return tell
+  }
+  // Made now, so that an exit does not hold up the frame it opens in.
+  for (const [room, position] of Object.entries(exitSockets)) tellFor({ room: room as RoomId, position })
+
+  const showExit = (exit: HiddenExit) => {
+    const tell = tellFor(exit)
+    const { state } = exit
     tell.panel.visible = true
     for (const part of tell.live) part.visible = state === 'live'
     tell.bar.visible = state === 'spent'
@@ -95,14 +111,14 @@ export function openClues(): ViewPart {
     group,
     update(state) {
       for (const heal of heals.values()) heal.visible = false
-      for (const { id, position, takenBy } of state.pickups) {
-        if (takenBy) continue
+      for (const { id, item, position, takenBy } of state.pickups) {
+        if (takenBy || item !== 'heal') continue
         const heal = heals.get(id) ?? makeHeal()
         if (!heals.has(id)) {
           heals.set(id, heal)
           group.add(heal)
         }
-        heal.position.set(position.x, 0, position.z)
+        standAt(heal, position)
         heal.visible = true
       }
       const pass = copierPass(state)

@@ -1,6 +1,7 @@
 import { roomIds, type RoomId } from '../office/office.ts'
 import { contractions } from '../lockout/schedule.ts'
 import { survivalSlots } from '../round/round.ts'
+import { stockShelves } from '../items/shelves.ts'
 import { emptySceneQueue } from '../story/missing-file.ts'
 import { roomOf } from './geometry.ts'
 import { pick, type Random } from './random.ts'
@@ -25,10 +26,11 @@ export function startState(seed: number, start: StartKind, random: Random): Game
     seed, now: 0, roundRooms: groundRooms, open: [...groundRooms], slots: survivalSlots,
     interns: { nia: newIntern('nia'), celeste: newIntern('celeste'), aaron: newIntern('aaron'), marisol: newIntern('marisol') },
     pickups: [{ id: 'heal-1', item: 'heal', position: { ...pick(random, healPlaces) } }],
+    shelves: stockShelves(seed),
     offer: { state: 'none', choices: [], missionActive: false },
     scenes: emptySceneQueue, notices: [], phase: 'playing',
   }
-  const { nia, celeste, aaron } = state.interns
+  const { nia, celeste, aaron, marisol } = state.interns
   if (start === 'severely-injured' || start === 'before-warning-severe') Object.assign(nia, { health: 30, stamina: 0 })
   if (start === 'before-warning' || start === 'before-warning-severe') state.now = contractions[0].at - 2
   if (start === 'before-offer') {
@@ -36,7 +38,11 @@ export function startState(seed: number, start: StartKind, random: Random): Game
     celeste.carrying.push('heal')
     celeste.position = { x: 7, z: 9 }
     celeste.room = roomOf(celeste.position)
+    // Celeste already looks at Nia, and the one who saw her take it is within earshot of a question.
+    celeste.facing = -Math.PI / 2
     aaron.position = { x: 4, z: 14 }
+    marisol.position = { x: 9.5, z: 14.5 }
+    for (const each of [aaron, marisol]) each.room = roomOf(each.position)
   }
   if (start === 'last-three-active') aaron.outcome = 'incapacitated'
   return state

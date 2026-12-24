@@ -1,5 +1,13 @@
 /** The name of Nia's playable memory in the scene queue. */
 export const missingFile = 'the missing file'
+/** Short scenes, filmed where the interns stand. Each plays at most once in a round. */
+export const offerScene = 'the offer'
+export const witnessScene = 'the witness'
+export const answerScene = 'the answer'
+export const coverScene = 'from cover'
+/** Short memories. */
+export const handoffScene = 'the messy handoff'
+export const saturdayScene = 'the saturday shift'
 
 /** Something said within earshot. */
 export type HealOffer = {
@@ -31,6 +39,11 @@ export function queueScene(queue: SceneQueue, scene: string): SceneQueue {
 export function playNext(queue: SceneQueue, isSafe: boolean): SceneQueue {
   const [next, ...waiting] = queue.waiting
   return queue.playing || !next || !isSafe ? queue : { ...queue, waiting, playing: next }
+}
+
+/** Play a scene now, ahead of what waits, or not at all. For moments that would be stale later. */
+export function playAtOnce(queue: SceneQueue, scene: string, isSafe: boolean): SceneQueue {
+  return isSafe && !queue.playing && !queue.played.includes(scene) ? { ...queue, playing: scene } : queue
 }
 
 export function finishScene(queue: SceneQueue): SceneQueue {

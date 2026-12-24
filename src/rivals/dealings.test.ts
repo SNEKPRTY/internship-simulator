@@ -1,0 +1,242 @@
+import { expect, test } from 'bun:test'
+import mitt from 'mitt'
+import { stepCombat } from '../combat/combat.ts'
+import { distance } from '../simulation/points.ts'
+import { roomOf } from '../simulation/geometry.ts'
+import { seededRandom } from '../simulation/random.ts'
+import { startState } from '../simulation/starts.ts'
+import { idleInput, tickSeconds, type GameEvents, type InternId, type Point } from '../simulation/types.ts'
+import type { World } from '../simulation/world.ts'
+import { stepRivals } from './rivals.ts'
+
+function stage(places: Partial<Record<InternId, Point>>, open: World['state']['open'], seed = 5): World {
+  const random = seededRandom(seed)
+  const state = startState(seed, 'normal', random)
+  Object.assign(state, { pickups: [], open })
+  for (const intern of Object.values(state.interns)) {
+    const place = places[intern.id]
+    if (!place) intern.outcome = 'incapacitated'
+    intern.position = { ...(place ?? { x: 1, z: 1 }) }
+    intern.room = roomOf(intern.position)
+  }
+  return { state, random, events: mitt<GameEvents>() }
+}
+function run(world: World, seconds: number, each: () => void = () => undefined) {
+  for (let tick = 0; tick < Math.round(seconds / tickSeconds); tick++) {
+    each()
+    stepRivals(world, idleInput, tickSeconds)
+    stepCombat(world, idleInput, tickSeconds)
+    world.state.now += tickSeconds
+  }
+}
+const heard = ({ state }: World, words: RegExp) => state.notices.some(({ kind, text }) => kind === 'speech' && words.test(text))
+
+// ---- Truces ----
+
+/** Celeste and Aaron face each other near Nia. Some seeds agree and some refuse. */
+const meeting = (seed: number, open: World['state']['open'] = ['G2', 'G3', 'G4']) => {
+  const world = stage({ celeste: { x: 16, z: 13 }, aaron: { x: 16, z: 15.5 }, nia: { x: 19.5, z: 13.5 } }, open, seed)
+  world.state.interns.aaron.facing = Math.PI
+  return world
+}
+const seeds = Array.from({ length: 16 }, (_, index) => index + 1)
+const trust = ({ state: { interns } }: World) => [interns.celeste.regards?.aaron, interns.aaron.regards?.celeste]
+function agreed(): World {
+  for (const seed of seeds) {
+    const world = meeting(seed)
+    run(world, 2)
+    if (trust(world).includes('trusts')) return world
+  }
+  throw new Error('No seed led to a truce.')
+}
+
+test('two rivals who meet under pressure sometimes agree on a truce, out loud', () => {
+  const results = seeds.map(seed => {
+    const world = meeting(seed)
+    run(world, 2)
+    return [heard(world, /Celeste: .*truce/i) ? 'asked' : 'silent', ...trust(world)].join()
+  })
+  expect(new Set(results)).toEqual(new Set(['asked,trusts,trusts', 'asked,,', 'silent,,']))
+})
+
+test('nobody offers a truce before the first warning', () => {
+  const world = meeting(1, ['G1', 'G2', 'G3', 'G4'])
+  run(world, 3)
+  expect(heard(world, /truce/i)).toBe(false)
+})
+
+test('a truce ends as agreed when the next room seals, with no hard feelings', () => {
+  const world = agreed()
+  world.state.open = ['G2', 'G4']
+  run(world, tickSeconds)
+  expect(trust(world)).toEqual([undefined, undefined])
+})
+
+test('Celeste breaks a truce when her partner is weak, and the partner blames her', () => {
+  const world = agreed()
+  const { aaron, celeste } = world.state.interns
+  aaron.health = 40
+  run(world, 0.5, () => {
+    Object.assign(celeste, { position: { x: 16, z: 13 }, facing: 0 })
+    Object.assign(aaron, { position: { x: 16, z: 15.5 } })
+  })
+  expect(heard(world, /Celeste: .*deal is off/i)).toBe(true)
+  expect(trust(world)).toEqual([undefined, 'blames'])
+})
+
+test('a blow between partners breaks the truce too', () => {
+  const world = agreed()
+  world.events.emit('hit', { intern: 'celeste', by: 'aaron', damage: 14 })
+  run(world, tickSeconds * 2)
+  expect(trust(world)).toEqual(['blames', undefined])
+})
+
+test('somebody who saw Marisol keep a truce always accepts the next one', () => {
+  const second = seeds.map(seed => {
+    const world = stage({ marisol: { x: 16, z: 13 }, aaron: { x: 16, z: 15.5 } }, ['G1', 'G2', 'G4'], seed)
+    const { marisol, aaron } = world.state.interns
+    const meet = () => {
+      Object.assign(marisol, { position: { x: 16, z: 13 }, room: 'G4', facing: 0 })
+      Object.assign(aaron, { position: { x: 16, z: 15.5 }, room: 'G4', facing: Math.PI })
+    }
+    meet()
+    run(world, 2, meet)
+    const isFirstKept = aaron.regards?.marisol === 'trusts'
+    world.state.open = ['G2', 'G4']
+    run(world, 2, meet)
+    return { isFirstKept, isSecondAccepted: aaron.regards?.marisol === 'trusts' }
+  })
+  const kept = second.filter(({ isFirstKept }) => isFirstKept)
+  expect(kept.length).toBeGreaterThan(0)
+  expect(kept.every(({ isSecondAccepted }) => isSecondAccepted)).toBe(true)
+  expect(second.every(({ isSecondAccepted }) => isSecondAccepted)).toBe(false)
+})
+
+test('backing Celeste buys a truce with her until the next room seals', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 15 } }, ['G2', 'G4'])
+  Object.assign(world.state.offer, { state: 'resolved', choice: 'back-accusation' })
+  run(world, 6)
+  expect(heard(world, /Celeste: .*I owe you/)).toBe(true)
+  expect(world.state.interns.nia.health).toBe(100)
+  Object.assign(world.state.interns.celeste, { position: { x: 16, z: 13 }, room: 'G4' })
+  world.state.open = ['G4']
+  world.state.pocket = { room: 'G4', centre: { x: 16, z: 15 }, radius: 30, startRadius: 30, shrinksAt: 0, endsAt: 200 }
+  run(world, 8)
+  expect(world.state.interns.nia.health).toBeLessThan(100)
+})
+
+// ---- A shared warning ----
+
+const closing = (world: World) => {
+  world.state.warning = {
+    closing: ['G4'], retained: ['G1', 'G2', 'G3'], routes: { G4: ['G4', 'G2'] }, issuedAt: 0, sealsAt: 60,
+  }
+}
+
+test('Marisol tells Nia which way to go when the room is closing', () => {
+  const world = stage({ marisol: { x: 19.2, z: 20 }, nia: { x: 19.2, z: 15.5 } }, ['G1', 'G2', 'G3', 'G4'])
+  world.state.interns.marisol.facing = Math.PI
+  closing(world)
+  run(world, 2)
+  expect(heard(world, /Marisol: Nia, .*Client meeting suite/)).toBe(true)
+  run(world, 3)
+  expect(world.state.notices.filter(({ text }) => text.startsWith('Marisol: Nia,'))).toHaveLength(1)
+})
+
+const secondsInsideFor = (hasMarisol: boolean) => {
+  const world = stage({ aaron: { x: 19.2, z: 15.5 }, ...(hasMarisol ? { marisol: { x: 19.2, z: 20 } } : {}) }, ['G1', 'G2', 'G3', 'G4'])
+  closing(world)
+  const { aaron, marisol } = world.state.interns
+  marisol.facing = Math.PI
+  aaron.errand = { x: 19.2, z: 15 }
+  let inside = 0
+  run(world, 50, () => { if (aaron.room === 'G4') inside += tickSeconds })
+  return inside
+}
+
+test('a warned rival leaves earlier than they would have', () => {
+  expect(secondsInsideFor(true)).toBeLessThan(secondsInsideFor(false) - 5)
+})
+
+// ---- Accusations ----
+
+/** Aaron lies knocked out beside Nia. Marisol arrives and did not see who did it. */
+const bodyFound = (hasWitness: boolean) => {
+  const world = stage({
+    marisol: { x: 16, z: 13 }, nia: { x: 16, z: 18 }, aaron: { x: 16.8, z: 18.5 },
+    ...(hasWitness ? { celeste: { x: 15, z: 14 } } : {}),
+  }, ['G2', 'G4'])
+  world.state.interns.aaron.knockedOutUntil = 999
+  return world
+}
+
+test('Marisol blames whoever stands over somebody hurt, says so, and goes after them', () => {
+  const world = bodyFound(false)
+  run(world, 1.5)
+  expect(heard(world, /Marisol: Nia, .*Aaron/)).toBe(true)
+  expect(world.state.interns.marisol.regards?.nia).toBe('blames')
+  run(world, 3)
+  expect(distance(world.state.interns.marisol.position, world.state.interns.nia.position)).toBeLessThan(2.5)
+})
+
+test('a listener who believes the accusation blames the same person', () => {
+  const world = bodyFound(true)
+  run(world, 1.5)
+  expect(world.state.interns.celeste.regards?.nia).toBe('blames')
+})
+
+test('somebody who saw what really happened sets the accuser straight', () => {
+  const world = stage({
+    marisol: { x: 16, z: 13 }, aaron: { x: 17, z: 19.5 }, celeste: { x: 16, z: 21.5 }, nia: { x: 16, z: 20 },
+  }, ['G2', 'G4'])
+  const { marisol, aaron, nia, celeste } = world.state.interns
+  // Marisol has her back turned, so only Aaron watches Celeste do it.
+  marisol.facing = Math.PI
+  aaron.facing = -Math.PI / 6
+  celeste.regards = { nia: 'trusts', aaron: 'trusts', marisol: 'trusts' }
+  const hold = () => {
+    Object.assign(aaron, { position: { x: 17, z: 19.5 }, facing: -Math.PI / 6 })
+    Object.assign(marisol, { position: { x: 16, z: 13 }, facing: Math.PI })
+  }
+  run(world, 1, hold)
+  world.events.emit('hit', { intern: 'nia', by: 'celeste', damage: 34 })
+  run(world, tickSeconds, hold)
+  nia.knockedOutUntil = 999
+  run(world, tickSeconds, hold)
+  // Celeste walks off, and Marisol finds Aaron beside the body.
+  Object.assign(celeste, { position: { x: 25, z: 1 }, room: 'G2' })
+  run(world, 1.5, () => {
+    Object.assign(aaron, { position: { x: 17, z: 19.5 } })
+    Object.assign(marisol, { position: { x: 16, z: 14 }, facing: 0 })
+  })
+  expect(marisol.regards).toEqual({ celeste: 'blames' })
+  expect(aaron.regards?.marisol).toBeUndefined()
+})
+
+test('somebody who wakes up tells the rival who blamed the wrong person', () => {
+  const world = stage({ marisol: { x: 25, z: 1 }, aaron: { x: 16, z: 18.5 }, celeste: { x: 16, z: 20 }, nia: { x: 17, z: 18.5 } }, ['G2', 'G4'])
+  const { marisol, aaron, celeste } = world.state.interns
+  run(world, tickSeconds)
+  aaron.knockedOutUntil = 999
+  world.events.emit('hit', { intern: 'aaron', by: 'celeste', damage: 34 })
+  run(world, tickSeconds)
+  Object.assign(celeste, { position: { x: 25, z: 1 }, room: 'G2' })
+  Object.assign(marisol, { position: { x: 16, z: 14.5 }, room: 'G4', facing: 0 })
+  run(world, 1.5, () => Object.assign(marisol, { position: { x: 16, z: 14.5 }, facing: 0 }))
+  expect(marisol.regards?.nia).toBe('blames')
+  aaron.knockedOutUntil = undefined
+  run(world, 1.5, () => {
+    Object.assign(marisol, { position: { x: 16, z: 15.5 }, facing: 0 })
+    Object.assign(aaron, { position: { x: 16, z: 18.5 }, facing: Math.PI })
+  })
+  expect(heard(world, /Aaron: It wasn’t Nia. Celeste did this to me/)).toBe(true)
+  expect(marisol.regards).toEqual({ celeste: 'blames' })
+})
+
+test('blame fades', () => {
+  const world = bodyFound(false)
+  run(world, 1.5)
+  world.state.interns.nia.outcome = 'incapacitated'
+  run(world, 65)
+  expect(world.state.interns.marisol.regards?.nia).toBeUndefined()
+})

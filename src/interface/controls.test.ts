@@ -43,3 +43,52 @@ test('the stick walks where the camera looks and never faster than full speed', 
   expect(toWorld(0, 1, Math.PI / 2).x).toBeCloseTo(1)
   expect(Math.hypot(...Object.values(toWorld(1, 1, 0.7)))).toBeCloseTo(1)
 })
+
+test('item buttons reach the rules once for each press', () => {
+  const controls = playing()
+  for (const action of ['next', 'drop', 'place'] as const) controls.press(action, 'key')
+  expect(controls.take()).toMatchObject({ next: true, drop: true, place: true })
+  expect(controls.take()).toMatchObject({ next: false, drop: false, place: false })
+})
+
+/** Just enough of a page for `listen`. */
+function onPage(isLockRefused: boolean) {
+  const [page, screen] = [new EventTarget(), Object.assign(new EventTarget(), { pointerLockElement: null })]
+  const canvas = Object.assign(new EventTarget(), {
+    requestPointerLock: () => isLockRefused ? Promise.reject(new Error('refused')) : Promise.resolve(),
+  }) as unknown as HTMLCanvasElement
+  const before = { window: globalThis.window, document: globalThis.document }
+  Object.assign(globalThis, { window: page, document: screen })
+  let pauses = 0
+  const controls = new Controls(() => settings, { onMenu: nothing, onPause: () => (pauses += 1), onMap: nothing, onDevice: nothing })
+  controls.mode = 'play'
+  const stop = controls.listen(canvas)
+  return {
+    controls, canvas, page, pauses: () => pauses,
+    close() {
+      stop()
+      Object.assign(globalThis, before)
+    },
+  }
+}
+
+test('losing the window pauses and lets go of everything', () => {
+  const { controls, page, pauses, close } = onPage(false)
+  controls.stick = { right: 0, forward: 1 }
+  page.dispatchEvent(new Event('blur'))
+  close()
+  expect(pauses()).toBe(1)
+  expect(controls.stick.forward).toBe(0)
+})
+
+test('clicks strike once the browser has refused to lock the pointer', async () => {
+  const { controls, canvas, close } = onPage(true)
+  const click = () => canvas.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0 }))
+  click()
+  expect(controls.take().attack).toBe(false)
+  await Promise.resolve()
+  await Promise.resolve()
+  click()
+  close()
+  expect(controls.take().attack).toBe(true)
+})

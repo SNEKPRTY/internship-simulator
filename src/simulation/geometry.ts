@@ -1,11 +1,11 @@
-import plan from '../../plans/building.json'
+import plan from '../../plans/building.json' with { type: 'json' }
 import { isLinkOpen, type RoomId } from '../office/office.ts'
 import { distance, midpoint, type Bounds } from './points.ts'
 import type { Point } from './types.ts'
 
 export type { Bounds } from './points.ts'
 export type Room = { id: RoomId; bounds: Bounds }
-export type Door = { between: readonly [RoomId, RoomId]; a: Point; b: Point }
+export type Door = { id: string; between: readonly [RoomId, RoomId]; a: Point; b: Point }
 export type Solid = { id: string; bounds: Bounds; height: number }
 
 export const wallWidth = 0.3
@@ -25,18 +25,20 @@ export const rooms: readonly Room[] = plan.sectors.map(({ id, loop }) => {
   }
 })
 
-export const doors: readonly Door[] = plan.portals.map(({ from, to, a, b }) => ({
-  between: [from as RoomId, to as RoomId], a: toPoint(a), b: toPoint(b),
+export const doors: readonly Door[] = plan.portals.map(({ id, from, to, a, b }) => ({
+  id, between: [from as RoomId, to as RoomId], a: toPoint(a), b: toPoint(b),
 }))
 
 /** Clear glass between two rooms. It stops bodies, and only the wall under its sill hides anybody. */
-const windows = plan.windows.map(({ a, b }) => ({ a: toPoint(a), b: toPoint(b) }))
+export const windows: readonly Door[] = plan.windows.map(({ id, from, to, a, b }) => ({
+  id, between: [from as RoomId, to as RoomId], a: toPoint(a), b: toPoint(b),
+}))
 
 /** Every copier, and how many quarter turns it stands from facing -Z. */
 export const copiers = plan.copiers.map(({ room, at, turn = 0 }) => ({ room: room as RoomId, position: toPoint(at), turn }))
 /** The ground floor's copier. */
 export const copierPosition: Point = copiers[0]!.position
-/** One possible way out in some rooms. */
+/** One possible way out in some rooms. G3 is this slice's own addition, so any three ground rooms that stay open have two. */
 export const exitSockets: Partial<Record<RoomId, Point>> =
   Object.fromEntries(plan.exits.map(({ room, at }) => [room, toPoint(at)]))
 
@@ -185,10 +187,23 @@ export function placeInBuilding(point: Point): { x: number; y: number; z: number
 
 const centreOfBounds = ({ minX, maxX, minZ, maxZ }: Bounds): Point => ({ x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 })
 
+/** How much higher or lower the steps are at another place on the stair somebody stands on. Zero away from the stairs. */
+export function stepsBetween(from: Point, to: Point): number {
+  const level = levelAt(from)
+  const stair = level < 0 ? undefined : stairAt(from, level)
+  if (!stair) return 0
+  const here = placeInBuilding(from)
+  const { x0, x1 } = stair
+  const x = Math.min(x1, Math.max(x0, to.x - levels[level]!.x))
+  const isUp = here.x < middleOf(stair)
+  const [lower, higher] = [levels[isUp ? level : level - 1], levels[isUp ? level + 1 : level]]
+  return lower && higher ? (x - here.x) / (x1 - x0) * (higher.floor - lower.floor) : 0
+}
+
 /** Where two joined rooms meet, on each room's own map. A door is one place. A stair has a foot and a head. */
-export function crossingBetween(from: RoomId, to: RoomId): { near: Point; far: Point; metres: number } | undefined {
+export function crossingBetween(from: RoomId, to: RoomId): { near: Point; far: Point; metres: number; door?: Door } | undefined {
   const door = doorBetween(from, to)
-  if (door) return { near: doorCentre(door), far: doorCentre(door), metres: 0 }
+  if (door) return { near: doorCentre(door), far: doorCentre(door), metres: 0, door }
   const flight = flights.find(({ between }) => between.includes(from) && between.includes(to))
   if (!flight) return undefined
   const [foot, head] = [centreOfBounds(flight.foot), centreOfBounds(flight.head)]
@@ -213,17 +228,27 @@ export type Barriers = Boxes & {
   /** The same boxes floor by floor, so nobody is checked against the walls of another floor. */
   byLevel: readonly Boxes[]
 }
+/** The open rooms alone, or with the doors that somebody has shut between them. A whole `GameState` fits. */
+export type Floor = readonly RoomId[] | { open: readonly RoomId[]; shutDoors?: readonly string[] }
+const isList = (floor: Floor): floor is readonly RoomId[] => Array.isArray(floor)
+export const openRoomsOf = (floor: Floor) => (isList(floor) ? floor : floor.open)
+export const shutDoorsOf = (floor: Floor): readonly string[] => (isList(floor) ? [] : floor.shutDoors ?? [])
+/** The space a shut door fills. */
+export const doorBounds = ({ a, b }: Door) => thicken(a, b)
+
 const barriersByOpenRooms = new Map<string, Barriers>()
 
-/** What stops people and sight while these rooms are open. A door shuts when either side is sealed. */
-export function barriersFor(open: readonly RoomId[]): Barriers {
-  const key = open.join()
+/** What stops people and sight. A door is shut for good when either side is sealed, and until it opens otherwise. */
+export function barriersFor(floor: Floor): Barriers {
+  const open = openRoomsOf(floor)
+  const shutDoors = shutDoorsOf(floor)
+  const key = shutDoors.length ? `${open.join()}|${shutDoors.join()}` : open.join()
   const known = barriersByOpenRooms.get(key)
   if (known) return known
   const openRooms = new Set(open)
   const shut = doors
-    .filter(door => !isLinkOpen({ ends: door.between, kind: 'door' }, openRooms))
-    .map(door => thicken(door.a, door.b))
+    .filter(door => shutDoors.includes(door.id) || !isLinkOpen({ ends: door.between, kind: 'door' }, openRooms))
+    .map(doorBounds)
   const tall = [
     ...walls, ...shut, ...stairSides.tall, ...solids.filter(isTall).map(solid => solid.bounds),
   ]
