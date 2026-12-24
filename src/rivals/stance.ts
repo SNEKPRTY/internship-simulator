@@ -35,6 +35,13 @@ function edgeOver(world: World, rival: Intern, other: Contact, isAggressor: bool
     + (isAggressor ? stanceRules.aggressorWeight : 0)
 }
 
+/** Whether a promise or trust holds between them, and no fresh blow has ended it. In the final stand nothing does. */
+export function isAtPeace(world: World, rival: Intern, mind: Mind, id: InternId): boolean {
+  const { now } = world.state
+  if (isFinalStand(world)) return false
+  return (mind.peace.get(id) ?? -1) > now || (rival.regards?.[id] === 'trusts' && (mind.grudges.get(id) ?? -1) <= now)
+}
+
 /** It goes by how the other one looked when last seen. */
 function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId, other: Contact): Stance {
   const temperament = temperaments[rival.id as RivalId]

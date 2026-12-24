@@ -639,3 +639,28 @@ test('an attack reports either a hit or a miss', () => {
   far.run(1)
   expect([far.count('hit'), far.count('miss')]).toEqual([0, 1])
 })
+
+test('a swing meant for one person passes somebody the attacker spares, even when they stand nearer', () => {
+  for (const heavySwing of [false, true]) {
+    const { world, run, put, nia, celeste, aaron } = faceOff()
+    put(celeste, { x: 4, z: 10.4 }, Math.PI)
+    put(nia, { x: 4.1, z: 9.7 }, 0)
+    put(aaron, { x: 4, z: 9 }, 0)
+    expect(strike(world, celeste, heavySwing, { at: aaron, spares: ['nia'] })).toBe(true)
+    run(1.2)
+    expect(nia.health).toBe(100)
+    expect(aaron.health).toBeLessThan(100)
+  }
+})
+
+test('a swing whose target got away hits nobody who is spared, and still hits others', () => {
+  for (const [spares, health] of [[['nia'], 100], [[], 100 - light.damage]] as const) {
+    const { world, run, put, nia, celeste, aaron } = faceOff()
+    put(aaron, { x: 4, z: 9.2 }, 0)
+    put(nia, { x: 4.3, z: 9.2 }, 0)
+    strike(world, celeste, false, { at: aaron, spares: [...spares] })
+    put(aaron, { x: 4, z: 4 }, 0)
+    run(1)
+    expect(nia.health).toBe(health)
+  }
+})
