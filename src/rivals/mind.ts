@@ -1,7 +1,7 @@
 import { headingOf } from '../combat/combat.ts'
 import type { RoomId } from '../office/office.ts'
 import type { Line } from './temperaments.ts'
-import type { Intern, InternId, Point } from '../simulation/types.ts'
+import type { Intern, InternId, Point, Shelf } from '../simulation/types.ts'
 
 /** What a rival knows about one other intern. It goes stale the moment they lose sight. */
 export type Contact = {
@@ -42,6 +42,8 @@ export type Mind = {
   refuge?: { issuedAt: number; at: Point }
   isLeavingFor?: number
   stroll?: { at: Point; staysUntil?: number }
+  /** A shelf they mean to look through. */
+  shelf?: Shelf
   glance?: { towards: Point; until: number }
   visitedAt: Map<RoomId, number>
   heals: Map<string, Point>
@@ -78,6 +80,6 @@ export function mindOf(intern: Intern, now: number): Mind {
 /** A knockout wipes what they were doing. They keep grudges, rooms and the supplies they saw. */
 export function loseTrack(mind: Mind) {
   mind.contacts.clear()
-  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'retreat', 'stroll', 'glance'] as const) mind[key] = undefined
+  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'retreat', 'stroll', 'glance', 'shelf'] as const) mind[key] = undefined
   mind.isFetching = false
 }

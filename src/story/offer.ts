@@ -1,4 +1,5 @@
 import type { RoomId } from '../office/office.ts'
+import { giveItem } from '../items/inventory.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { canHear, canSee, hasClearView } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
@@ -101,7 +102,7 @@ function watch(world: World, memory: Memory) {
 
 /** A heal that this intern took from the floor and still has. */
 const takenHeal = ({ state }: World, { id, carrying }: Intern) =>
-  carrying.includes('heal') ? state.pickups.find(({ takenBy }) => takenBy === id) : undefined
+  carrying.includes('heal') ? state.pickups.find(({ item, takenBy }) => item === 'heal' && takenBy === id) : undefined
 
 const isRecent = ({ state }: World, at = -Infinity) => state.now - at < offerRules.remembersSeeing
 
@@ -151,7 +152,7 @@ function leadUp(world: World, memory: Memory, wantsToTalk: boolean): void {
   if (!canAct(offerer) || memory.hasGivenUp) return
   const taken = takenHeal(world, offerer)
   if (!taken) {
-    const heal = state.pickups.find(({ takenBy, position }) => !takenBy && isStaying(world, { room: roomOf(position) }))
+    const heal = state.pickups.find(({ item, takenBy, position }) => item === 'heal' && !takenBy && isStaying(world, { room: roomOf(position) }))
     if (heal) searcher.errand = { ...heal.position }
     if (heal && state.now >= offerRules.searchAfter) offerer.errand = { ...heal.position }
     return
@@ -182,9 +183,11 @@ function leadUp(world: World, memory: Memory, wantsToTalk: boolean): void {
 
 /** The heal really changes hands. It is never copied. */
 function giveHeal(world: World, from: Intern, to: Intern) {
-  from.carrying.splice(from.carrying.indexOf('heal'), 1)
-  to.carrying.push('heal')
-  notify(world, { kind: 'status', text: `${nameOfIntern[from.id]} gave you the heal.` })
+  const isInHand = giveItem(world, from, to, 'heal')
+  notify(world, {
+    kind: 'status',
+    text: `${nameOfIntern[from.id]} ${isInHand ? 'gave you the heal.' : 'put the heal down beside you. Your slots are full.'}`,
+  })
 }
 
 function close(world: World, choice?: OfferChoice) {
@@ -216,11 +219,11 @@ function answer(world: World, terms: OfferTerms, choice: OfferChoice, memory: Me
     for (const listener of activeInterns(world)) {
       if (listener === nia || listener === offerer || listener.id === terms.accused) continue
       if (!canAct(listener) || !hears(world, listener, nia)) continue
-      const knowsBetter = pickups.some(({ takenBy, seenTakenBy }) => takenBy === offerer.id && seenTakenBy?.includes(listener.id))
+      const knowsBetter = pickups.some(({ item, takenBy, seenTakenBy }) => item === 'heal' && takenBy === offerer.id && seenTakenBy?.includes(listener.id))
       regard(listener, knowsBetter ? 'nia' : terms.accused, 'blames')
     }
   } else if (choice === 'limited-account') {
-    const sawTheft = pickups.some(({ takenBy, seenTakenBy }) => takenBy === offerer.id && seenTakenBy?.includes('nia'))
+    const sawTheft = pickups.some(({ item, takenBy, seenTakenBy }) => item === 'heal' && takenBy === offerer.id && seenTakenBy?.includes('nia'))
     say(world, nia, honestAccount(terms, sawTheft))
     if (terms.witnessHasSpoken) {
       say(world, offerer, 'Fine. Take it. We are done here.')

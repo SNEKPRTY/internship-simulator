@@ -1,19 +1,41 @@
 import { isBusy } from '../combat/fighters.ts'
 import { walk } from '../interns/walk.ts'
+import { dropItem, handOf, loseItem, takeItem } from '../items/inventory.ts'
+import { itemNames, itemRules, withArticle } from '../items/rules.ts'
 import { distance } from '../simulation/points.ts'
 import type { Pickup } from '../simulation/types.ts'
 import { canAct, notify, type System, type World } from '../simulation/world.ts'
+import { offerAction, startActions } from './action.ts'
 
 export const playerRules = { reach: 1.4, healSeconds: 2.5, healAmount: 45 } as const
 
-const pickupInReach = ({ state }: World): Pickup | undefined =>
-  state.pickups.find(({ takenBy, position }) =>
-    !takenBy && distance(position, state.interns.nia.position) <= playerRules.reach)
+const pickupInReach = ({ state }: World): Pickup | undefined => {
+  const { position: at } = state.interns.nia
+  return state.pickups.filter(({ takenBy, position }) => !takenBy && distance(position, at) <= playerRules.reach)
+    .toSorted((left, right) => distance(left.position, at) - distance(right.position, at))[0]
+}
+
+/** Take what is in reach. With full hands, the prompt says what would stay behind. */
+function offerPickup(world: World) {
+  const { nia } = world.state.interns
+  const pickup = pickupInReach(world)
+  if (!pickup) return
+  const name = itemNames[pickup.item]
+  const hand = nia.carrying.length < itemRules.slots ? undefined : handOf(nia)
+  const isPressed = offerAction(world, hand
+    ? { action: 'swap', text: `Swap your ${itemNames[hand]} for the ${name}`, label: 'Swap' }
+    : { action: 'take', text: `Take the ${name}`, label: 'Take' })
+  if (!isPressed) return
+  if (hand) dropItem(world, nia)
+  if (!takeItem(world, nia, pickup)) return
+  notify(world, { kind: 'status', text: hand ? `You swapped your ${itemNames[hand]} for ${withArticle(pickup.item)}.` : `You took ${withArticle(pickup.item)}.` })
+}
 
 /** Nia moves, heals and picks things up. Fights belong to combat. */
 export const stepPlayer: System = (world, input, seconds) => {
   const { nia } = world.state.interns
   world.state.prompt = undefined
+  startActions(world, input)
   if (!canAct(nia)) {
     if (nia.healProgress !== undefined) world.events.emit('heal', { intern: 'nia', stage: 'stopped' })
     nia.healProgress = undefined
@@ -29,18 +51,10 @@ export const stepPlayer: System = (world, input, seconds) => {
   nia.healProgress = isHealing ? (nia.healProgress ?? 0) + seconds / playerRules.healSeconds : undefined
   if (nia.healProgress !== undefined && nia.healProgress >= 1) {
     nia.healProgress = undefined
-    nia.carrying.splice(nia.carrying.indexOf('heal'), 1)
+    loseItem(nia, 'heal')
     nia.health = Math.min(100, nia.health + playerRules.healAmount)
     world.events.emit('heal', { intern: 'nia', stage: 'finished' })
   }
 
-  const pickup = pickupInReach(world)
-  if (!pickup) return
-  world.state.prompt = { action: 'take', text: 'Take the heal' }
-  if (!input.action) return
-  pickup.takenBy = 'nia'
-  nia.carrying.push(pickup.item)
-  world.state.prompt = undefined
-  world.events.emit('pickup', { intern: 'nia', pickup: pickup.id })
-  notify(world, { kind: 'status', text: 'You took a heal.' })
+  offerPickup(world)
 }

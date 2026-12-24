@@ -5,7 +5,7 @@ import type { Point } from './types.ts'
 
 export type { Bounds } from './points.ts'
 export type Room = { id: RoomId; bounds: Bounds }
-export type Door = { between: readonly [RoomId, RoomId]; a: Point; b: Point }
+export type Door = { id: string; between: readonly [RoomId, RoomId]; a: Point; b: Point }
 export type Solid = { id: string; bounds: Bounds; height: number }
 
 export const wallWidth = 0.3
@@ -25,8 +25,8 @@ export const rooms: readonly Room[] = plan.sectors.map(({ id, loop }) => {
   }
 })
 
-export const doors: readonly Door[] = plan.portals.map(({ from, to, a, b }) => ({
-  between: [from as RoomId, to as RoomId], a: toPoint(a), b: toPoint(b),
+export const doors: readonly Door[] = plan.portals.map(({ id, from, to, a, b }) => ({
+  id, between: [from as RoomId, to as RoomId], a: toPoint(a), b: toPoint(b),
 }))
 
 export const copierPosition: Point = { x: 19.25, z: 23.4 }
