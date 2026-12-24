@@ -9,7 +9,7 @@ import { mannequinRig } from './mannequin.ts'
 import { FLOATS_PER_SPLAT, type CharacterPack, type Rig, type SplatCloud } from './pack.ts'
 import { createSplatFigure, shareAt } from './splat-figure.ts'
 
-const cloud: SplatCloud = { count: 1000, data: new Float32Array(1000 * FLOATS_PER_SPLAT) }
+const cloud: SplatCloud = { count: 1000, data: new Float32Array(1000 * FLOATS_PER_SPLAT), regions: new Uint8Array(1000) }
 const packWith = (rig: Rig): CharacterPack => ({
   actors: new Map(['nia', 'aaron'].map(id => [id, { id, resource: id, rig: id === 'nia' ? rig : mannequinRig }])),
   load: async () => cloud,

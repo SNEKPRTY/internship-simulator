@@ -76,6 +76,8 @@ These limits are our own choices, not the design's:
 - `openOffice()` in `src/view/office/office-view.ts` draws rooms, doors and gas.
 - `openFigures()` in `src/view/figures/figures.ts` draws the eight interns by `InternId`.
 
+`src/view/look.ts` is how the finished picture reaches the screen and how a finished intern is drawn. A private build can put its own file there: `PRIVATE_LOOK=private/look/index.ts pnpm build`. `private/` is ignored, so nothing in it is ever committed. Mark a `Stage` that shows something to read with `isPage`.
+
 Load files with a relative address such as `office/rooms.bin`, because a preview may not sit at the root.
 
 ## Cutscenes
