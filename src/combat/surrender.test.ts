@@ -412,3 +412,24 @@ test('peace between two rivals does not stop Nia yielding to one of them', () =>
   run(tickSeconds)
   expect(state.prompt).toMatchObject({ action: 'surrender', text: 'Surrender to Celeste' })
 })
+
+test('a press just after the person or the item changes does nothing', () => {
+  for (const wait of [tickSeconds, timeToRead]) {
+    const { nia, aaron, state, run } = beaten()
+    put(aaron, { x: 5, z: 7 }, -Math.PI / 2)
+    nia.lastHit = { by: 'aaron', at: state.now, heavy: false }
+    run(wait)
+    expect(state.prompt?.text).toContain('to Aaron')
+    run(tickSeconds, { action: true })
+    expect(nia.surrender?.to).toBe(wait === timeToRead ? 'aaron' : undefined)
+  }
+  for (const wait of [tickSeconds, timeToRead]) {
+    const { nia, state, run } = beaten()
+    nia.carrying.push('radio')
+    nia.inHand = 'radio'
+    run(wait)
+    expect(state.prompt?.text).toContain('your radio')
+    run(tickSeconds, { action: true })
+    expect(nia.surrender?.offers).toBe(wait === timeToRead ? 'radio' : undefined)
+  }
+})

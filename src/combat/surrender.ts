@@ -155,6 +155,8 @@ export const stepYield: System = (world, { attack, heavy, evade }) => {
   // Once it counts, a door that takes the button when she can act again does not undo it.
   let offered = yieldings.get(nia)
   if (offered?.to !== striker.id || offered.offers !== offers) {
+    // A press right after the words change was still meant for the old ones.
+    if (offered) otherPromptAt.set(nia, now)
     offered = { to: striker.id, offers }
     yieldings.set(nia, offered)
   }
