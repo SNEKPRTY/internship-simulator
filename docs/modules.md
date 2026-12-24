@@ -24,7 +24,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 ## Rules
 
-`src/simulation/simulation.ts` runs the systems in a fixed order: player, exits, rivals, combat, traces, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
+`src/simulation/simulation.ts` runs the systems in a fixed order: player, items, exits, rivals, combat, traces, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
 
 - Use `world.random` for every choice.
 - Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.
@@ -32,6 +32,10 @@ Change a file that another piece owns only for a one-line connection, and say so
 - End somebody's round only with `endFor` in `src/round/contest.ts`. It settles places and releases once.
 - Gas reaches an intern when `isInGas` in `src/lockout/pocket.ts` says so: in a sealed room, or outside the last safe pocket.
 - Call `notify` for anything the player must be able to read. Emit an event for anything only sound or animation needs. The list is `GameEvents`.
+
+### Items
+
+`src/items/` holds one shared pool of slots, shelves to search and the radio. Gain or lose an item only with `takeItem`, `loseItem`, `dropItem` or `giveItem`, so the slot limit and the hand stay right. `Pickup` can hold any item, so check `item`. For something on the action button, call `offerAction` in `src/player/action.ts`. It needs a new press of what the screen already showed.
 
 ### Signs of use
 

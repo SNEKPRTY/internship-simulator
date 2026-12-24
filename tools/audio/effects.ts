@@ -156,6 +156,20 @@ function copier(): Signal {
   return inRoom(out, 0.25, 0.4, 0.4)
 }
 
+/** A cheap little radio: hiss, a tuning whistle and a tinny hold tune. It lasts as long as the rules let it play. */
+function radio(): Signal {
+  const random = rng(83)
+  const seconds = 7.6
+  const out = silence(seconds)
+  mix(out, filter(shape(noise(seconds, random), swell(0.05, 0.3, seconds)), 'bandpass', 2600, 0.5), 0, 0.12)
+  mix(out, render(0.7, t => Math.sin(TAU * (1500 * t - 620 * t * t)) * swell(0.05, 0.2, 0.7)(t)), 0, 0.2)
+  const tune = [659.26, 587.33, 493.88, 587.33, 659.26, 783.99, 659.26, 493.88, 440, 493.88, 587.33, 493.88]
+  for (const [index, hz] of tune.entries())
+    mix(out, modes(0.7, [[hz, 1, 0.55], [hz * 2, 0.5, 0.3], [hz * 3, 0.3, 0.2]]), 0.8 + index * 0.55, 0.34)
+  // The small speaker loses the bass and rattles a little.
+  return inRoom(drive(filter(filter(out, 'highpass', 480), 'lowpass', 3400), 2.2), 0.16, 0.35, 0.3)
+}
+
 const TONES = { d4: 293.66, a4: 440, d5: 587.33, fs5: 739.99, a5: 880, f5: 698.46, e5: 659.26, d6: 1174.66 }
 
 /** Vibraphone-like PA note. */
@@ -254,6 +268,7 @@ export const effects: Record<string, () => Signal> = {
     ]),
   'door-seal': seal,
   copier,
+  radio,
   pickup: () =>
     layered(0.35, [
       [rustle(8, 0.25, 1700), 0, 0.8],

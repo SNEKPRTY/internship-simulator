@@ -1,4 +1,6 @@
 import { movementRules } from '../interns/movement.ts'
+import { handOf } from '../items/inventory.ts'
+import { itemNames, itemRules } from '../items/rules.ts'
 import { isInGas } from '../lockout/pocket.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
@@ -12,6 +14,9 @@ export type Hud = {
   severe: boolean
   stamina: number
   heals: number
+  slots: { name?: string; isInHand: boolean }[]
+  hasRadio: boolean
+  searchProgress?: number
   healProgress?: number
   knockedOutFor?: number
   internsLeft: number
@@ -30,6 +35,15 @@ export type Hud = {
   offer?: OfferWords
 }
 
+/** Every slot, the empty ones included, with the one that a drop or a swap would use. */
+function readSlots(nia: Intern): Hud['slots'] {
+  const hand = handOf(nia)
+  return Array.from({ length: itemRules.slots }, (_, index) => {
+    const item = nia.carrying[index]
+    return { name: item && itemNames[item], isInHand: item !== undefined && nia.carrying.indexOf(hand!) === index }
+  })
+}
+
 /** Plain values for one frame. The rules change their state in place, so nothing here may point into it. */
 export function readHud(state: GameState): Hud {
   const { nia } = state.interns
@@ -44,6 +58,9 @@ export function readHud(state: GameState): Hud {
     severe: nia.health < movementRules.severeBelow,
     stamina: nia.stamina,
     heals: nia.carrying.filter(item => item === 'heal').length,
+    slots: readSlots(nia),
+    hasRadio: nia.carrying.includes('radio'),
+    searchProgress: nia.searchProgress,
     healProgress: nia.healProgress,
     knockedOutFor: nia.knockedOutUntil !== undefined && nia.knockedOutUntil > state.now
       ? nia.knockedOutUntil - state.now : undefined,

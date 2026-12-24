@@ -8,7 +8,7 @@ import type { SceneQueue } from '../story/missing-file.ts'
 
 export type Point = { x: number; z: number }
 export type InternId = 'nia' | 'celeste' | 'aaron' | 'marisol'
-export type Item = 'heal'
+export type Item = 'heal' | 'radio'
 export type Mood = 'unaware' | 'attention' | 'investigating' | 'confirmed' | 'searching'
 
 export type Intern = {
@@ -22,6 +22,10 @@ export type Intern = {
   gait: Gait
   mood: Mood
   carrying: Item[]
+  /** The carried item that a drop, a swap or a fight uses. Read it with `handOf`, which copes with a lost item. */
+  inHand?: Item
+  /** From 0 to 1 while searching a shelf. */
+  searchProgress?: number
   /** The end time of the current state on the round clock. */
   knockedOutUntil?: number
   attackingUntil?: number
@@ -47,6 +51,10 @@ export type Pickup = {
   /** Everyone who saw it being taken first hand. */
   seenTakenBy?: InternId[]
 }
+/** A place to search. Nobody can tell what it `holds` from outside. */
+export type Shelf = { id: string; name: string; room: RoomId; position: Point; holds?: Item; checkedBy: InternId[] }
+/** A radio on its way or playing. It makes its first sound at `playsAt`. */
+export type Radio = { from: Point; position: Point; placedAt: number; playsAt: number; endsAt: number; sounds: number }
 export type HiddenExit = { position: Point; room: RoomId; state: 'live' | 'spent' | 'sealed' }
 /** The last safe area, a shrinking circle inside the only open room. Everywhere outside it is gas. */
 export type Pocket = {
@@ -78,7 +86,12 @@ export type Offer = {
 export type ThingKind = 'door' | 'copier' | 'shelf'
 export type Reading = { thing: string; kind: ThingKind; position: Point; secondsAgo?: number; text: string }
 /** Something the action button would do now, in plain words. */
-export type Prompt = { action: 'take' | 'diversion' | 'exit' | 'incapacitate' | 'talk'; text: string }
+export type Prompt = {
+  action: 'take' | 'swap' | 'search' | 'diversion' | 'exit' | 'incapacitate' | 'talk'
+  text: string
+  /** One word for a touch button. */
+  label?: string
+}
 
 export type GameState = {
   seed: number
@@ -90,6 +103,10 @@ export type GameState = {
   /** The next room on the player's way to safety, when their room is closing. */
   nextRoom?: RoomId
   pickups: Pickup[]
+  shelves?: Shelf[]
+  radios?: Radio[]
+  /** Where Nia's radio would stop if she sent it off now. */
+  radioLanding?: Point
   exits?: HiddenExit[]
   pocket?: Pocket
   /** When the copier last ran, on the round clock. */
@@ -110,6 +127,8 @@ export type GameState = {
 export type Input = {
   /** Movement in the world, with a length up to 1. */
   move: Point
+  /** Which way the camera looks along the floor. */
+  look?: Point
   quiet: boolean
   sprint: boolean
   attack: boolean
@@ -117,6 +136,10 @@ export type Input = {
   evade: boolean
   heal: boolean
   action: boolean
+  /** One tick each: change what is in the hand, put it down, or send a carried radio off. */
+  next?: boolean
+  drop?: boolean
+  place?: boolean
   choice?: OfferChoice
   /** Set for one tick when a story scene ends or is skipped. */
   sceneFinished: boolean
@@ -139,7 +162,10 @@ export type GameEvents = {
   wake: { intern: InternId }
   heal: { intern: InternId; stage: 'started' | 'stopped' | 'finished' }
   pickup: { intern: InternId; pickup: string }
-  diversion: { position: Point }
+  drop: { intern: InternId; pickup: string }
+  search: { intern: InternId; shelf: string; stage: 'started' | 'stopped' | 'finished'; found?: Item }
+  /** Something noisy. The copier's own loudness counts when `within` is missing. */
+  diversion: { position: Point; within?: number; from?: 'copier' | 'radio' }
   /** Somebody finished using a door, the copier or a shelf. */
   used: { intern: InternId; thing: string; kind: ThingKind }
   /** Nia finished checking a thing for signs of use. `secondsAgo` is missing when there were none. */

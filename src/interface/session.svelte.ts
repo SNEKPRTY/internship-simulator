@@ -34,7 +34,7 @@ export class Session {
   isMapLarge = $state(false)
   result = $state.raw<Result>()
   /** What the player has done, so that each hint leaves once it is learned. */
-  learned = $state({ moved: false, quiet: false })
+  learned = $state({ moved: false, quiet: false, radio: false })
   playedFor = $state(0)
   readonly controls: Controls
   readonly sound = new Sound()
@@ -178,7 +178,7 @@ export class Session {
     this.isMapLarge = false
     this.result = undefined
     this.playedFor = 0
-    this.learned = { moved: false, quiet: false }
+    this.learned = { moved: false, quiet: false, radio: false }
     this.round += 1
     this.controls.releaseAll()
     this.controls.yaw = this.#simulation.state.interns.nia.facing
@@ -231,6 +231,7 @@ export class Session {
     const { state } = simulation
     if (Math.hypot(input.move.x, input.move.z) > 0.3) this.learned.moved = true
     if (input.quiet) this.learned.quiet = true
+    if (input.place) this.learned.radio = true
     this.#readNotices(state)
     if (state.phase !== 'playing') this.#finish(state)
     else if (state.scenes.playing === missingFile) this.#stopFor('memory')
@@ -260,6 +261,7 @@ export class Session {
 
   #refresh() {
     this.hud = readHud(this.#simulation!.state)
+    this.controls.isChoosing = this.hud.offer !== undefined
     this.captions = this.captions.filter(caption => caption.until > this.#clock)
     if (this.cue && this.cue.until <= this.#clock) this.cue = undefined
   }

@@ -47,3 +47,12 @@ test('the last safe circle shows, and standing outside it counts as gas', () => 
   pocket.centre.x += 4
   expect(readHud(state).inGas).toBe(true)
 })
+
+test('the slots show what is carried, what is in the hand and what is free', () => {
+  const state = roundAt(1)
+  state.interns.nia.carrying.push('radio')
+  expect(readHud(state).slots).toEqual([{ name: 'radio', isInHand: true }, { name: undefined, isInHand: false }])
+  state.interns.nia.carrying.push('heal')
+  state.interns.nia.inHand = 'heal'
+  expect(readHud(state).slots.map(({ isInHand }) => isInHand)).toEqual([false, true])
+})

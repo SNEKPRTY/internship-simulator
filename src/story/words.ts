@@ -18,7 +18,7 @@ export function honestAccount(terms: OfferTerms, sawTheft: boolean): string {
 }
 
 const sawTheft = (state: GameState, { offeredBy }: OfferTerms) =>
-  state.pickups.some(({ takenBy, seenTakenBy }) => takenBy === offeredBy && seenTakenBy?.includes('nia'))
+  state.pickups.some(({ item, takenBy, seenTakenBy }) => item === 'heal' && takenBy === offeredBy && seenTakenBy?.includes('nia'))
 
 /** The words for the offer panel, or nothing when no offer is open. */
 export function describeOffer(state: GameState): OfferWords | undefined {

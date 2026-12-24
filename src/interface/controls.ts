@@ -6,7 +6,7 @@ export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' 
 type Gait = 'quiet' | 'sprint'
 type Held = Gait | 'heal' | 'action' | 'forward' | 'backward' | 'left' | 'right' |
   'turn-left' | 'turn-right' | 'look-up' | 'look-down'
-type Tapped = 'light' | 'heavy' | 'evade' | 'heal' | 'action'
+type Tapped = 'light' | 'heavy' | 'evade' | 'heal' | 'action' | 'next' | 'drop' | 'place'
 export type PlayAction = Held | Tapped | 'map' | 'pause' | OfferChoice
 type Hands = { onMenu(command: MenuCommand): void; onPause(): void; onMap(): void; onDevice(device: Device): void }
 
@@ -17,7 +17,7 @@ const keys: Record<string, PlayAction> = {
   KeyW: 'forward', KeyS: 'backward', KeyA: 'left', KeyD: 'right',
   ArrowLeft: 'turn-left', ArrowRight: 'turn-right', ArrowUp: 'look-up', ArrowDown: 'look-down',
   KeyC: 'quiet', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyJ: 'light', KeyK: 'heavy', Space: 'evade',
-  KeyH: 'heal', KeyE: 'action', KeyM: 'map', Escape: 'pause', KeyP: 'pause',
+  KeyH: 'heal', KeyE: 'action', KeyQ: 'next', KeyG: 'drop', KeyF: 'place', KeyM: 'map', Escape: 'pause', KeyP: 'pause',
   Digit1: 'back-accusation', Digit2: 'limited-account', Digit3: 'ask-witness', Digit4: 'walk-away',
 }
 const menuKeys: Record<string, MenuCommand> = {
@@ -28,10 +28,12 @@ const padButtons: Record<number, PlayAction> = {
   0: 'action', 1: 'evade', 2: 'heal', 3: 'map', 4: 'sprint', 5: 'light', 6: 'quiet', 7: 'heavy',
   8: 'map', 9: 'pause', 10: 'sprint', 12: 'back-accusation', 13: 'walk-away', 14: 'limited-account', 15: 'ask-witness',
 }
+/** The directional pad answers an offer while one is open, and handles items otherwise. */
+const padItems: Record<number, PlayAction> = { 12: 'place', 13: 'drop', 14: 'next', 15: 'next' }
 const padMenu: Record<number, MenuCommand> = {
   0: 'confirm', 1: 'back', 9: 'start', 12: 'up', 13: 'down', 14: 'left', 15: 'right',
 }
-const tapped = new Set<string>(['light', 'heavy', 'evade', 'heal', 'action'])
+const tapped = new Set<string>(['light', 'heavy', 'evade', 'heal', 'action', 'next', 'drop', 'place'])
 const names: Record<string, Record<Device, string>> = {
   move: { keyboard: 'W A S D', gamepad: 'Left stick', touch: 'Left thumb' },
   look: { keyboard: 'Mouse or arrows', gamepad: 'Right stick', touch: 'Drag on the right' },
@@ -42,6 +44,9 @@ const names: Record<string, Record<Device, string>> = {
   evade: { keyboard: 'Space', gamepad: 'B', touch: 'Evade' },
   heal: { keyboard: 'H', gamepad: 'X', touch: 'Heal' },
   action: { keyboard: 'E', gamepad: 'A', touch: 'Blue button' },
+  next: { keyboard: 'Q', gamepad: '← or →', touch: 'Tap an item' },
+  drop: { keyboard: 'G', gamepad: '↓', touch: 'Put down' },
+  place: { keyboard: 'F', gamepad: '↑', touch: 'Radio' },
   map: { keyboard: 'M', gamepad: 'Y', touch: 'Floor plan' },
   pause: { keyboard: 'Esc or P', gamepad: 'Start', touch: 'Pause' },
   skip: { keyboard: 'Esc', gamepad: 'B', touch: 'Skip' },
@@ -63,6 +68,8 @@ function shaped(horizontal: number, vertical: number): [number, number] {
 export class Controls {
   device: Device = 'keyboard'
   mode: 'play' | 'menu' = 'menu'
+  /** Whether an offer is waiting for an answer. */
+  isChoosing = false
   yaw = 0
   pitch = 0
   /** How far the left thumb is pushed: right and forward are positive. */
@@ -213,6 +220,7 @@ export class Controls {
     const input: Input = {
       ...idleInput,
       move,
+      look: toWorld(0, 1, this.yaw),
       quiet: this.isOn('quiet'),
       sprint: this.isOn('sprint'),
       attack: this.#latched.has('light'),
@@ -220,6 +228,9 @@ export class Controls {
       evade: this.#latched.has('evade'),
       heal: this.isOn('heal') || this.#latched.has('heal'),
       action: this.isOn('action') || this.#latched.has('action'),
+      next: this.#latched.has('next'),
+      drop: this.#latched.has('drop'),
+      place: this.#latched.has('place'),
       ...(this.#choice && { choice: this.#choice }),
     }
     this.#latched.clear()
@@ -272,7 +283,7 @@ export class Controls {
       if (down === !!before[index]) return
       const source = `pad-${index}`
       if (mode === 'play') {
-        const action = padButtons[index]
+        const action = (!this.isChoosing && padItems[index]) || padButtons[index]
         if (action && down) this.press(action, source)
         else if (action) this.release(action, source)
         return

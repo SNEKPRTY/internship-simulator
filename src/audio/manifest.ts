@@ -43,6 +43,7 @@ export const CUES = {
   finishLoud: cue('finish-loud', 0.8, { reach: 6 }),
   doorSeal: cue('door-seal', 0.85, { reach: 8 }),
   copier: cue('copier', 0.6, { reach: 5, voices: 2 }),
+  radio: cue('radio', 0.5, { reach: 5, vary: 0, voices: 2 }),
   pickup: cue('pickup', 0.4),
   healUse: cue('heal-use', 0.4, { reach: 2 }),
   healDone: cue('heal-done', 0.35, { reach: 2 }),
