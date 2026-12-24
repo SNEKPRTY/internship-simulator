@@ -45,6 +45,8 @@ export function createMotionReader() {
     }
     if (finishing) return { motion: 'restrain', speed: 0, injured: false }
     if (healProgress !== undefined) return { motion: 'use', speed, injured }
+    if (intern.reloadingUntil !== undefined) return { motion: 'use', speed, injured }
+    if (intern.isAiming) return { motion: 'aim', speed, injured }
     if (gait === 'quiet') return { motion: 'quiet', speed, injured }
     if (speed < 0.05) return { motion: 'idle', speed: 0, injured }
     return { motion: gait === 'sprint' ? 'sprint' : 'walk', speed, injured }

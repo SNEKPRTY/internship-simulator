@@ -1,3 +1,4 @@
+import { combatRules } from '../combat/rules.ts'
 import { movementRules } from '../interns/movement.ts'
 import { handOf } from '../items/inventory.ts'
 import { itemNames, itemRules } from '../items/rules.ts'
@@ -17,6 +18,8 @@ export type Hud = {
   heals: number
   slots: { name?: string; isInHand: boolean }[]
   hasRadio: boolean
+  /** The rounds of a pistol in the hand. `reloading` runs from 0 to 1. */
+  pistol?: { loaded: number; reserve: number; isAiming: boolean; reloading?: number }
   searchProgress?: number
   healProgress?: number
   exitProgress?: number
@@ -55,6 +58,15 @@ function readSlots(nia: Intern): Hud['slots'] {
 
 const cueSeconds = 1.5
 
+function readPistol({ now }: GameState, nia: Intern): Hud['pistol'] {
+  if (handOf(nia) !== 'pistol') return undefined
+  const { loaded = 0, reserve = 0, isAiming = false, reloadingUntil } = nia
+  return {
+    loaded, reserve, isAiming,
+    reloading: reloadingUntil === undefined ? undefined : Math.min(1, Math.max(0, 1 - (reloadingUntil - now) / combatRules.pistol.reloadSeconds)),
+  }
+}
+
 /** Plain values for one frame. The rules change their state in place, so nothing here may point into it. */
 export function readHud(state: GameState): Hud {
   const { nia } = state.interns
@@ -75,6 +87,7 @@ export function readHud(state: GameState): Hud {
     heals: nia.carrying.filter(item => item === 'heal').length,
     slots: readSlots(nia),
     hasRadio: nia.carrying.includes('radio'),
+    pistol: readPistol(state, nia),
     searchProgress: nia.searchProgress,
     healProgress: nia.healProgress,
     exitProgress: nia.exitProgress,

@@ -2,7 +2,7 @@ import { barriersFor, keepClear, roomOf } from '../simulation/geometry.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
-import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
+import { blowOf, canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
 
@@ -13,7 +13,7 @@ const aimBeyondReach = 0.6
 
 /** Start an attack. Returns false when the attacker is busy, down or too tired. */
 export function strike(world: World, attacker: Intern, heavy: boolean): boolean {
-  const rules = heavy ? combatRules.heavy : combatRules.light
+  const rules = blowOf(attacker, heavy)
   if (!canAct(attacker) || isBusy(world, attacker) || attacker.stamina < rules.stamina) return false
   interrupt(world, attacker)
   const { now } = world.state
@@ -43,7 +43,7 @@ export function evade(world: World, intern: Intern, towards: Point): boolean {
 }
 
 function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
-  const { damage, staggers } = heavy ? combatRules.heavy : combatRules.light
+  const { damage, staggers } = blowOf(attacker, heavy)
   const { knockout } = combatRules
   const { now } = world.state
   target.health = Math.max(0, target.health - damage)
@@ -92,7 +92,7 @@ export function continueStrikes(world: World, seconds: number): void {
     const fighter = fighterOf(attacker)
     if (!attack || !fighter.isBlowDue || attack.landsAt > world.state.now) return []
     fighter.isBlowDue = false
-    const { reach } = attack.heavy ? combatRules.heavy : combatRules.light
+    const { reach } = blowOf(attacker, attack.heavy)
     const target = opponentInReach(world, attacker, reach, cones.land)
     if (target) return [{ attacker, target, heavy: attack.heavy }]
     world.events.emit('miss', { intern: attacker.id, heavy: attack.heavy })

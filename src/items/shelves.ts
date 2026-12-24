@@ -3,10 +3,10 @@ import { leaveTrace } from '../traces/traces.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { distance } from '../simulation/points.ts'
 import { pick, seededRandom } from '../simulation/random.ts'
-import type { Intern, Shelf } from '../simulation/types.ts'
+import type { Intern, Pickup, Shelf } from '../simulation/types.ts'
 import { canAct, type World } from '../simulation/world.ts'
 import { layItem } from './inventory.ts'
-import { itemRules, shelfPlaces } from './rules.ts'
+import { itemRules, shelfPlaces, weaponPlaces } from './rules.ts'
 
 /** Lay out the round's supplies. They have their own numbers, so a new shelf never changes how rivals behave. */
 export function stockShelves(seed: number): Shelf[] {
@@ -15,11 +15,21 @@ export function stockShelves(seed: number): Shelf[] {
     ({ id, name, position: { ...position }, room: roomOf(position), checkedBy: [] }))
   const free = [...shelves]
   for (const item of itemRules.supplies) {
-    const shelf = pick(random, free)
+    // The ammo is never in the room where somebody finds the pistol.
+    const avoided = item === 'ammo' ? shelves.find(({ holds }) => holds === 'pistol')?.room : undefined
+    const shelf = pick(random, free.filter(({ room }) => room !== avoided))
     free.splice(free.indexOf(shelf), 1)
     shelf.holds = item
   }
   return shelves
+}
+
+/** Lay the stapler and the umbrella in the open, in different rooms. */
+export function layWeapons(seed: number): Pickup[] {
+  const random = seededRandom(seed ^ 0x3a9d)
+  const first = pick(random, weaponPlaces)
+  const second = pick(random, weaponPlaces.filter(place => place !== first))
+  return [{ id: 'stapler', item: 'stapler', position: { ...first } }, { id: 'umbrella', item: 'umbrella', position: { ...second } }]
 }
 
 /** The nearest shelf in reach that this intern has not looked through. */
