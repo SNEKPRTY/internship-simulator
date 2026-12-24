@@ -1,5 +1,6 @@
 import { headingOf } from '../combat/combat.ts'
 import type { RoomId } from '../office/office.ts'
+import type { Line } from './temperaments.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
 
 /** What a rival knows about one other intern. It goes stale the moment they lose sight. */
@@ -42,7 +43,8 @@ export type Mind = {
   isFetching: boolean
   healthBefore: number
   nextStrikeAt: number
-  nextLineAt: number
+  nextLineAt: Partial<Record<Line, number>>
+  lastLine?: string
 }
 
 const minds = new WeakMap<Intern, Mind>()
@@ -53,7 +55,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   if (known) return known
   const mind: Mind = {
     contacts: new Map(), grudges: new Map(), visitedAt: new Map(), heals: new Map(),
-    isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: 0,
+    isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
   }

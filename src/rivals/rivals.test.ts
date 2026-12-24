@@ -12,6 +12,7 @@ import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type InternId, type Mood, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
 import { stepRivals } from './rivals.ts'
+import { temperaments } from './temperaments.ts'
 
 const away: Record<InternId, Point> = {
   nia: { x: 1, z: 1 }, celeste: { x: 25.3, z: 1 }, aaron: { x: 1, z: 23 }, marisol: { x: 25.3, z: 22.5 },
@@ -71,6 +72,19 @@ test('standing up behind the same desk gets you seen', () => {
 })
 
 // ---- Hearing and search ----
+
+test('a rival who keeps hearing things speaks up now and then, and not always in the same words', () => {
+  const world = stage({ marisol: { x: 7, z: 10 }, nia: { x: 7, z: 3 } })
+  world.state.interns.nia.position = { x: 12.5, z: 1 }
+  let tick = 0
+  run(world, 180, () => {
+    if (tick++ % 900 === 60) world.events.emit('diversion', { position: { x: 7, z: 8 } })
+  })
+  const spoken = world.state.notices.filter(({ text }) => temperaments.marisol.lines.heard.includes(text))
+  expect(spoken.length).toBeGreaterThan(1)
+  expect(spoken.length).toBeLessThanOrEqual(5)
+  expect(new Set(spoken.map(({ text }) => text)).size).toBeGreaterThan(1)
+})
 
 test('a rival looks towards a sound, walks to it and gives up when nobody is there', () => {
   const world = stage({ marisol: { x: 20, z: 10.5 } })
@@ -378,14 +392,13 @@ test('trust stops a fight that would have happened', () => {
 })
 
 test('Marisol goes for somebody she blames and walks past anybody else', () => {
-  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 15, z: 16 }, aaron: { x: 16, z: 21 } })
-  const { marisol, aaron } = world.state.interns
-  aaron.knockedOutUntil = undefined
-  marisol.regards = { aaron: 'blames' }
+  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 15, z: 16 }, celeste: { x: 16, z: 21 } })
+  const { marisol } = world.state.interns
+  marisol.regards = { celeste: 'blames' }
   const targets: string[] = []
   world.events.on('hit', ({ intern, by }) => { if (by === 'marisol') targets.push(intern) })
   run(world, 12)
-  expect(targets[0]).toBe('aaron')
+  expect(targets[0]).toBe('celeste')
   expect(targets).not.toContain('nia')
 })
 

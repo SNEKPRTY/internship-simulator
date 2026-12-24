@@ -4,6 +4,7 @@ import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
 import { canHear, canSee } from '../simulation/perception.ts'
 import { direction, distance } from '../simulation/points.ts'
+import { pick } from '../simulation/random.ts'
 import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, isKnockedOut, notify, type System, type World } from '../simulation/world.ts'
 import { loseTrack, mindOf, type Lead, type Mind } from './mind.ts'
@@ -21,7 +22,8 @@ const actRules = {
   reach: 1,
   /** A lost target is assumed to have kept walking for about this far. */
   lineWithin: 14,
-  secondsBetweenLines: 14,
+  /** Footsteps are common, so a rival rarely says anything about them. */
+  linesRestFor: { noticed: 20, heard: 45, fight: 12 },
 } as const
 
 /** Everything one rival needs in one tick. */
@@ -39,10 +41,13 @@ function setMood({ world, rival }: Turn, to: Mood) {
 /** A short line that Nia can use, if she is near enough to hear it. */
 function say({ world, rival, mind, temperament }: Turn, line: Line) {
   const { nia } = world.state.interns
-  if (world.state.now < mind.nextLineAt || !canAct(nia)) return
+  const { now } = world.state
+  if (now < (mind.nextLineAt[line] ?? 0) || !canAct(nia)) return
   if (!canHear(nia, rival, actRules.lineWithin, world.state.open)) return
-  mind.nextLineAt = world.state.now + actRules.secondsBetweenLines
-  notify(world, { kind: 'speech', text: temperament.lines[line], position: { ...rival.position } })
+  mind.nextLineAt[line] = now + actRules.linesRestFor[line]
+  const text = pick(world.random, temperament.lines[line].filter(each => each !== mind.lastLine))
+  mind.lastLine = text
+  notify(world, { kind: 'speech', text, position: { ...rival.position } })
 }
 
 function follow(turn: Turn, at: Point, from: Lead['from']) {
