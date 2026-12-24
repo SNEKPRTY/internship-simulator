@@ -408,26 +408,62 @@ test('a heal and a finisher never run together', () => {
   expect(aaron.healProgress).toBe(0.1)
 })
 
-test('a hold that began for something else never takes anybody out', () => {
+/** The whole game in its real order. Every rival is out cold, and Celeste lies beside Nia. */
+function beside(position: Point) {
   const simulation = createSimulation(7, 'normal')
   const { state } = simulation
   const { nia, celeste, aaron, marisol } = state.interns
-  Object.assign(nia, { position: { x: 4, z: 9 }, facing: 0, room: 'G1' })
-  Object.assign(celeste, { position: { x: 4, z: 10.2 }, room: 'G1' })
-  for (const rival of [celeste, aaron, marisol]) rival.knockedOutUntil = 40
-  state.pickups[0]!.position = { x: 4, z: 9.5 }
-  const run = (seconds: number, action: boolean) => {
+  const room = roomOf(position)
+  Object.assign(nia, { position, room })
+  Object.assign(celeste, { position: { x: position.x + 0.9, z: position.z - 0.5 }, room })
+  for (const rival of [celeste, aaron, marisol]) rival.knockedOutUntil = 50
+  const hold = (seconds: number, action: boolean) => {
     for (let tick = 0; tick < seconds / tickSeconds; tick++) simulation.step({ ...idleInput, action })
   }
-  run(0.1, false)
+  return { state, nia, celeste, hold }
+}
+const wholeHold = finishers.incapacitate.seconds + 0.2
+
+test('one hold takes the heal and nobody out, and the next hold takes a rival out', () => {
+  const { state, nia, celeste, hold } = beside({ x: 4, z: 9 })
+  state.pickups[0]!.position = { x: 4, z: 9.5 }
+  hold(0.1, false)
   expect(state.prompt?.action).toBe('take')
-  run(finishers.incapacitate.seconds + 1, true)
+  hold(wholeHold, true)
   expect(nia.carrying).toEqual(['heal'])
   expect(celeste.outcome).toBeUndefined()
-
-  run(0.1, false)
+  hold(0.1, false)
   expect(state.prompt?.action).toBe('incapacitate')
-  run(finishers.incapacitate.seconds + 0.1, true)
+  hold(wholeHold, true)
+  expect(celeste.outcome).toBe('incapacitated')
+})
+
+test('one hold beside the copier runs it and takes nobody out', () => {
+  const { state, celeste, hold } = beside({ x: 19.25, z: 22.5 })
+  hold(0.1, false)
+  expect(state.prompt?.action).toBe('diversion')
+  hold(wholeHold, true)
+  expect(state.copierRanAt).toBeDefined()
+  expect(celeste.outcome).toBeUndefined()
+})
+
+test('a hold that began before an exit was in reach does nothing there', () => {
+  const at = { x: 24.6, z: 1.8 }
+  const { state, nia, celeste, hold } = beside(at)
+  state.exits = [{ position: { x: 25.3, z: 1.2 }, room: 'G2', state: 'live' }]
+  hold(wholeHold, true)
+  expect(state.prompt?.action).toBe('exit')
+  expect([nia.outcome, celeste.outcome]).toEqual([undefined, undefined])
+})
+
+test('an exit does not take the button over from a hold that is putting somebody out', () => {
+  const { state, celeste, hold } = beside({ x: 24.6, z: 1.8 })
+  hold(0.1, false)
+  hold(1, true)
+  state.exits = [{ position: { x: 25.3, z: 1.2 }, room: 'G2', state: 'live' }]
+  hold(0.1, true)
+  expect(state.prompt?.text).toMatch(/Keep holding/)
+  hold(wholeHold - 1, true)
   expect(celeste.outcome).toBe('incapacitated')
 })
 
