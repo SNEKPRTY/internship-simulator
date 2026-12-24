@@ -17,7 +17,7 @@ test('the camera never enters a wall or furniture', () => {
       Math.hypot(Math.max(box.minX - place.x, 0, place.x - box.maxX), Math.max(box.minZ - place.z, 0, place.z - box.maxZ)) > 0.34)
     if (!isStanding) continue
     state.interns.nia.position = place
-    openFollowCamera(camera)(state, { yaw: random() * 7, pitch: random() * 1.2 - 0.6, lessMotion: false }, 0)
+    openFollowCamera(camera).update(state, { yaw: random() * 7, pitch: random() * 1.2 - 0.6, lessMotion: false }, 0)
     const { x, y, z } = camera.position
     const inside = boxes.filter(({ bounds, height }) =>
       y < height && x > bounds.minX && x < bounds.maxX && z > bounds.minZ && z < bounds.maxZ)
@@ -38,7 +38,7 @@ test('walking along a wall with a restless mouse does not throw the camera about
         const along = facing ? 11 - frame * 0.02 : 1 + frame * 0.02
         nia.position = { x, z: along }
         const last = camera.position.clone()
-        follow(state, { yaw: facing + Math.sin(frame / 7) * 0.06, pitch: 0, lessMotion: false }, 1 / 60)
+        follow.update(state, { yaw: facing + Math.sin(frame / 7) * 0.06, pitch: 0, lessMotion: false }, 1 / 60)
         if (frame && camera.position.distanceTo(last) > 0.8) jumps++
         frames++
       }

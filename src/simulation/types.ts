@@ -35,6 +35,10 @@ export type Intern = {
   attack?: { heavy: boolean; landsAt: number }
   /** Present while ending a knocked-out intern's round. */
   finishing?: { target: InternId; kind: 'incapacitate' | 'kill'; endsAt: number }
+  /** Who hit them last, for a cue and its direction. It stays after they recover. */
+  lastHit?: { by: InternId; at: number; heavy: boolean }
+  /** Who ended their round, when somebody did. */
+  endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' }
   /** From 0 to 1 while using a heal. */
   healProgress?: number
   /** From 0 to 1 while forcing a hidden exit open. */
@@ -167,6 +171,8 @@ export type GameEvents = {
   step: { intern: InternId; gait: Gait; position: Point }
   swing: { intern: InternId; heavy: boolean }
   hit: { intern: InternId; by: InternId; damage: number }
+  /** An attack reached its end without touching anybody. */
+  miss: { intern: InternId; heavy: boolean }
   evade: { intern: InternId }
   finisher: { intern: InternId; by: InternId; kind: 'incapacitate' | 'kill'; done: boolean }
   mood: { intern: InternId; from: Mood; to: Mood }

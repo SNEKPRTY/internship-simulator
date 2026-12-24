@@ -33,7 +33,8 @@ export function createMotionReader() {
     if (until > now) {
       if (action?.until !== until) {
         const length = until - now
-        action = { motion: vault?.endsAt === until ? 'vault' : evadingUntil === until ? 'evade' : length > heavySeconds ? 'heavy' : 'light', until, length }
+        const strike = (intern.attack?.heavy ?? length > heavySeconds) ? 'heavy' : 'light'
+        action = { motion: vault?.endsAt === until ? 'vault' : evadingUntil === until ? 'evade' : strike, until, length }
       }
       return { motion: action.motion, speed, injured, length: action.length, action: until }
     }

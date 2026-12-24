@@ -9,6 +9,9 @@ export type Fighter = {
   /** Whether the blow of the current attack is still to come. */
   isBlowDue?: boolean
   dash?: Point
+  /** Who stood close when the evade began. */
+  evadedFrom?: Intern
+  /** The end of a stagger, or of the recovery after an evade. */
   staggeredUntil?: number
 }
 const fighters = new WeakMap<Intern, Fighter>()
@@ -31,7 +34,7 @@ export function isBusy({ state: { now } }: World, intern: Intern): boolean {
 export function interrupt(world: World, intern: Intern): void {
   const fighter = fighterOf(intern)
   if (intern.healProgress !== undefined) world.events.emit('heal', { intern: intern.id, stage: 'stopped' })
-  fighter.isBlowDue = fighter.dash = undefined
+  fighter.isBlowDue = fighter.dash = fighter.evadedFrom = undefined
   intern.attack = intern.finishing = intern.attackingUntil = intern.evadingUntil = intern.healProgress = undefined
 }
 

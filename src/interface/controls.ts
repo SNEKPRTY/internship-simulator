@@ -84,6 +84,8 @@ export class Controls {
   #padStick = { right: 0, forward: 0 }
   #padMenuAt = 0
   #padMenuWay: MenuCommand | undefined
+  /** Clicks strike without a lock once the browser has refused one. */
+  #isLockRefused = false
   #settings: () => Settings
   #hands: Hands
 
@@ -101,13 +103,17 @@ export class Controls {
       if (action) this.release(action, event.code)
       this.#skipping.delete(event.code)
     }, options)
-    window.addEventListener('blur', () => this.releaseAll(), options)
+    window.addEventListener('blur', () => {
+      this.releaseAll()
+      if (this.mode === 'play') this.#hands.onPause()
+    }, options)
+    document.addEventListener('pointerlockerror', () => (this.#isLockRefused = true), options)
     window.addEventListener('pointerdown', event => this.use(event.pointerType === 'touch' ? 'touch' : 'keyboard'), {
       ...options, capture: true,
     })
     canvas.addEventListener('mousedown', event => {
       if (this.mode !== 'play' || this.device === 'touch') return
-      if (document.pointerLockElement !== canvas) this.lock(canvas)
+      if (document.pointerLockElement !== canvas && !this.#isLockRefused) this.lock(canvas)
       else this.press(event.button === 2 ? 'heavy' : 'light', `mouse-${event.button}`)
     }, options)
     window.addEventListener('mouseup', event => {
@@ -115,11 +121,15 @@ export class Controls {
       this.release('heavy', `mouse-${event.button}`)
     }, options)
     window.addEventListener('contextmenu', event => this.mode === 'play' && event.preventDefault(), options)
+    // Browsers can report a big jump around the moment they lock the pointer.
+    let looksFrom = Infinity
     window.addEventListener('mousemove', event => {
       if (this.mode !== 'play' || this.device === 'touch') return
-      if (document.pointerLockElement === canvas || event.buttons) this.look(event.movementX, event.movementY, 0.0024)
+      const isLocked = document.pointerLockElement === canvas
+      if (isLocked ? event.timeStamp >= looksFrom : event.buttons) this.look(event.movementX, event.movementY, 0.0024)
     }, options)
-    document.addEventListener('pointerlockchange', () => {
+    document.addEventListener('pointerlockchange', event => {
+      looksFrom = document.pointerLockElement === canvas ? event.timeStamp + 200 : Infinity
       if (this.mode === 'play' && !document.pointerLockElement) this.#hands.onPause()
     }, options)
     return () => stop.abort()
@@ -129,9 +139,9 @@ export class Controls {
   lock(canvas: HTMLCanvasElement) {
     if (this.device !== 'keyboard' || !canvas.requestPointerLock) return
     try {
-      Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
+      Promise.resolve(canvas.requestPointerLock()).catch(() => (this.#isLockRefused = true))
     } catch {
-      return
+      this.#isLockRefused = true
     }
   }
 
@@ -266,7 +276,10 @@ export class Controls {
     const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : []
     const pad = [...pads].find(each => each?.connected)
     if (!pad) {
-      if (this.#padBefore.length) this.releaseAll()
+      if (this.#padBefore.length) {
+        this.releaseAll()
+        if (this.mode === 'play' && this.device === 'gamepad') this.#hands.onPause()
+      }
       this.#padBefore = []
       return
     }

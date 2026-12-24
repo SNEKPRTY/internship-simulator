@@ -346,7 +346,7 @@ test('being hit after a missed heavy attack never ends the recovery sooner', () 
   run(0.45)
   put(aaron, { x: 4, z: 8 }, 0)
   strike(world, aaron, false)
-  run(0.2)
+  run(light.landsAfter + 0.05)
   expect(nia.health).toBe(100 - light.damage)
   expect(world.state.now + secondsBusy(scene, nia)).toBeCloseTo(heavy.seconds, 1)
 })
@@ -496,4 +496,64 @@ test('the shared state shows the attack and the finisher for the drawing', () =>
   const { now } = world.state
   beginFinisher(world, nia, celeste, 'kill')
   expect(nia.finishing).toEqual({ target: 'celeste', kind: 'kill', endsAt: now + finishers.kill.seconds })
+})
+
+/** Evade straight back from Celeste and measure how long it takes until walking is possible again. */
+function secondsToEvade(id: 'nia' | 'aaron', gap: number) {
+  const scene = faceOff(gap)
+  const { world, put, nia, aaron } = scene
+  const intern = scene[id]
+  if (id === 'aaron') {
+    put(nia, { x: 24, z: 2 }, 0)
+    put(aaron, { x: 4, z: 9 }, 0)
+  }
+  expect(evade(world, intern, { x: 0, z: -1 })).toBe(true)
+  return secondsBusy(scene, intern)
+}
+
+test('Aaron recovers sooner than others after an evade out of close contact', () => {
+  expect(secondsToEvade('nia', 1.2)).toBeCloseTo(dodge.seconds + dodge.recovery, 1)
+  expect(secondsToEvade('aaron', 1.2)).toBeCloseTo(dodge.seconds + dodge.aaronsRecovery, 1)
+  expect(dodge.aaronsRecovery).toBeLessThan(dodge.recovery - 0.1)
+})
+
+test('Aaron gains nothing from an evade with nobody close, and pays the same stamina', () => {
+  expect(secondsToEvade('aaron', 6)).toBeCloseTo(dodge.seconds + dodge.recovery, 1)
+  const { world, aaron } = faceOff()
+  evade(world, aaron, east)
+  expect(aaron.stamina).toBe(100 - dodge.stamina)
+})
+
+test('Aaron gains nothing when a wall keeps him in reach', () => {
+  const scene = faceOff()
+  const { world, put, nia, aaron, celeste } = scene
+  put(nia, { x: 24, z: 2 }, 0)
+  put(aaron, { x: 0.4, z: 9 }, 0)
+  put(celeste, { x: 1.6, z: 9 }, 0)
+  evade(world, aaron, { x: -1, z: 0 })
+  expect(secondsBusy(scene, aaron)).toBeCloseTo(dodge.seconds + dodge.recovery, 1)
+})
+
+test('the state says who hit, knocked out and finished somebody', () => {
+  const { world, run, state, nia, celeste } = faceOff()
+  nia.health = 5
+  strike(world, celeste, true)
+  run(heavy.seconds)
+  expect(nia.lastHit).toMatchObject({ by: 'celeste', heavy: true })
+  expect(nia.lastHit!.at).toBeCloseTo(heavy.landsAfter, 1)
+  beginFinisher(world, celeste, nia, 'kill')
+  expect(nia.endedBy).toBeUndefined()
+  run(finishers.kill.seconds + 0.1)
+  expect(state.interns.nia.endedBy).toEqual({ by: 'celeste', kind: 'kill' })
+})
+
+test('an attack reports either a hit or a miss', () => {
+  const near = faceOff()
+  near.tap({ attack: true })
+  near.run(1)
+  expect([near.count('hit'), near.count('miss')]).toEqual([1, 0])
+  const far = faceOff(6)
+  far.tap({ attack: true })
+  far.run(1)
+  expect([far.count('hit'), far.count('miss')]).toEqual([0, 1])
 })

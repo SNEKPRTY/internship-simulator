@@ -44,6 +44,7 @@ export function continueFinisher(world: World, attacker: Intern): void {
   if (world.state.now < endsAt) return
   stopFinisher(attacker)
   if (!endFor(world, target.id, kind === 'kill' ? 'dead' : 'incapacitated')) return
+  target.endedBy = { by: attacker.id, kind }
   world.events.emit('finisher', { intern: target.id, by: attacker.id, kind, done: true })
   reportFinisher(world, attacker, target, kind, true)
 }
