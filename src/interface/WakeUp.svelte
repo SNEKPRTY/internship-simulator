@@ -11,7 +11,7 @@
   <div class="voice">
     <b>PA</b>
     <p style:--after="1.2s">Good morning, interns! Thank you for completing your onboarding.</p>
-    <p style:--after="4s">Two of you will receive return offers today. Have a productive shift!</p>
+    <p style:--after="5.1s">Two of you will receive return offers today. Have a productive shift!</p>
   </div>
   <div class="foot">
     <p>You are Nia Brooks. Be one of the last two inside, or find another way out.</p>

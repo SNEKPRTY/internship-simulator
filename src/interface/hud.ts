@@ -1,6 +1,7 @@
 import { movementRules } from '../interns/movement.ts'
 import { isInGas } from '../lockout/pocket.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
+import { isNiaWatched } from '../simulation/awareness.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
 import type { GameState, Intern, Point, Prompt } from '../simulation/types.ts'
 
@@ -64,7 +65,7 @@ export function readHud(state: GameState): Hud {
     inGas: isInGas(state, nia),
     prompt: state.prompt && { ...state.prompt },
     reading: state.reading && { text: state.reading.text, isFresh: state.reading.secondsAgo !== undefined },
-    isWatched: interns.some(each => each !== nia && !each.outcome && each.mood === 'confirmed'),
+    isWatched: isNiaWatched(state),
     rooms: groundRooms.map(id => ({
       id, name: roomNames[id], isNext: id === next,
       state: !state.open.includes(id) ? 'sealed' : isClosing(id) ? 'closing' : 'open',

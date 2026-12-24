@@ -60,6 +60,8 @@ Load files with a relative address such as `office/rooms.bin`, because a preview
 
 `bun tools/audio/build.ts` makes all the placeholders again and needs `ffmpeg`. Add a folder and part of a name to make only some of them. It overwrites files with the same names.
 
+The PA's lines are in `src/audio/announcements.ts`, by the exact words of each notice. Change a PA notice there too and record it again with the steps in `tools/audio/say.mjs`, or a test fails. The voice is `af_heart` from Kokoro 82M, an open model whose weights are under Apache 2.0.
+
 ## Floor plan
 
 `plans/ground-floor.json` is the one source for the rooms. `src/simulation/geometry.ts` reads it for walls, doors and solid pieces, so a new piece in the plan blocks people without more code. The copier and the hidden exit places are named there too. Starting places and pickups are in `starts.ts`.
