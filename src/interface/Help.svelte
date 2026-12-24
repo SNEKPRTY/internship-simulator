@@ -14,7 +14,7 @@
   <h2>How to play</h2>
   <ul>
     <li>Rooms close one after another. When the PA names yours, leave before the clock runs out. Closed rooms fill with gas.</li>
-    <li>You win when only two interns are left. That means two others have to fall, to the gas, to each other or to you. A hidden way out also counts, if you find one first.</li>
+    <li>You win when only two interns are left. The rest have to fall first, to the gas, to each other or to you. A hidden way out also counts, if you find one first.</li>
     <li>The last open room only has clean air inside a circle, which shrinks. The floor plan shows it.</li>
     <li>Strike to knock somebody out, then stand over them to finish it. They can do the same to you. A heavy strike hurts more, but it is slow and tiring.</li>
     <li>Sprinting, heavy attacks and evading use stamina. It comes back when you stop. Without it you cannot evade or strike hard.</li>

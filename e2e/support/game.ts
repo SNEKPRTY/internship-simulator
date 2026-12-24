@@ -11,6 +11,7 @@ export type Snapshot = ReturnType<TestHook['snapshot']>
 /** What the player reads and presses. When the interface changes a word, change it here. */
 export const words = {
   start: 'Start your shift',
+  startLong: 'Start a long shift',
   getUp: 'Get up',
   tryAgain: 'Try again',
   skipScene: 'Skip scene',
