@@ -378,6 +378,18 @@ test('Celeste goes to where she last saw Nia, never to where Nia really is', () 
   expect(celeste.errand).toBeDefined()
 })
 
+test.each([['still', false], ['quiet', false], ['walk', true]] as const)(
+  'behind the reception desk with the gait %s, whether Celeste learns where Nia is: %s', (gait, isFound) => {
+    const simulation = nearOffer()
+    const { nia, celeste } = simulation.state.interns
+    put(simulation, 'nia', { x: 7, z: 3 })
+    put(simulation, 'celeste', { x: 7, z: 11.2 })
+    nia.gait = gait
+    celeste.facing = Math.PI
+    simulation.step(idleInput)
+    expect(celeste.errand?.x === nia.position.x && celeste.errand.z === nia.position.z).toBe(isFound)
+  })
+
 test('a witness too far away to hear the question does not come', () => {
   const simulation = throughMission()
   put(simulation, 'marisol', { x: 25, z: 23 })

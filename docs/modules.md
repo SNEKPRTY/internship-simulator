@@ -39,6 +39,8 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 `src/doors/` holds the doors that people open and shut. `state.shutDoors` lists those that are shut but not sealed. Pass the whole state, not `state.open`, to `barriersFor`, `canSee`, `canHear` and `hasClearView`, or shut doors are ignored. Routes use `state.open`, because a rival opens the doors on its way.
 
+`src/vault/` carries anybody over the obstacles listed in `vaultables`. Start one with `beginVault`. The landing always finishes and is loud.
+
 ### Signs of use
 
 Crossing a doorway or running the copier emits `used` and leaves a trace. Call `leaveTrace` in `src/traces/traces.ts` for any new thing. Beside one, Nia reads how long ago somebody else used it, never who, in `state.reading`. `inspect` fires once for each check.
@@ -94,7 +96,7 @@ The PA's lines are in `src/audio/announcements.ts`, by the exact words of each n
 node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
-A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
+A test fails when `rooms.bin` is older than the plan or its furniture, and another when something solid is drawn where people can walk: give it a piece in the plan. Each room is its own mesh, so a sealed room that nobody can see into is not drawn. Every portal in the plan is a door. Clear glass goes in `windows`: it stops bodies and arms, and only the sill hides somebody who keeps quiet. `plans/beyond.ts` is the corridor that cannot exist, behind a meeting-suite window whose shutter rises after the first lockout. The rules treat that window as a wall.
 
 ## Look of the screens
 

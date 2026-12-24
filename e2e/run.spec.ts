@@ -17,7 +17,7 @@ test('J10 a player who outlasts the others reaches HR', async ({ page, game }) =
   let state = await game.start(seed)
   for (const { keys, ticks } of moves) {
     // oxlint-disable no-await-in-loop -- Each move depends on the one before it.
-    if (state.screen === 'memory') await game.skipMemory()
+    if (state.screen === 'memory') await game.skipScenes()
     await game.hold(keys)
     state = await game.advance(millisecondsFor(ticks))
     // oxlint-enable no-await-in-loop

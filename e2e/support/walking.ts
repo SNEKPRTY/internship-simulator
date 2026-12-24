@@ -3,10 +3,9 @@ import { chooseClosingRooms } from '../../src/lockout/lockout.ts'
 import type { RoomId } from '../../src/office/office.ts'
 import { findPath, pathLength } from '../../src/simulation/navigation.ts'
 import { rooms } from '../../src/simulation/geometry.ts'
-import { direction, distance } from '../../src/simulation/points.ts'
+import { direction, distance, facingOf } from '../../src/simulation/points.ts'
 import { createSimulation } from '../../src/simulation/simulation.ts'
 import { idleInput, tickSeconds, type GameState, type Point, type StartKind } from '../../src/simulation/types.ts'
-import { missingFile } from '../../src/story/missing-file.ts'
 
 export const roomMiddles: Partial<Record<RoomId, Point>> = {
   G1: { x: 7, z: 6 }, G2: { x: 20, z: 6 }, G3: { x: 7, z: 18 }, G4: { x: 20, z: 18 },
@@ -45,25 +44,27 @@ export function closingIfChosenNow({ interns, open, warning }: Pick<GameState, '
   return chooseClosingRooms(new Set(open), crowd, warning!.retained.length)
 }
 
-/** Keys to hold for a number of ticks. A move ends early when the memory opens. */
+/** Keys to hold for a number of ticks. A move ends early when a film starts. */
 export type Move = { keys: readonly string[]; ticks: number }
 const ticksPerChoice = 6
 
-function keysToSafety(state: GameState): string[] {
+function keysToSafety(state: GameState, yaw: number): string[] {
   const { nextRoom, pocket } = state
-  return keysTo(state, pocket?.centre ?? (nextRoom && roomMiddles[nextRoom]))
+  return keysTo(state, pocket?.centre ?? (nextRoom && roomMiddles[nextRoom]), yaw)
 }
 
-function keysTo({ interns, open }: GameState, goal: Point | undefined): string[] {
+function keysTo({ interns, open }: GameState, goal: Point | undefined, yaw = 0): string[] {
   const { position } = interns.nia
   if (!goal || distance(position, goal) < 0.4) return []
   const next = findPath(position, goal, open)?.[0]
-  return next ? keysTowards(direction(position, next)) : []
+  if (!next) return []
+  const { x, z } = direction(position, next)
+  return keysTowards({ x: x * Math.cos(yaw) - z * Math.sin(yaw), z: x * Math.sin(yaw) + z * Math.cos(yaw) })
 }
 
-function moveOf(keys: readonly string[]) {
+function moveOf(keys: readonly string[], yaw = 0) {
   const isDown = (key: string) => Number(keys.includes(key))
-  return toWorld(isDown('KeyD') - isDown('KeyA'), isDown('KeyW') - isDown('KeyS'), 0)
+  return toWorld(isDown('KeyD') - isDown('KeyA'), isDown('KeyW') - isDown('KeyS'), yaw)
 }
 
 /** A round where Nia can walk into a closing room, and the rules would close another if they chose again. */
@@ -87,17 +88,24 @@ export function seedWhereMovingMatters(kind: StartKind): number {
 function play(seed: number, kind: StartKind) {
   const { state, step } = createSimulation(seed, kind)
   const moves: Move[] = []
+  let yaw = 0
   while (state.phase === 'playing' && state.now < 900) {
-    const keys = keysToSafety(state)
-    const move = moveOf(keys)
+    const hasFilm = state.scenes.playing !== undefined
+    while (state.scenes.playing) {
+      // The game turns the camera to whoever waits for an answer, and ends the film with a tick of its own.
+      const { offer: { state: stage, terms }, interns } = state
+      if (stage === 'open' && terms) yaw = facingOf(direction(interns.nia.position, interns[terms.offeredBy].position))
+      step({ ...idleInput, sceneFinished: true })
+    }
+    const keys = keysToSafety(state, yaw)
+    const move = moveOf(keys, yaw)
     const last = moves.at(-1)
-    const isMemoryDone = state.scenes.playing === missingFile
     let ticks = 0
     do {
-      step({ ...idleInput, move, sceneFinished: state.scenes.playing !== undefined })
+      step({ ...idleInput, move })
       ticks += 1
-    } while (ticks < ticksPerChoice && state.phase === 'playing' && state.scenes.playing !== missingFile)
-    if (last && !isMemoryDone && last.keys.join() === keys.join()) last.ticks += ticks
+    } while (ticks < ticksPerChoice && state.phase === 'playing' && !state.scenes.playing)
+    if (last && !hasFilm && last.keys.join() === keys.join()) last.ticks += ticks
     else moves.push({ keys, ticks })
   }
   return { state, moves }

@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { beyond, beyondSector } from './beyond.ts'
+import floorPlan from './ground-floor.json' with { type: 'json' }
 import { catalogue, lamps } from './dressing.ts'
 import { findCovered, gather, lightDirectly, makeTracer, spreadLight, type Mesh } from './trace.ts'
 
@@ -35,6 +36,15 @@ const looks: Record<string, string> = {
 const minus = (to: Vector, from: Vector): Vector => [to[0] - from[0], to[1] - from[1], to[2] - from[2]]
 const cross = (u: Vector, v: Vector): Vector => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 const cornerOf = (list: Float32Array, index: number): Vector => [list[index * 3]!, list[index * 3 + 1]!, list[index * 3 + 2]!]
+
+/** The room a triangle belongs to, so the game can hide a room that nobody can see. */
+function roomAt(corners: Vector[]): string {
+  const [x, z] = [0, 2].map(axis => corners.reduce((sum, corner) => sum + corner[axis]!, 0) / 3) as [number, number]
+  if (z < 0) return beyond.room
+  const isInside = ({ loop }: (typeof floorPlan.sectors)[number]) =>
+    x <= Math.max(...loop.map(([at]) => at!)) && z <= Math.max(...loop.map(([, at]) => at!))
+  return (floorPlan.sectors.find(isInside) ?? floorPlan.sectors.at(-1)!).id
+}
 
 /** Collects triangles, splitting long ones so light can change along them. */
 class Shape {
@@ -70,8 +80,9 @@ class Shape {
       this.add(look, [half, corners[b]!, corners[c]!], [between, normals[b]!, normals[c]!], tint, strength, edge)
       return
     }
-    const part = this.parts.get(look) ?? []
-    this.parts.set(look, part)
+    const key = `${roomAt(corners)} ${look}`
+    const part = this.parts.get(key) ?? []
+    this.parts.set(key, part)
     part.push(...corners.map((corner, i) => this.corner(corner, normals[i]!, tint, strength)))
   }
 }
@@ -147,21 +158,20 @@ async function main() {
   const shape = await readBuild(build)
   rmSync(work, { recursive: true })
 
-  const looksInOrder = [...shape.parts.keys()].toSorted()
-  const indices = new Uint32Array(looksInOrder.reduce((sum, look) => sum + shape.parts.get(look)!.length, 0))
-  const groups: { look: string, start: number, count: number }[] = []
+  const parts = [...shape.parts].toSorted(([left], [right]) => (left < right ? -1 : 1))
+  const indices = new Uint32Array(parts.reduce((sum, [, part]) => sum + part.length, 0))
+  const groups: { room: string, look: string, start: number, count: number }[] = []
   let start = 0
-  for (const look of looksInOrder) {
-    const part = shape.parts.get(look)!
+  for (const [key, part] of parts) {
+    const [room, look] = key.split(' ') as [string, string]
     indices.set(part, start)
-    groups.push({ look, start, count: part.length })
+    groups.push({ room, look, start, count: part.length })
     start += part.length
   }
-  const clear = groups.find(({ look }) => look === 'glass'), glowing = groups.find(({ look }) => look === 'glow')
   const mesh: Mesh = {
     positions: new Float32Array(shape.positions), normals: new Float32Array(shape.normals), tints: new Uint8Array(shape.tints), indices, lamps,
     // Light passes through glass, and a lamp must not shade itself.
-    through: [clear, glowing].filter(each => each !== undefined).map(({ start: from, count }) => [from / 3, (from + count) / 3] as [number, number]),
+    through: groups.filter(({ look }) => look === 'glass' || look === 'glow').map(({ start: from, count }) => [from / 3, (from + count) / 3]),
   }
   const covered = findCovered(mesh, makeTracer(mesh))
   const direct = await share(mesh, 0, new Float32Array())
@@ -178,7 +188,7 @@ async function main() {
   for (let i = 0; i < vertices; i++) for (let c = 0; c < 3; c++) packedLight[i * 4 + c] = Math.round(Math.sqrt(Math.min(1, light[i * 3 + c]! / brightest)) * 255)
   const packedNormals = new Int8Array(vertices * 4)
   for (let i = 0; i < vertices; i++) for (let c = 0; c < 3; c++) packedNormals[i * 4 + c] = Math.round(mesh.normals[i * 3 + c]! * 127)
-  const text = JSON.stringify({ version: 1, source: sourceHash(), vertices, indices: indices.length, brightest, groups, lamps })
+  const text = JSON.stringify({ version: 2, source: sourceHash(), vertices, indices: indices.length, brightest, groups, lamps })
   const header = Buffer.from(text.padEnd(Math.ceil(Buffer.byteLength(text) / 4) * 4))
   const size = Buffer.alloc(4)
   size.writeUInt32LE(header.length)

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
-import type { RoomId } from '../../office/office.ts'
-import { doors } from '../../simulation/geometry.ts'
+import { roomNames, type RoomId } from '../../office/office.ts'
+import { doors, roomOf } from '../../simulation/geometry.ts'
 import type { GameState } from '../../simulation/types.ts'
 import type { ViewPart } from '../view.ts'
 
@@ -31,6 +31,26 @@ function makeSign(words: string, colour: number) {
   return new THREE.MeshBasicMaterial({ map: picture })
 }
 
+/** The room on the other side, painted on a pale plate over the doorway. */
+function makeNamePlate(name: string) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 112
+  const pen = canvas.getContext('2d')
+  if (!pen) throw new Error('This browser cannot draw the door signs.')
+  pen.fillStyle = '#c9c6b8'
+  pen.fillRect(0, 0, canvas.width, canvas.height)
+  pen.fillStyle = '#23302f'
+  pen.font = '700 66px "Arial Narrow", Arial, sans-serif'
+  pen.textAlign = 'center'
+  pen.textBaseline = 'middle'
+  pen.fillText(name.toUpperCase(), canvas.width / 2, canvas.height / 2 + 4, canvas.width - 60)
+  const picture = new THREE.CanvasTexture(canvas)
+  picture.colorSpace = THREE.SRGBColorSpace
+  picture.anisotropy = 4
+  return new THREE.MeshBasicMaterial({ map: picture })
+}
+
 function makeShutter(width: number, material: THREE.Material) {
   const slats = 17
   const slat = new THREE.BoxGeometry(width, doorHeight / slats - 0.012, 0.05)
@@ -51,6 +71,8 @@ export function openDoors(): ViewPart {
   const steel = new THREE.MeshStandardMaterial({ color: 0x777d7a, roughness: 0.5, metalness: 0.3 })
   const signs = { closing: makeSign('CLOSING', signColours.closing), sealed: makeSign('SEALED', signColours.sealed) }
   const plate = new THREE.PlaneGeometry(1.5, 0.2)
+  const namePlate = new THREE.PlaneGeometry(2.4, 0.2625)
+  const names: THREE.MeshBasicMaterial[] = []
   const slot = new THREE.BoxGeometry(0.05, 0.74, 0.01)
 
   const all = doors.map(({ between, a, b }) => {
@@ -62,13 +84,20 @@ export function openDoors(): ViewPart {
     const lamp = new THREE.MeshBasicMaterial()
     const plates: THREE.Mesh[] = []
     for (const side of [1, -1]) {
-      const sign = new THREE.Mesh(plate, signs.closing)
+      // Both signs are in use from the start, so neither has to be prepared when a room seals.
+      const sign = new THREE.Mesh(plate, side > 0 ? signs.closing : signs.sealed)
       sign.position.set(0, doorHeight + 0.11, side * (wallDepth / 2 + 0.012))
       sign.rotation.y = side > 0 ? 0 : Math.PI
       const light = new THREE.Mesh(slot, lamp)
       light.position.set(width / 2 + 0.11, 1.6, side * (wallDepth / 2 + 0.018))
       plates.push(sign)
-      door.add(sign, light)
+      const reader = a.x === b.x ? { x: a.x - side, z: door.position.z } : { x: door.position.x, z: a.z + side }
+      const ahead = between.find(room => room !== roomOf(reader))!
+      const name = new THREE.Mesh(namePlate, makeNamePlate(roomNames[ahead]))
+      names.push(name.material)
+      name.position.set(0, doorHeight + 0.42, side * 0.03)
+      name.rotation.y = side > 0 ? 0 : Math.PI
+      door.add(sign, light, name)
     }
     door.add(shutter)
     group.add(door)
@@ -102,12 +131,13 @@ export function openDoors(): ViewPart {
         shutter.dispose()
         lamp.dispose()
       }
-      for (const sign of Object.values(signs)) {
+      for (const sign of [...Object.values(signs), ...names]) {
         sign.map?.dispose()
         sign.dispose()
       }
       steel.dispose()
       plate.dispose()
+      namePlate.dispose()
       slot.dispose()
     },
   }

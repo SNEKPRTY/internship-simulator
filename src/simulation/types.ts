@@ -30,6 +30,7 @@ export type Intern = {
   knockedOutUntil?: number
   attackingUntil?: number
   evadingUntil?: number
+  vault?: Vault
   /** Present from the wind-up to the end of the recovery. The blow lands, or misses, at `landsAt`. */
   attack?: { heavy: boolean; landsAt: number }
   /** Present while ending a knocked-out intern's round. */
@@ -50,6 +51,9 @@ export type Intern = {
   /** Whom a rival is sure they can see right now and pays attention to. */
   watching?: InternId
 }
+
+/** On the way over a low obstacle. */
+export type Vault = { from: Point; to: Point; startedAt: number; endsAt: number }
 
 export type Pickup = {
   id: string
@@ -98,7 +102,7 @@ export type ThingKind = 'door' | 'copier' | 'shelf'
 export type Reading = { thing: string; kind: ThingKind; position: Point; secondsAgo?: number; text: string }
 /** Something the action button would do now, in plain words. */
 export type Prompt = {
-  action: 'take' | 'swap' | 'search' | 'diversion' | 'exit' | 'door' | 'incapacitate' | 'talk'
+  action: 'take' | 'swap' | 'search' | 'diversion' | 'exit' | 'door' | 'vault' | 'incapacitate' | 'talk'
   text: string
   /** One word for a touch button. */
   label?: string
@@ -122,6 +126,8 @@ export type GameState = {
   radios?: Radio[]
   /** Where Nia's radio would stop if she sent it off now. */
   radioLanding?: Point
+  /** Where Nia would come down if she vaulted now. */
+  vaultLanding?: Point
   exits?: HiddenExit[]
   pocket?: Pocket
   /** When the copier last ran, on the round clock. */
@@ -185,6 +191,8 @@ export type GameEvents = {
   diversion: { position: Point; within?: number; from?: 'copier' | 'radio' | 'exit'; by?: InternId }
   /** A door that moved. Nobody moved it when it shut by itself. */
   door: { door: string; isShut: boolean; intern?: InternId; position: Point; within: number }
+  /** Somebody left the floor to vault, or came down on the other side. */
+  vault: { intern: InternId; position: Point; hasLanded: boolean; within: number }
   /** Somebody finished using a door, the copier or a shelf. */
   used: { intern: InternId; thing: string; kind: ThingKind }
   /** Nia finished checking a thing for signs of use. `secondsAgo` is missing when there were none. */

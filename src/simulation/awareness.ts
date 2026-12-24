@@ -4,7 +4,8 @@ import { canHear, canSee } from './perception.ts'
 import { distance } from './points.ts'
 import type { GameState, Intern } from './types.ts'
 
-const isStillOrQuiet = ({ gait }: Intern) => gait === 'quiet' || gait === 'still'
+/** Somebody who keeps low or stands still is hidden by low furniture. */
+export const isStillOrQuiet = ({ gait }: Intern) => gait === 'quiet' || gait === 'still'
 
 /** How far this intern's footsteps carry now. */
 export const stepsHeardWithin = (intern: Intern) => move({ ...intern, restedFor: 0 }, intern.gait, 0).heardWithin

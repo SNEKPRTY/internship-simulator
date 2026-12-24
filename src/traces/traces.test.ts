@@ -128,7 +128,7 @@ test('the words get vaguer with age', () => {
   expect([3, 12, 44, 80, undefined].map(seconds => wordsFor('door', seconds))).toEqual([
     'Someone used this door a few seconds ago.', 'Someone used this door about 10 seconds ago.',
     'Someone used this door about 40 seconds ago.', 'Someone used this door over a minute ago.',
-    'No sign that anyone used this door lately.',
+    'No recent use.',
   ])
 })
 
