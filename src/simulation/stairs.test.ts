@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { walk } from '../interns/walk.ts'
 import { roomIds, type RoomId } from '../office/office.ts'
 import {
-  barriersFor, copiers, crossingBetween, doors, exitSockets, flights, internRadius, levelAt, onMapOf, placeInBuilding, roomOf, rooms,
+  barriersFor, copiers, crossingBetween, doorCentre, doors, exitSockets, flights, internRadius, levelAt, onMapOf, placeInBuilding, roomOf, rooms,
 } from './geometry.ts'
 import { findPath, pathLength } from './navigation.ts'
 import { canHear, canSee } from './perception.ts'
@@ -92,11 +92,11 @@ test('a walk from the basement to the top floor climbs smoothly', () => {
   }
 })
 
-test('a stair closes when either end seals', () => {
+test('a stair closes halfway when either end seals', () => {
   const lobby = { x: 4.5, z: 11 }
   expect(findPath(lobby, { x: 73, z: 9.4 }, ['G1', 'U1'])).toBeDefined()
   expect(findPath(lobby, { x: 73, z: 9.4 }, ['G1', 'G2'])).toBeUndefined()
-  expect(climb(lobby, { x: 73, z: 9.4 }, ['G1', 'G2']).heights.every(height => height < 0.1)).toBe(true)
+  expect(climb(lobby, { x: 73, z: 9.4 }, ['G1', 'G2']).heights.every(height => height < 2.25)).toBe(true)
 })
 
 test('people on different floors do not see each other, and only hear each other by the stairs', () => {
@@ -109,4 +109,29 @@ test('people on different floors do not see each other, and only hear each other
   expect([levelAt(near), levelAt(far)]).toEqual([1, 2])
   expect(metres).toBeCloseTo(7, 1)
   expect(pathLength(near, [far])).toBeCloseTo(7, 1)
+})
+
+test('sealing a floor traps nobody on a stair, and the other half of the stair still works', () => {
+  for (const { between: [lower, upper], foot, head } of flights)
+    for (const [stays, seals, end] of [[lower, upper, foot], [upper, lower, head]] as const) {
+      const open = rooms.map(({ id }) => id).filter(id => id !== seals)
+      const inwards = end === foot ? 1.5 : -1.5
+      const onStair = { x: (end.minX + end.maxX) / 2 + inwards, z: (end.minZ + end.maxZ) / 2 }
+      const goal = doorCentre(doors.find(({ between }) => between.includes(stays))!)
+      expect(findPath(onStair, goal, open)).toBeDefined()
+    }
+  expect(climb({ x: 73, z: 9.4 }, { x: 4.5, z: 11 }, ['G1', 'U1', 'G2']).heights.at(-1)).toBeLessThan(0.1)
+  expect(findPath({ x: 13, z: 9.6 }, { x: 125, z: 11 }, ['G1', 'B1'])).toBeDefined()
+  expect(findPath({ x: 4.5, z: 11 }, { x: 73, z: 9.4 }, ['G1', 'U1'])).toBeDefined()
+})
+
+test('nothing stands in the way onto a stair', () => {
+  const open = rooms.map(({ id }) => id)
+  for (const { between, foot, head } of flights)
+    for (const [room, end] of [[between[0], foot], [between[1], head]] as const) {
+      const goal = { x: (end.minX + end.maxX) / 2, z: (end.minZ + end.maxZ) / 2 }
+      const from = doorCentre(doors.find(({ between: ends }) => ends.includes(room))!)
+      // A way round by another floor would be far longer than one room.
+      expect(pathLength(from, findPath(from, goal, open)!)).toBeLessThan(25)
+    }
 })

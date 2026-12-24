@@ -110,8 +110,12 @@ export type Flight = {
   kind: 'main stair' | 'service stair'
   foot: Bounds
   head: Bounds
+  /** Where it shuts: just short of halfway from each end, so whoever stands on an open room's half can walk back. */
+  shutters: readonly [Bounds, Bounds]
 }
 const edge = 0.15
+/** Room for a body on the other side of the seam, so nobody is pushed as they cross it. */
+const landing = 0.4
 export const flights: readonly Flight[] = plan.stairs.flatMap(stair => stair.rooms.slice(1).map((upper, index) => {
   const lower = stair.rooms[index]!
   return {
@@ -119,14 +123,16 @@ export const flights: readonly Flight[] = plan.stairs.flatMap(stair => stair.roo
     kind: stair.id === 'main' ? 'main stair' as const : 'service stair' as const,
     foot: strip(stair, levelOf(lower), stair.x0 - edge, stair.x0 + edge),
     head: strip(stair, levelOf(upper), stair.x1 - edge, stair.x1 + edge),
+    shutters: [
+      strip(stair, levelOf(lower), middleOf(stair) - landing, middleOf(stair) - landing + 0.02),
+      strip(stair, levelOf(upper), middleOf(stair) + landing - 0.02, middleOf(stair) + landing),
+    ] as const,
   }
 }))
 
 /** What each stair blocks beside its steps: its open side, and the half with no steps on the first and last floor. */
 const stairSides = (() => {
   const [tall, low]: [Bounds[], Bounds[]] = [[], []]
-  // Room for a body on the other side of the seam, so nobody is pushed as they cross it.
-  const landing = 0.4
   for (const stair of plan.stairs) {
     for (const [index, room] of stair.rooms.entries()) {
       const level = levelOf(room)
@@ -220,7 +226,7 @@ export function barriersFor(open: readonly RoomId[]): Barriers {
     .filter(door => !isLinkOpen({ ends: door.between, kind: 'door' }, openRooms))
     .map(door => thicken(door.a, door.b))
   const shutStairs = flights.filter(({ between }) => !between.every(room => openRooms.has(room)))
-    .flatMap(({ foot, head }) => [foot, head])
+    .flatMap(({ shutters }) => shutters)
   const tall = [
     ...walls, ...shut, ...shutStairs, ...stairSides.tall, ...solids.filter(isTall).map(solid => solid.bounds),
   ]
