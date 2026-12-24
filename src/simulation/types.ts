@@ -28,6 +28,8 @@ export type Intern = {
   evadingUntil?: number
   /** From 0 to 1 while using a heal. */
   healProgress?: number
+  /** From 0 to 1 while forcing a hidden exit open. */
+  exitProgress?: number
   outcome?: Outcome
   /** Where the story would like a rival to go when nothing is more urgent. */
   errand?: Point
@@ -129,7 +131,8 @@ export type GameEvents = {
   wake: { intern: InternId }
   heal: { intern: InternId; stage: 'started' | 'stopped' | 'finished' }
   pickup: { intern: InternId; pickup: string }
-  diversion: { position: Point }
+  /** A loud noise that draws people: the copier, or somebody forcing an exit. */
+  diversion: { position: Point; by?: InternId }
   warning: { rooms: readonly RoomId[] }
   seal: { rooms: readonly RoomId[] }
   outcome: { intern: InternId; outcome: Outcome }
