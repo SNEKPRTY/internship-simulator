@@ -71,7 +71,7 @@ function pairShot(state: GameState, one: Point, other: Point, aspect: number): S
     ? reach(state, one, add(one, add(scale(way, -1.3), beside(way, side * 0.75))))
     : reach(state, middle, add(middle, add(scale(way, -0.35), beside(way, side * (metres * 0.55 + 1.7))))))
   const from = places
-    .filter(place => distance(place, middle) >= 1.2 && isInView(state, place, one) && isInView(state, place, other))
+    .filter(place => distance(place, middle) >= 1.2 && [one, middle, other].every(point => isInView(state, place, point)))
     .toSorted((left, right) => distance(right, middle) - distance(left, middle))[0]
   if (!from) return faceShot(state, other, one)
   return { from: up(from, 1.6), at: up(middle, 1.18), fov: 38, width: aspect < 1 ? 1.7 : metres + 0.8 }
