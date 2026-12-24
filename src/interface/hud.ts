@@ -7,7 +7,6 @@ import { watchersOfNia } from '../simulation/awareness.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
 import type { GameState, Intern, InternId, Point, Prompt } from '../simulation/types.ts'
 
-export const groundRooms = ['G1', 'G2', 'G3', 'G4'] as const satisfies readonly RoomId[]
 export type RoomState = 'open' | 'closing' | 'sealed'
 
 export type Hud = {
@@ -101,7 +100,7 @@ export function readHud(state: GameState): Hud {
     prompt: state.prompt && { ...state.prompt },
     reading: state.reading && { text: state.reading.text, isFresh: state.reading.secondsAgo !== undefined },
     watcher: watcher && { id: watcher.id, position: { ...watcher.position } },
-    rooms: groundRooms.map(id => ({
+    rooms: state.roundRooms.map(id => ({
       id, name: roomNames[id], isNext: id === next,
       state: !state.open.includes(id) ? 'sealed' : isClosing(id) ? 'closing' : 'open',
     })),
