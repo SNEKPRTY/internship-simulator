@@ -3,10 +3,8 @@ import * as THREE from 'three/webgpu'
 
 export type HrRoom = {
   scene: THREE.Scene
-  /** Where the two guests sit, facing the desk. The first is Nia's. */
-  seats: readonly [THREE.Object3D, THREE.Object3D]
-  /** What the camera looks at. */
-  marks: { smile: THREE.Vector3; envelope: THREE.Vector3; besideChair: THREE.Vector3 }
+  /** The coordinator turns to the window and keeps smiling. */
+  isWatchingWindow: boolean
   update(seconds: number): void
   dispose(): void
 }
@@ -14,6 +12,8 @@ export type HrRoom = {
 type Size = [width: number, height: number, depth: number]
 type Place = [x: number, y: number, z: number]
 const deskTop = 0.76
+/** Where the two guests sit, facing the desk. The first is Nia's. */
+export const seats: readonly Place[] = [[-0.75, 0, 1.35], [0.75, 0, 1.35]]
 const paint = (color: number, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
 const glow = (color: number) => new THREE.MeshBasicMaterial({ color })
 
@@ -58,13 +58,15 @@ export function openHrRoom(envelopes: 1 | 2): HrRoom {
     box([1.7, 0.02, 0.24], light, [x, 3.14, -0.5])
   }
 
-  // A window onto the lobby that still has its queue ropes out.
+  // A window onto the lobby. The last shot looks back in from that side.
+  box([5, 0.1, 8.4], floor, [6.6, -0.05, 1.4])
+  box([5, 0.1, 8.4], concrete, [6.6, 3.25, 1.4])
   box([0.2, 1, 8.4], concrete, [4, 0.5, 1.4])
   box([0.2, 0.5, 8.4], concrete, [4, 2.95, 1.4])
   box([0.2, 1.7, 4.4], concrete, [4, 1.85, 3.4])
   box([0.2, 1.7, 0.7], concrete, [4, 1.85, -2.35])
   add(new THREE.PlaneGeometry(9, 6).rotateY(-Math.PI / 2), paint(0x3c5a53), [9, 2, 0])
-  for (const z of [-2.2, -0.4, 1.4]) box([0.7, 5, 0.7], paint(0x2c423d), [7, 2, z])
+  for (const z of [-2.2, -0.4, 1.4]) box([0.7, 5, 0.7], paint(0x2c423d), [8.5, 2, z])
   for (const z of [-1.6, 0.6]) box([1.6, 0.04, 0.2], light, [6.4, 3, z])
   const lobbyLight = new THREE.PointLight(0xa8e0d0, 14, 8)
   lobbyLight.position.set(5.6, 2.4, -0.4)
@@ -145,9 +147,9 @@ export function openHrRoom(envelopes: 1 | 2): HrRoom {
   add(new THREE.TubeGeometry(curve, 20, 0.0032, 6), glow(0xf4f6ee), [0, 0, 0], head)
 
   // Two guest chairs. Their backs face the camera's usual place.
-  const seats = [-0.75, 0.75].map(x => {
+  for (const place of seats) {
     const chair = new THREE.Group()
-    chair.position.set(x, 0, 1.35)
+    chair.position.set(...place)
     chair.rotation.y = Math.PI
     scene.add(chair)
     box([0.56, 0.09, 0.52], cloth, [0, 0.44, 0], chair)
@@ -157,12 +159,7 @@ export function openHrRoom(envelopes: 1 | 2): HrRoom {
         .map(([z, y]) => new THREE.Vector3(side * 0.32, y, z)), false, 'catmullrom', 0.05)
       add(new THREE.TubeGeometry(tube, 60, 0.014, 8), steel, [0, 0, 0], chair)
     }
-    const seat = new THREE.Object3D()
-    seat.position.set(x, 0, 1.35)
-    seat.rotation.y = Math.PI
-    scene.add(seat)
-    return seat
-  }) as [THREE.Object3D, THREE.Object3D]
+  }
 
   // Weak from the front and strong from above and behind.
   const ceiling = new THREE.SpotLight(0xe9f5e6, 42, 9, 1.15, 0.8, 1.6)
@@ -176,15 +173,12 @@ export function openHrRoom(envelopes: 1 | 2): HrRoom {
 
   let time = 0
   return {
-    scene, seats,
-    marks: {
-      smile: new THREE.Vector3(0, 1.38, -0.84), envelope: new THREE.Vector3(-0.62, deskTop, 0.24),
-      besideChair: new THREE.Vector3(0.75, 0.9, 1.35),
-    },
+    scene, isWatchingWindow: false,
     update(seconds) {
       time += seconds
       // Barely alive: a slow breath, and a tilt of the head that lasts a little too long.
       person.position.y = 0.004 * Math.sin(time * 1.6)
+      head.rotation.y = this.isWatchingWindow ? 1.25 : 0
       head.rotation.z = 0.1 * Math.max(0, Math.sin(time * 0.35)) ** 3
       ceiling.intensity = 42 * (Math.sin(time * 1.3) > 0.995 ? 0.72 : 1)
     },
