@@ -21,7 +21,7 @@ export const handoffLog: readonly LogEntry[] = [
 
 export const causes = [
   { id: 'priya', label: 'Priya lost it', reply: 'Priya had it, but the log says it came back. I did not see Priya lose it.' },
-  { id: 'devon', label: 'Devon lost it', reply: 'Devon was the last to write in the log. That does not mean Devon lost it.' },
+  { id: 'devon', label: 'Devon lost it', reply: 'Devon wrote that it came back. That does not mean Devon lost it.' },
   { id: 'unknown', label: 'Cause unknown', reply: 'Then it stays open, and you rebuild the file tonight. All eight pages.' },
 ] as const
 export type Cause = (typeof causes)[number]['id']
