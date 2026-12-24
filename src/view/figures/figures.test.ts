@@ -1,5 +1,7 @@
 import { expect, spyOn, test } from 'bun:test'
 import * as THREE from 'three/webgpu'
+import { levels, walls } from '../../simulation/geometry.ts'
+import { segmentTouches } from '../../simulation/points.ts'
 import { createSimulation } from '../../simulation/simulation.ts'
 import { openFigures } from './figures.ts'
 import { isBehindWall } from './hidden.ts'
@@ -59,7 +61,23 @@ test('distance and walls lower the number of splats', () => {
 
 test('walls hide an intern in another room, but not one in the same room or in a doorway', () => {
   const camera = { x: 4, y: 1.6, z: 9 }
-  expect(isBehindWall(camera, { x: 24, z: 20 })).toBe(true)
-  expect(isBehindWall(camera, { x: 9, z: 9 })).toBe(false)
-  expect(isBehindWall({ ...camera, y: 3 }, { x: 24, z: 20 })).toBe(false)
+  expect(isBehindWall(camera, { x: 24, y: 0.9, z: 20 })).toBe(true)
+  expect(isBehindWall(camera, { x: 9, y: 0.9, z: 9 })).toBe(false)
+  expect(isBehindWall({ ...camera, y: 3 }, { x: 24, y: 0.9, z: 20 })).toBe(false)
+})
+
+test('each floor hides its interns behind its own walls, and nobody seen from another floor vanishes', () => {
+  for (const { floor, x: aside } of levels) {
+    const results = new Set<boolean>()
+    for (let x = 2; x < 25; x += 2.5) for (let z = 2; z < 23; z += 2.5) {
+      const [from, to] = [{ x: 4, z: 9 }, { x, z }]
+      const isHidden = isBehindWall({ ...from, y: floor + 1.6 }, { ...to, y: floor + 0.9 })
+      results.add(isHidden)
+      const inRules = ({ x: across, z: along }: typeof to) => ({ x: across + aside, z: along })
+      if (isHidden) expect(walls.some(wall => segmentTouches(inRules(from), inRules(to), wall))).toBe(true)
+    }
+    expect(results.size).toBe(2)
+  }
+  const [lowest, ground] = levels
+  expect(isBehindWall({ x: 4, y: ground!.floor + 1.6, z: 9 }, { x: 24, y: lowest!.floor + 0.9, z: 20 })).toBe(false)
 })

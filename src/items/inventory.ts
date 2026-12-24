@@ -34,12 +34,15 @@ export function loseItem(intern: Intern, item: Item): boolean {
 /** Hand an item over. It lies beside somebody with full slots, and then this returns false. */
 export function giveItem(world: World, from: Intern, to: Intern, item: Item): boolean {
   if (!loseItem(from, item)) return false
+  const handed: Pick<Pickup, 'item' | 'rounds'> = { item }
+  leaveRounds(from, handed)
   if (to.carrying.length >= itemRules.slots) {
-    layItem(world, item, to.position)
+    Object.assign(layItem(world, item, to.position), handed)
     return false
   }
   to.inHand = handOf(to) ?? item
   to.carrying.push(item)
+  takeRounds(to, handed)
   return true
 }
 

@@ -1,5 +1,6 @@
 import { combatRules } from '../combat/rules.ts'
 import { expect, test } from 'bun:test'
+import { roomNames } from '../office/office.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput } from '../simulation/types.ts'
 import { bearing, clock, readHud, sideOf } from './hud.ts'
@@ -197,4 +198,12 @@ test('a shelf that Nia searched herself shows no lack of signs', () => {
   expect(readHud(state).reading).toBeUndefined()
   state.reading.secondsAgo = 3
   expect(readHud(state).reading?.isFresh).toBe(true)
+})
+
+test('the warning says which floor the closing rooms are on, and how many there are', () => {
+  const state = roundAt(1)
+  state.warning = { closing: ['B2', 'G2'], retained: ['G1', 'G3', 'G4'], routes: {}, issuedAt: 0, sealsAt: state.now + 30 }
+  expect(readHud(state).closing).toMatchObject({ isOne: false, rooms: `${roomNames.B2} (basement) and ${roomNames.G2}` })
+  state.warning = { ...state.warning, closing: ['G2'] }
+  expect(readHud(state).closing).toMatchObject({ isOne: true, rooms: roomNames.G2 })
 })

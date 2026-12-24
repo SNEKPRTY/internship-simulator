@@ -1,6 +1,6 @@
 # Internship Simulator
 
-Purpose: A proof-of-concept vertical slice of an offline, third-person horror game. Four interns, a sealed ground floor and two return offers.
+Purpose: A proof-of-concept vertical slice of an offline, third-person horror game. Eight interns, a sealed office and two return offers.
 
 Stack: TypeScript, Three.js (`WebGPURenderer` with a WebGL 2 fallback), Svelte 5, nanostores, mitt, zod, Vite, Bun tests, Playwright. Node 24 and pnpm 10. It stands alone and uses no Automata packages. Automata Framework will recreate it later, so it uses the same tools and methods.
 

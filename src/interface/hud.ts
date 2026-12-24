@@ -9,6 +9,9 @@ import { watchersOfNia } from '../simulation/awareness.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
 import type { GameState, Intern, InternId, Point, Prompt } from '../simulation/types.ts'
 
+const floorWords: Record<string, string> = { B: 'basement', G: 'ground floor', U: 'upper floor' }
+/** A room on another floor also says where it is. */
+const nameFrom = (here: RoomId, room: RoomId) => here[0] === room[0] ? roomNames[room] : `${roomNames[room]} (${floorWords[room[0]!]})`
 const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })
 
 export type RoomState = 'open' | 'closing' | 'sealed'
@@ -28,7 +31,7 @@ export type Hud = {
   knockedOutFor?: number
   internsLeft: number
   placesLeft: number
-  closing?: { rooms: string; seconds: number; inside: boolean; next?: string; final?: string }
+  closing?: { rooms: string; isOne: boolean; seconds: number; inside: boolean; next?: string; final?: string }
   /** The last safe circle. The seconds run to the first shrink, then to when nothing is left. */
   pocket?: { room: string; centre: Point; radius: number; seconds: number; isShrinking: boolean }
   inGas: boolean
@@ -143,7 +146,7 @@ export function readHud(state: GameState): Hud {
     internsLeft: interns.filter(intern => !intern.outcome).length,
     placesLeft: state.slots,
     closing: warning && {
-      rooms: listed.format(warning.closing.map(room => roomNames[room])),
+      rooms: listed.format(warning.closing.map(room => nameFrom(nia.room, room))), isOne: warning.closing.length === 1,
       seconds: Math.max(0, Math.ceil(warning.sealsAt - state.now)),
       inside: isClosing(nia.room),
       next: next && roomNames[next],

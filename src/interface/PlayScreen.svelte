@@ -163,7 +163,7 @@
         </button>
       </header>
       <FloorMap {hud} {yaw} large />
-      {#if hud.closing}<p class="closes">{hud.closing.rooms} closes in {clock(hud.closing.seconds)}.</p>{/if}
+      {#if hud.closing}<p class="closes">{hud.closing.rooms} {hud.closing.isOne ? 'closes' : 'close'} in {clock(hud.closing.seconds)}.</p>{/if}
       <p>The blue arrow is you. The shift keeps running while you read.</p>
     </section>
   {/if}

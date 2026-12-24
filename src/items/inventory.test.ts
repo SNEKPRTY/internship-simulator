@@ -162,6 +162,20 @@ test('a gift to somebody with full slots lies beside them instead of vanishing',
   expect(state.pickups).toMatchObject([{ item: 'heal' }])
 })
 
+test('a pistol or ammo that changes hands keeps its rounds, also when it lands on the floor', () => {
+  const { world, state, nia } = itemRound()
+  const { celeste } = state.interns
+  Object.assign(nia, { carrying: ['pistol', 'ammo'], loaded: 1, reserve: 3 })
+  expect(giveItem(world, nia, celeste, 'pistol')).toBe(true)
+  expect(giveItem(world, nia, celeste, 'ammo')).toBe(true)
+  expect([celeste.loaded, celeste.reserve, nia.loaded, nia.reserve]).toEqual([1, 3, undefined, undefined])
+  nia.carrying.push('heal', 'heal')
+  celeste.loaded = 0
+  expect(giveItem(world, celeste, nia, 'pistol')).toBe(false)
+  expect(state.pickups.at(-1)).toMatchObject({ item: 'pistol', rounds: 0 })
+  expect(celeste.loaded).toBeUndefined()
+})
+
 test('the long mailroom shelves can be searched from every place around them, and the find lands there', () => {
   for (const { name, position, alsoFrom = [] } of shelfPlaces.filter(each => each.alsoFrom))
     for (const spot of [position, ...alsoFrom]) {
