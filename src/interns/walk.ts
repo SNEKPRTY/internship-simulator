@@ -45,7 +45,7 @@ export function walk(world: World, intern: Intern, towards: Point, wanted: Gait,
   const push = length(heading)
   const stride = strides.get(intern) ?? { restedFor: movementRules.recoveryDelay, walked: 0, since: intern.position, triedFor: 0 }
   strides.set(intern, stride)
-  const step = move({ ...intern, restedFor: busy ? 0 : stride.restedFor }, push < 0.05 ? 'still' : wanted, seconds)
+  const step = move({ ...intern, restedFor: busy ? 0 : stride.restedFor }, push < 0.05 ? 'still' : intern.isAiming ? 'quiet' : wanted, seconds)
   intern.gait = step.gait
   intern.stamina = step.body.stamina
   stride.restedFor = step.body.restedFor

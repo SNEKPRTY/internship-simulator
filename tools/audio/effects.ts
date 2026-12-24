@@ -107,6 +107,16 @@ function latch(random: Rng, pitch = 1): Signal {
   return mix(out, filter(burst(random, 0.05, 0.0005, 0.02), 'highpass', 1500), 0, 0.7)
 }
 
+/** A crack and a deep push, then the whole office ringing. */
+function gunshot(seed: number): Signal {
+  const random = rng(seed)
+  const out = silence(0.6)
+  mix(out, filter(burst(random, 0.08, 0.0002, 0.018), 'highpass', 900), 0, 1.2)
+  mix(out, filter(burst(random, 0.4, 0.0005, 0.13), 'lowpass', t => 700 + 5200 * Math.exp(-t * 22)), 0, 1.5)
+  mix(out, thump(0.4, 210, 44, 0.24), 0, 1.3)
+  return inRoom(drive(out, 3), 0.6, 0.8, 1.3, 0.3)
+}
+
 /** Motorised shutter, then a mass of metal landing in concrete. */
 function seal(): Signal {
   const random = rng(51)
@@ -265,6 +275,36 @@ export const effects: Record<string, () => Signal> = {
       [whoosh(7, 0.2, 400, 1600), 0, 0.4],
       [impact(440, true), 0.16, 1],
       [impact(441, true), 0.42, 0.8],
+    ]),
+  ...variants('gunshot', 2, i => gunshot(460 + i)),
+  'gun-empty': () =>
+    layered(0.2, [
+      [latch(rng(470), 1.5), 0, 0.8],
+      [latch(rng(471), 1.1), 0.05, 0.4],
+    ]),
+  // The magazine drops out, a new one is pushed home, and the slide runs forward as the reload ends at 1.8 s.
+  'gun-reload': () =>
+    layered(1.95, [
+      [latch(rng(472), 1.2), 0.12, 0.6],
+      [whoosh(473, 0.16, 900, 2600), 0.16, 0.25],
+      [rustle(474, 0.5, 1900), 0.45, 0.5],
+      [latch(rng(475), 0.8), 1.05, 0.9],
+      [thump(0.1, 190, 110, 0.06), 1.05, 0.5],
+      [whoosh(476, 0.14, 1200, 3200), 1.5, 0.35],
+      [latch(rng(477), 0.95), 1.66, 1],
+    ]),
+  'hit-stapler': () =>
+    layered(0.5, [
+      [impact(480, false), 0, 0.9],
+      [latch(rng(481), 0.8), 0, 0.7],
+      [latch(rng(482), 1.3), 0.06, 0.35],
+    ]),
+  'hit-umbrella': () =>
+    layered(0.5, [
+      [whoosh(483, 0.1, 900, 2600), 0, 0.4],
+      [impact(484, false), 0.02, 0.8],
+      [modes(0.2, [[420, 0.6, 0.09], [910, 0.35, 0.05]]), 0.02, 0.8],
+      [rustle(485, 0.3, 1300), 0.06, 0.4],
     ]),
   'door-seal': seal,
   // Rollers along a track, then the soft knock of the two leaves.
