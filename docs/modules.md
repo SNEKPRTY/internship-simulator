@@ -9,27 +9,36 @@ Coordinates are metres. Y is up. Facing and yaw are radians: 0 looks along +Z an
 | Piece | Owns | Stand-in today |
 | --- | --- | --- |
 | Foundation | `src/simulation/`, `src/office/`, `src/round/`, `src/interns/`, `src/player/`, `src/view/view.ts`, `src/view/camera.ts`, `src/interface/session.svelte.ts`, `src/interface/test-hook.ts`, `package.json`, the lockfile, `.github/`, `scripts/`, `docs/` | Walking, warnings, gas, places, release |
-| Characters | `src/view/figures/`, `public/figures/` | Capsules |
-| Rooms | `src/view/office/`, `plans/`, `public/office/` | Plain boxes from the collision shapes |
+| Characters | `src/view/figures/`, `public/figures/` | Mannequins, when the private interns are not served |
+| Rooms | `src/view/office/`, `plans/`, `public/office/` | None |
 | Sound | `src/audio/`, `tools/audio/`, `public/audio/` | Placeholder recordings made from code |
 | Browser suite | `e2e/`, `playwright.config.ts`, `docs/playtest-plan.md` | One short test |
-| Rivals | `src/rivals/` | Rivals only leave a closing room |
-| Combat | `src/combat/` | Nothing happens |
-| Lockout and hidden exits | `src/lockout/`, `src/exits/` | Three warnings at fixed times, no hidden exits |
-| Interface | `src/interface/App.svelte`, new components beside it, `controls.ts`, `hud.ts`, `menus.ts`, `settings.ts`, `style.css` | Plain text and buttons |
-| Story | `src/story/`, new screens in `src/interface/story/` | Scenes can play, but nobody makes the offer |
+| Rivals | `src/rivals/` | None |
+| Combat | `src/combat/` | None |
+| Lockout and hidden exits | `src/lockout/`, `src/exits/` | Working. The rooms have no art for the exits yet |
+| Interface | `src/interface/App.svelte`, new components beside it, `controls.ts`, `hud.ts`, `menus.ts`, `settings.ts`, `style.css` | None |
+| Story | `src/story/`, new screens in `src/interface/story/` | None |
 
 Change a file that another piece owns only for a one-line connection, and say so in the pull request. Ask the foundation for a change to the contract or a dependency. New fields should be optional, so other branches keep building.
 
 ## Rules
 
-`src/simulation/simulation.ts` runs the systems in a fixed order: player, rivals, combat, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
+`src/simulation/simulation.ts` runs the systems in a fixed order: player, exits, rivals, combat, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
 
 - Use `world.random` for every choice.
 - Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.
 - Find routes with `findPath`. Test sight and hearing with `canSee` and `canHear` in `perception.ts`.
 - End somebody's round only with `endFor` in `src/round/contest.ts`. It settles places and releases once.
+- Gas reaches an intern when `isInGas` in `src/lockout/pocket.ts` says so: in a sealed room, or outside the last safe pocket.
 - Call `notify` for anything the player must be able to read. Emit an event for anything only sound or animation needs. The list is `GameEvents`.
+
+### Rivals
+
+Each rival runs through the same steps every tick: `senses.ts` updates what they saw and heard, `stance.ts` decides what somebody means to them, and `rivals.ts` acts on the most urgent thing. `temperaments.ts` holds every number and line that makes Celeste, Aaron and Marisol different, so tune them there.
+
+A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what that rival perceived. Do not read another intern's position in a decision unless a contact, a sound or a blow gave it to them.
+
+Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time.
 
 ## View
 
@@ -38,7 +47,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 - `openOffice()` in `src/view/office/office-view.ts` draws rooms, doors and gas.
 - `openFigures()` in `src/view/figures/figures.ts` draws the four interns by `InternId`.
 
-Load files with a relative address such as `office/world.json`, because a preview may not sit at the root.
+Load files with a relative address such as `office/rooms.bin`, because a preview may not sit at the root.
 
 ## Sound
 
@@ -50,13 +59,21 @@ Load files with a relative address such as `office/world.json`, because a previe
 
 `plans/ground-floor.json` is the one source for the rooms. `src/simulation/geometry.ts` reads it for walls, doors and solid pieces, so a new piece in the plan blocks people without more code. The copier and the hidden exit places are named there too. Starting places and pickups are in `starts.ts`.
 
-`public/office/` is the plan compiled by EnvironmentBuilder V2 at `7e8f6ac7d4a5f191cad51f255653a3da3266f333`:
+`plans/dressing.ts` furnishes every piece in the plan and places the lamps. `public/office/rooms.bin` is the result, compiled by EnvironmentBuilder V2 at `7e8f6ac7d4a5f191cad51f255653a3da3266f333` and lit in advance. After a change in `plans/`, make it again (about a minute) and commit it:
 
 ```sh
-node tools/build.ts <new directory> <path to plans/ground-floor.json>
+node plans/bake.ts <EnvironmentBuilder V2 folder>
 ```
 
-`src/view/office/office-data.ts`, `light-bake.ts` and `textures.ts` load those files and light them. They are a start for the finished rooms, and nothing uses them yet.
+A test fails when `rooms.bin` is older than the plan or its furniture. Every portal in the plan is a door, so keep windows in the dressing.
+
+## Look of the screens
+
+Shared colours and classes are in `src/interface/style.css`. Amber (`--lamp`) is reserved for closing rooms.
+
+## One file to play
+
+`bun tools/package.ts <build folder> <new file.html> [folder=address ...]` puts a finished build in one HTML file that opens without a server. A file that includes the private interns must never be uploaded or committed.
 
 ## Page address
 

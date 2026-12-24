@@ -56,8 +56,8 @@ function releaseLast(round: Round) {
     }
 }
 
-/** Advance the clock. Gas resolves before a wake-up that is due at the same moment. */
-export function advance(round: Round, seconds: number): void {
+/** Advance the clock. Gas also reaches anyone outside the last safe pocket. Gas resolves before a wake-up that is due at the same moment. */
+export function advance(round: Round, seconds: number, outsidePocket?: ReadonlySet<string>): void {
   if (isRoundOver(round)) return
   const until = round.now + seconds
   if (round.warning && round.warning.sealsAt <= until + sameMoment) {
@@ -66,15 +66,15 @@ export function advance(round: Round, seconds: number): void {
     round.warning = undefined
     die(round, activeContenders(round).filter(({ room, wakesAt }) =>
       !round.open.has(room) && wakesAt !== undefined && wakesAt >= sealsAt - sameMoment))
-    gas(round, Math.max(0, until - sealsAt))
-  } else gas(round, seconds)
+    gas(round, Math.max(0, until - sealsAt), outsidePocket)
+  } else gas(round, seconds, outsidePocket)
   for (const contender of activeContenders(round))
     if (contender.wakesAt !== undefined && contender.wakesAt <= until + sameMoment) contender.wakesAt = undefined
   round.now = until
 }
 
-function gas(round: Round, seconds: number) {
-  const exposed = activeContenders(round).filter(contender => !round.open.has(contender.room))
+function gas(round: Round, seconds: number, outsidePocket?: ReadonlySet<string>) {
+  const exposed = activeContenders(round).filter(({ id, room }) => !round.open.has(room) || outsidePocket?.has(id))
   for (const contender of exposed)
     contender.health = Math.max(0, contender.health - gasDamagePerSecond * seconds)
   die(round, exposed.filter(contender => contender.health < sameMoment))

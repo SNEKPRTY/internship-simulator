@@ -1,0 +1,114 @@
+import * as THREE from 'three/webgpu'
+import type { RoomId } from '../../office/office.ts'
+import { doors } from '../../simulation/geometry.ts'
+import type { GameState } from '../../simulation/types.ts'
+import type { ViewPart } from '../view.ts'
+
+type DoorLook = 'open' | 'closing' | 'sealed'
+const doorHeight = 2.6
+const wallDepth = 0.34
+const dropSeconds = 0.45
+const signColours: Record<DoorLook, number> = { open: 0x2f7d4b, closing: 0xffa331, sealed: 0xd8402f }
+
+/** Words as well as colour, so the state never depends on telling amber from red. */
+function makeSign(words: string, colour: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 72
+  const pen = canvas.getContext('2d')
+  if (!pen) throw new Error('This browser cannot draw the door signs.')
+  pen.fillStyle = '#0d0f0e'
+  pen.fillRect(0, 0, canvas.width, canvas.height)
+  pen.fillStyle = `#${colour.toString(16).padStart(6, '0')}`
+  pen.fillRect(0, 0, canvas.width, 5)
+  pen.fillRect(0, canvas.height - 5, canvas.width, 5)
+  pen.font = '700 48px "Arial Narrow", Arial, sans-serif'
+  pen.textAlign = 'center'
+  pen.textBaseline = 'middle'
+  pen.fillText(words, canvas.width / 2, canvas.height / 2 + 3)
+  const picture = new THREE.CanvasTexture(canvas)
+  picture.colorSpace = THREE.SRGBColorSpace
+  return new THREE.MeshBasicMaterial({ map: picture })
+}
+
+function makeShutter(width: number, material: THREE.Material) {
+  const slats = 17
+  const slat = new THREE.BoxGeometry(width, doorHeight / slats - 0.012, 0.05)
+  const mesh = new THREE.InstancedMesh(slat, material, slats)
+  const place = new THREE.Matrix4()
+  for (let index = 0; index < slats; index++)
+    mesh.setMatrixAt(index, place.makeTranslation(0, (index + 0.5) * doorHeight / slats, index % 2 ? 0.006 : -0.006))
+  return mesh
+}
+
+const lookOf = (between: readonly [RoomId, RoomId], { open, warning }: GameState): DoorLook =>
+  !between.every(room => open.includes(room)) ? 'sealed'
+    : between.some(room => warning?.closing.includes(room)) ? 'closing' : 'open'
+
+/** Shutters, signs and indicator lights for the four doorways. The rules decide which are shut. */
+export function openDoors(): ViewPart {
+  const group = new THREE.Group()
+  const steel = new THREE.MeshStandardMaterial({ color: 0x777d7a, roughness: 0.5, metalness: 0.3 })
+  const signs = { closing: makeSign('CLOSING', signColours.closing), sealed: makeSign('SEALED', signColours.sealed) }
+  const plate = new THREE.PlaneGeometry(1.5, 0.2)
+  const slot = new THREE.BoxGeometry(0.05, 0.74, 0.01)
+
+  const all = doors.map(({ between, a, b }) => {
+    const door = new THREE.Group()
+    door.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2)
+    door.rotation.y = a.x === b.x ? -Math.PI / 2 : 0
+    const width = Math.abs(a.x - b.x) + Math.abs(a.z - b.z)
+    const shutter = makeShutter(width, steel)
+    const lamp = new THREE.MeshBasicMaterial()
+    const plates: THREE.Mesh[] = []
+    for (const side of [1, -1]) {
+      const sign = new THREE.Mesh(plate, signs.closing)
+      sign.position.set(0, doorHeight + 0.11, side * (wallDepth / 2 + 0.012))
+      sign.rotation.y = side > 0 ? 0 : Math.PI
+      const light = new THREE.Mesh(slot, lamp)
+      light.position.set(width / 2 + 0.11, 1.6, side * (wallDepth / 2 + 0.018))
+      plates.push(sign)
+      door.add(sign, light)
+    }
+    door.add(shutter)
+    group.add(door)
+    return { between, shutter, plates, lamp, drop: undefined as number | undefined }
+  })
+
+  return {
+    group,
+    update(state, seconds, { lessMotion }) {
+      for (const door of all) {
+        const look = lookOf(door.between, state)
+        const goal = look === 'sealed' ? 1 : 0
+        const step = seconds / dropSeconds
+        // The first frame of a round shows each door as it already is.
+        door.drop = door.drop === undefined || lessMotion
+          ? goal : door.drop + Math.max(-step, Math.min(step, goal - door.drop))
+        door.shutter.visible = door.drop > 0
+        door.shutter.position.y = (1 - door.drop) * doorHeight
+        door.shutter.scale.y = Math.max(0.02, door.drop)
+        for (const sign of door.plates) {
+          sign.visible = look !== 'open'
+          if (look !== 'open') sign.material = signs[look]
+        }
+        const isDim = look === 'closing' && !lessMotion && state.now % 1 > 0.55
+        door.lamp.color.setHex(signColours[look]).multiplyScalar(isDim ? 0.25 : 1)
+      }
+    },
+    dispose() {
+      for (const { shutter, lamp } of all) {
+        shutter.geometry.dispose()
+        shutter.dispose()
+        lamp.dispose()
+      }
+      for (const sign of Object.values(signs)) {
+        sign.map?.dispose()
+        sign.dispose()
+      }
+      steel.dispose()
+      plate.dispose()
+      slot.dispose()
+    },
+  }
+}
