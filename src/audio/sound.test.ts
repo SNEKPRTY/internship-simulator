@@ -79,7 +79,7 @@ test('a quiet step is softer than a walk, and a sprint is louder', () => {
 
 test('a real lockout warns once, counts down and shuts the doors', () => {
   const { simulation, frame } = follow('before-warning')
-  run(simulation, frame, 1)
+  run(simulation, frame, 10)
   expect(names().filter(name => name.startsWith('pa'))).toEqual(['paWarning'])
   expect(levels.tense).toBe(1)
   played = []
