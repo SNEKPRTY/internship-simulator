@@ -53,8 +53,8 @@ test('J4 a player who stays is shut in with the gas', async ({ game, page }) => 
 })
 
 test('J5 moving does not change a warning', async ({ game }) => {
-  await game.startFrom('before-warning', seedWhereMovingMatters('before-warning'))
-  const { warning } = await game.advanceUntil(state => !!state.warning, 5)
+  await game.startFrom('normal', seedWhereMovingMatters('normal'))
+  const { warning } = await game.advanceUntil(state => !!state.warning, 65)
   const moved = await game.walkInto(warning!.closing[0]!)
   expect(moved.interns.nia.room).toBe(warning!.closing[0])
   expect(closingIfChosenNow(moved)).not.toEqual(warning!.closing)

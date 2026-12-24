@@ -29,6 +29,7 @@ Run it with `pnpm test:browser`. `ci.yml` runs the same command once for each pu
 | J11 | Lose and restart | The defeat gives its cause, and the keyboard alone restarts the same start. | Automated |
 | J12 | Replay a seed | For six seeds, the same keys give exactly the same round. | Automated |
 | J13 | Ordinary visit | Without `?test=1`, the hook does not exist. | Automated |
+| J14 | Put an item down by thumb | On a phone, Nia picks up an item and the Put down button drops it. | Automated |
 
 ## Edge cases to play by hand
 

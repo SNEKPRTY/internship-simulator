@@ -1,11 +1,11 @@
-import { expect, test as base, type Page } from '@playwright/test'
+import { expect, test as base, type Locator, type Page } from '@playwright/test'
 import type { TestHook } from '../../src/interface/test-hook.ts'
 import { roomIds, roomNames, type RoomId } from '../../src/office/office.ts'
 import { findPath } from '../../src/simulation/navigation.ts'
 import { direction, distance } from '../../src/simulation/points.ts'
 import { createSimulation } from '../../src/simulation/simulation.ts'
 import { idleInput, type Point, type StartKind } from '../../src/simulation/types.ts'
-import { keysTowards, roomMiddles } from './walking.ts'
+import { keysTowards, roomMiddles, yawAfterScene } from './walking.ts'
 
 export type Snapshot = ReturnType<TestHook['snapshot']>
 
@@ -14,17 +14,19 @@ export const words = {
   start: 'Start your shift',
   getUp: 'Get up',
   tryAgain: 'Try again',
-  skipMemory: 'Skip this memory',
+  next: 'Next',
+  skipScene: 'Skip scene',
   goTo: 'Go to ',
-  gas: 'You are breathing gas. Get out.',
+  gas: 'The doors are shut and the gas is in. There is no way out.',
   defeat: 'Your internship has ended',
   gasDefeat: 'You were in a closed room when the gas filled it.',
   signed: 'Return offer signed',
-  endingButtons: ['Open the envelope', 'Sign the offer', 'Take your copy and leave', 'Wait for her answer', 'End the shift'],
-  regions: { status: 'Status', warning: 'Lockout warning', captions: 'Captions', offer: 'Celeste wants your word' },
+  endingButtons: ['Open the envelope', 'Sign the offer', 'Take your copy and leave'],
+  regions: { status: 'Status', warning: 'Lockout warning', offer: 'Celeste wants your word' },
+  offerLine: "Say you saw it happen, and it's yours.",
   memory: {
-    title: 'The Missing File', answer: 'Answer the manager', blame: 'Priya lost it', blameReply: 'I did not see Priya lose it.',
-    truth: 'Cause unknown', startPages: 'Start on the pages', message: 'Can I give away my shift next Saturday', send: 'Send it', leave: 'Back to the office',
+    task: 'Read every line of the handoff log.', blame: 'Priya lost it', blameReply: 'I did not see Priya lose it.',
+    truth: 'Cause unknown', message: 'Can I give away my shift next Saturday', send: 'Send it',
   },
 } as const
 
@@ -46,6 +48,8 @@ export function seedWhereNiaMustLeave(kind: StartKind): number {
 export class Game {
   readonly page: Page
   #held = new Set<string>()
+  /** Where the camera looks. */
+  #yaw = 0
 
   constructor(page: Page) {
     this.page = page
@@ -61,8 +65,10 @@ export class Game {
   async start(seed = 7): Promise<Snapshot> {
     await this.open(seed)
     await this.page.getByRole('button', { name: words.start }).click()
-    await this.page.getByRole('button', { name: words.getUp }).click()
-    return this.snapshot()
+    await this.page.getByRole('button', { name: words.skipScene }).click()
+    const state = await this.snapshot()
+    this.#yaw = state.interns.nia.facing
+    return state
   }
 
   async startFrom(kind: StartKind, seed = 7): Promise<Snapshot> {
@@ -74,7 +80,9 @@ export class Game {
     await this.page.evaluate(([hook, name]) => {
       (window as unknown as Record<string, TestHook>)[hook]!.loadFixture(name)
     }, [hookName, kind] as const)
-    return this.snapshot()
+    const state = await this.snapshot()
+    this.#yaw = state.interns.nia.facing
+    return state
   }
 
   snapshot(): Promise<Snapshot> {
@@ -95,15 +103,15 @@ export class Game {
     return this.advance(Math.max(0, moment - now) * 1000)
   }
 
-  /** Let round time pass until something is true. The limit is in round seconds. Longer steps make a long wait quicker. */
+  /** Let round time pass until something is true, and skip the scenes on the way. The limit is in round seconds. Longer steps make a long wait quicker. */
   async advanceUntil(isDone: (state: Snapshot) => boolean, limit: number, step = stepMilliseconds): Promise<Snapshot> {
     let state = await this.snapshot()
     const end = state.now + limit
     while (!isDone(state)) {
-      if (state.now >= end || state.screen !== 'playing')
+      if (state.now >= end || !['playing', 'memory'].includes(state.screen))
         throw new Error(`It did not happen in ${limit} s. The round is at ${state.now.toFixed(1)} s on the ${state.screen} screen.`)
       // oxlint-disable-next-line no-await-in-loop -- Each step depends on the one before it.
-      state = await this.advance(step)
+      state = state.screen === 'memory' ? await this.skipScene() : await this.advance(step)
     }
     return state
   }
@@ -117,7 +125,7 @@ export class Game {
       const next = findPath(state.interns.nia.position, goal, state.open)?.[0]
       if (!next) throw new Error('There is no open way there.')
       // oxlint-disable-next-line no-await-in-loop -- Each step depends on the one before it.
-      await this.hold(keysTowards(direction(state.interns.nia.position, next)))
+      await this.hold(keysTowards(direction(state.interns.nia.position, next), this.#yaw))
       // oxlint-disable-next-line no-await-in-loop -- Each step depends on the one before it.
       state = await this.advance(stepMilliseconds)
     }
@@ -145,8 +153,29 @@ export class Game {
       await this.page.getByRole('button', { name }).click()
   }
 
-  async skipMemory() {
-    await this.page.getByRole('button', { name: words.skipMemory }).click()
+  /** Skip the scene that plays. Another may follow at once. */
+  async skipScene(): Promise<Snapshot> {
+    // The game lets go of every key when a scene opens.
+    await this.hold([])
+    this.#yaw = yawAfterScene(await this.snapshot(), this.#yaw)
+    await this.page.getByRole('button', { name: words.skipScene }).click()
+    return this.snapshot()
+  }
+
+  async skipScenes(): Promise<Snapshot> {
+    let state = await this.snapshot()
+    // oxlint-disable-next-line no-await-in-loop -- Each scene follows the one before it.
+    while (state.screen === 'memory') state = await this.skipScene()
+    return state
+  }
+
+  /** Scenes run in real time. Press Next, as an impatient player does, until something is on screen. */
+  async watchUntil(isShown: Locator) {
+    const next = this.page.getByRole('button', { name: words.next, exact: true })
+    await expect(async () => {
+      if (!await isShown.isVisible()) await next.click({ timeout: 500 }).catch(() => {})
+      await expect(isShown).toBeVisible({ timeout: 100 })
+    }).toPass({ timeout: 40_000, intervals: [50] })
   }
 
   get warning() {

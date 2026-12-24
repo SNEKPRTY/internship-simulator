@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { handoffLog, pages } from '../src/story/memory.ts'
-import { missingFile } from '../src/story/missing-file.ts'
+import { tickSeconds } from '../src/simulation/types.ts'
+import { missingFile, offerScene } from '../src/story/missing-file.ts'
 import { offerRules } from '../src/story/offer.ts'
 import { expect, test, words, type Game } from './support/game.ts'
 
@@ -16,15 +17,14 @@ async function acceptOffer(game: Game) {
   return state
 }
 
-const startMemory = (game: Game) =>
-  game.advanceUntil(({ screen }) => screen === 'memory', offerRules.sceneAfter + 1)
-
 test('J6 the rival who makes the offer holds the heal, and the answers show', async ({ game, page }) => {
-  const { offer, interns } = await acceptOffer(game)
+  const { offer, interns, scenes } = await acceptOffer(game)
   expect(offer.missionActive).toBe(true)
   expect(offer.terms!.offeredBy).toBe('celeste')
   expect(interns.celeste.carrying).toEqual(['heal'])
-  await expect(page.getByRole('region', { name: words.regions.captions })).toContainText("I have a spare. Say you saw it happen, and it's yours.")
+  expect(scenes.playing).toBe(offerScene)
+  await game.watchUntil(page.getByText(words.offerLine))
+  await game.skipScenes()
   await expect(offerPanel(page).getByRole('button')).toHaveCount(offer.choices.length)
 })
 
@@ -32,31 +32,44 @@ test('J7 the memory plays once, and the round waits exactly where it was', async
   await acceptOffer(game)
   // A key that is held into the memory must not keep Nia walking after it.
   await game.hold(['KeyS'])
-  const before = await startMemory(game)
-  await expect(page.getByRole('heading', { name: words.memory.title })).toBeVisible()
+  const before = await game.skipScene()
+  expect(before.scenes.playing).toBe(missingFile)
   await game.hold([])
+  await game.watchUntil(page.getByText(words.memory.task))
   expect(await game.advance(5_000)).toEqual(before)
 
-  await game.pressAll([...handoffLog.map(({ note }) => note), words.memory.answer, words.memory.blame])
+  await game.pressAll(handoffLog.map(({ note }) => note))
+  await game.watchUntil(page.getByRole('button', { name: words.memory.blame }))
+  await game.pressAll([words.memory.blame])
   await expect(page.getByText(words.memory.blameReply)).toBeVisible()
-  await game.pressAll([words.memory.truth, words.memory.startPages, ...pages.map(({ title }) => title)])
+  await game.pressAll([words.memory.truth])
+  const [first, second, ...rest] = pages.map(({ title }) => title)
+  await game.watchUntil(page.getByRole('button', { name: first! }))
+  await game.pressAll([first!, second!])
   await expect(page.getByText(words.memory.message)).toBeVisible()
-  await game.pressAll([words.memory.send, words.memory.leave])
+  await game.pressAll(rest)
+  const send = page.getByRole('button', { name: words.memory.send })
+  await game.watchUntil(send)
+  expect(await game.snapshot()).toEqual(before)
+  await send.click()
+  await game.watchUntil(offerPanel(page))
 
+  // The round goes on with the very next tick.
   const after = await game.snapshot()
-  expect(after).toEqual({ ...before, screen: 'playing' })
-  const later = await game.advance(5_000)
-  expect(later.now).toBeCloseTo(before.now + 5)
+  expect(after.now).toBeCloseTo(before.now + tickSeconds)
+  // Long enough to notice a held key, and too short for a witness to walk up and start a scene of their own.
+  const later = await game.advance(2_000)
+  expect(later.now).toBeCloseTo(after.now + 2)
   expect(later.interns.nia.position).toEqual(before.interns.nia.position)
   expect(later.interns.nia.health).toBe(before.interns.nia.health)
-  expect(later.scenes).toEqual({ waiting: [], played: [missingFile] })
+  expect(later.scenes).toEqual({ waiting: [], played: [offerScene, missingFile] })
 })
 
 test('J8 the same memory plays when the mission was never accepted', async ({ game }) => {
   const { interns } = await game.startFrom('before-offer')
   const { offer } = await game.walkTo(interns.celeste.position, state => state.offer.state === 'open')
   expect(offer).toMatchObject({ state: 'open', missionActive: false })
-  await startMemory(game)
+  await game.advanceUntil(({ scenes }) => scenes.playing === missingFile, offerRules.sceneAfter + 1)
 })
 
 for (const [name, key, choice] of [
@@ -65,11 +78,11 @@ for (const [name, key, choice] of [
 ] as const)
   test(`J9 ${name} ends the offer without the heal, and the round goes on`, async ({ game, page }) => {
     await acceptOffer(game)
-    await startMemory(game)
-    await game.skipMemory()
+    await game.advanceUntil(({ scenes, screen }) => screen === 'playing' && scenes.played.includes(missingFile), offerRules.sceneAfter + 1)
     await expect(offerPanel(page)).toBeVisible()
     await page.keyboard.press(key)
-    const answered = await game.advance(1_000)
+    await game.advance(1_000)
+    const answered = await game.skipScenes()
     expect(answered.offer).toMatchObject({ state: 'resolved', choice })
     expect(answered.interns.nia.carrying).toEqual([])
     expect(answered.interns.celeste.carrying).toEqual(['heal'])

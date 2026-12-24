@@ -17,7 +17,7 @@ test('J10 a player who outlasts the others reaches HR', async ({ page, game }) =
   let state = await game.start(seed)
   for (const { keys, ticks } of moves) {
     // oxlint-disable no-await-in-loop -- Each move depends on the one before it.
-    if (state.screen === 'memory') await game.skipMemory()
+    await game.skipScenes()
     await game.hold(keys)
     state = await game.advance(millisecondsFor(ticks))
     // oxlint-enable no-await-in-loop
@@ -25,17 +25,25 @@ test('J10 a player who outlasts the others reaches HR', async ({ page, game }) =
   expect(state).toMatchObject({ screen: 'ending', slots: 0, interns: { nia: { outcome: 'released' } } })
   expect(state.now).toBeCloseTo(seconds)
 
-  await game.pressAll(words.endingButtons)
-  await expect(page.getByRole('heading', { name: words.signed })).toBeVisible()
+  for (const name of words.endingButtons) {
+    const button = page.getByRole('button', { name })
+    // oxlint-disable no-await-in-loop -- Each button appears after the one before it.
+    await game.watchUntil(button)
+    await button.click()
+    // oxlint-enable no-await-in-loop
+  }
+  await game.watchUntil(page.getByRole('heading', { name: words.signed }))
 })
 
 test('J11 a defeat gives its cause, and the keyboard alone restarts the round', async ({ page, game }) => {
   await game.open(seedWhereNiaMustLeave('before-warning'))
   await expect(page.getByRole('button', { name: words.start })).toBeFocused()
   await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: words.next, exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: words.getUp })).toBeFocused()
   await page.keyboard.press('Enter')
-  expect((await game.snapshot()).screen).toBe('playing')
+  await expect.poll(async () => (await game.snapshot()).screen).toBe('playing')
 
   // Stay in the closing room.
   const first = await game.load('before-warning')
