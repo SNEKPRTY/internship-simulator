@@ -1,3 +1,4 @@
+import { clock } from '../src/interface/hud.ts'
 import { contractions } from '../src/lockout/schedule.ts'
 import { roomNames } from '../src/office/office.ts'
 import { expect, test } from './support/game.ts'
@@ -9,10 +10,10 @@ test('J2 the screen names the closing room, the time left and the way out', asyn
 
   expect(warning!.closing).toContain(interns.nia.room)
   await Promise.all(warning!.closing.map(room => expect(game.warning).toContainText(roomNames[room])))
-  await expect(game.warning).toContainText('0:45')
+  await expect(game.warning).toContainText(clock(contractions[0].lead))
   expect(await game.roomOnScreen()).toBe(nextRoom!)
   await game.advance(10_000)
-  await expect(game.warning).toContainText('0:35')
+  await expect(game.warning).toContainText(clock(contractions[0].lead - 10))
 })
 
 test('J3 a severely injured player who follows the screen gets out in time', async ({ game }) => {
