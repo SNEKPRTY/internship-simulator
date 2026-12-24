@@ -1,4 +1,5 @@
 import { beginFinisher, combatRules, evade, finishingOf, headingOf, isBusy, strike } from '../combat/combat.ts'
+import { shutDoorAgainst } from '../doors/doors.ts'
 import { canNoticeExit, claimExit, exitRules } from '../exits/exits.ts'
 import { loseItem, takeItem } from '../items/inventory.ts'
 import { itemRules } from '../items/rules.ts'
@@ -21,6 +22,8 @@ const actRules = {
   /** An avoider moves off inside the first distance and is content beyond it. */
   keepsAway: 8,
   followsAt: 5,
+  /** Whoever opened the door they shut is not shut out again at once. */
+  shutsDoorsEvery: 5,
   sprintsBeyond: 4,
   seesHealsWithin: 9,
   reach: 1,
@@ -51,7 +54,7 @@ function say({ world, rival, mind, temperament }: Turn, line: Line) {
   const { nia } = world.state.interns
   const { now } = world.state
   if (now < (mind.nextLineAt[line] ?? 0) || !canAct(nia)) return
-  if (!canHear(nia, rival, actRules.lineWithin, world.state.open)) return
+  if (!canHear(nia, rival, actRules.lineWithin, world.state)) return
   mind.nextLineAt[line] = now + actRules.linesRestFor[line]
   const text = pick(world.random, temperament.lines[line].filter(each => each !== mind.lastLine))
   mind.lastLine = text
@@ -215,6 +218,9 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
 function avoid(turn: Turn, focus: Focus | undefined): boolean {
   const { world, rival, mind, seconds } = turn
   const threat = focus?.stance === 'avoid' ? focus.contact.position : undefined
+  const { now } = world.state
+  if (threat && now >= (mind.nextShutAt ?? 0) && shutDoorAgainst(world, rival, threat))
+    mind.nextShutAt = now + actRules.shutsDoorsEvery
   if (threat && distance(rival.position, threat) < actRules.keepsAway) {
     if (!mind.retreat || distance(mind.retreat, threat) < actRules.keepsAway / 2) {
       const spots = walkable(world, rival).flatMap(room => [spotIn(world, room), spotIn(world, room)])
@@ -240,7 +246,7 @@ function fetchHeal(turn: Turn): boolean {
   for (const { id, item, position, takenBy } of state.pickups) {
     if (item !== 'heal') continue
     if (distance(rival.position, position) > actRules.seesHealsWithin) continue
-    if (!canSee(rival.position, headingOf(rival.facing), { position, isQuiet: true }, state.open)) continue
+    if (!canSee(rival.position, headingOf(rival.facing), { position, isQuiet: true }, state)) continue
     if (takenBy) mind.heals.delete(id)
     else mind.heals.set(id, position)
   }
@@ -257,7 +263,7 @@ function fetchHeal(turn: Turn): boolean {
     if (!pickup || pickup.takenBy || distance(rival.position, position) > playerRules.reach) return true
     takeItem(world, rival, pickup)
     const { nia } = state.interns
-    if (canAct(nia) && canSee(nia.position, headingOf(nia.facing), { position: rival.position, isQuiet: false }, state.open))
+    if (canAct(nia) && canSee(nia.position, headingOf(nia.facing), { position: rival.position, isQuiet: false }, state))
       notify(world, { kind: 'status', text: `${rival.id[0]!.toUpperCase()}${rival.id.slice(1)} took the heal.`, position: { ...position } })
     return true
   }

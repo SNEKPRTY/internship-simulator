@@ -56,7 +56,8 @@ function noticeUse(world: World, memory: Memory) {
     leaveTrace(world, { id: 'copier', kind: 'copier' }, state.copierRanBy)
 }
 
-function nearestThing({ interns: { nia }, open, shelves = [] }: GameState): Thing | undefined {
+function nearestThing(state: GameState): Thing | undefined {
+  const { interns: { nia }, shelves = [] } = state
   // The copier hides its own middle, so the view stops just short of the thing.
   const canStudy = ({ position }: Thing) => {
     const metres = distance(nia.position, position)
@@ -65,7 +66,7 @@ function nearestThing({ interns: { nia }, open, shelves = [] }: GameState): Thin
     const edge = {
       x: nia.position.x + (position.x - nia.position.x) * share, z: nia.position.z + (position.z - nia.position.z) * share,
     }
-    return hasClearView(nia.position, { position: edge, isQuiet: false }, open)
+    return hasClearView(nia.position, { position: edge, isQuiet: false }, state)
   }
   const supplies = shelves.map(({ id, name, position }): Thing => ({ id, kind: 'shelf', name, position }))
   return [...things, ...supplies].filter(canStudy).toSorted((left, right) =>

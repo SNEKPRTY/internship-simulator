@@ -51,7 +51,7 @@ export const headingOf = (facing: number): Point => ({ x: rounded(Math.sin(facin
 /** Low furniture does not stop an arm. Walls, glass, shut doors and tall furniture do. */
 export const canReach = ({ state }: World, from: Intern, to: Intern, metres: number) =>
   distance(from.position, to.position) <= metres
-  && hasOpenWay(from.position, to.position, state.open)
+  && hasOpenWay(from.position, to.position, state)
 
 const nearest = (from: Intern, choices: Intern[]): Intern | undefined =>
   choices.toSorted((left, right) => distance(from.position, left.position) - distance(from.position, right.position))[0]

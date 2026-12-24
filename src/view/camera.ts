@@ -45,7 +45,7 @@ function followCamera(
     z: position.z - ahead.z * metres + ahead.x * aside,
   })
   const heightAt = (metres: number) => Math.max(lowest, eyeHeight + 0.35 - Math.sin(pitch) * metres)
-  const { tall, glazed, standing } = barriersFor(state.open)
+  const { tall, glazed, standing } = barriersFor(state)
   const isClear = (metres: number, aside: number, room: number) => {
     // Furniture only matters once the camera has sunk below its top.
     const boxes = heightAt(metres) > sightBlockingHeight + room ? [...tall, ...glazed] : standing

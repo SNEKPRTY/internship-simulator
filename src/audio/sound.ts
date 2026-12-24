@@ -120,6 +120,7 @@ export class Sound {
         if (source !== 'radio') this.#playAt('copier', position)
         else if (radio && radio.sounds <= 1) this.#playAt('radio', position)
       },
+      door: ({ intern, position, within }) => this.#playAt('doorSlide', position, within > 3 ? 1 : 0.45, intern),
       drop: ({ intern }) => from('pickup', intern, 0.7),
       search: ({ intern, stage }) => stage === 'started' && from('pickup', intern, 0.6),
       warning: () => this.#announce('paWarning'),
@@ -152,8 +153,8 @@ export class Sound {
   }
 
   #isBlocked(position: Point) {
-    const { interns, open } = this.#simulation!.state
-    return !hasOpenWay(interns.nia.position, position, open)
+    const { state } = this.#simulation!
+    return !hasOpenWay(state.interns.nia.position, position, state)
   }
 
   #announce(cue: CueName) {
