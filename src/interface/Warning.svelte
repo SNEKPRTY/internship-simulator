@@ -5,13 +5,25 @@
   let { hud, yaw }: { hud: Hud; yaw: number } = $props()
   const closing = $derived(hud.closing)
   const turn = $derived.by(() => {
+    if (hud.pocket) return bearing(hud.player.position, hud.pocket.centre, yaw)
     const next = hud.rooms.find(room => room.isNext)?.id
     const door = closing?.inside && next && doorBetween(hud.player.room, next)
     return door ? bearing(hud.player.position, doorCentre(door), yaw) : undefined
   })
 </script>
 
-{#if closing}
+{#if hud.pocket}
+  {@const { pocket } = hud}
+  <section class="sign inside" class:urgent={pocket.isShrinking} aria-label="Lockout warning">
+    <div class="lamp" aria-hidden="true"></div>
+    <div role="alert" class="words">
+      <strong>{pocket.room}</strong>
+      <span>{pocket.isShrinking ? 'The safe area is shrinking' : 'The safe area is about to shrink'}</span>
+    </div>
+    <div class="time" role="timer" aria-label={pocket.isShrinking ? 'Time until it is gone' : 'Time until it shrinks'}>{clock(pocket.seconds)}</div>
+    {@render way('Go to', 'the clean air', '')}
+  </section>
+{:else if closing}
   <section class="sign" class:inside={closing.inside} class:urgent={closing.inside && closing.seconds <= 15} aria-label="Lockout warning">
     <div class="lamp" aria-hidden="true"></div>
     <div role="alert" class="words">
@@ -19,16 +31,18 @@
       <span>{closing.inside ? 'This room is closing' : 'Closing. You are safe here'}</span>
     </div>
     <div class="time" role="timer" aria-label="Time until it closes">{clock(closing.seconds)}</div>
-    {#if closing.inside && closing.next}
-      <p class="way">
-        {#if turn !== undefined}
-          <svg viewBox="-12 -12 24 24" style:rotate="{turn}deg" aria-hidden="true"><path d="M0 -10L8 1H3V10H-3V1H-8Z" /></svg>
-        {/if}
-        <span>Go to <b>{closing.next}</b>{turn === undefined ? '' : `, ${sideOf(turn)}`}{closing.final ? `, then ${closing.final}` : ''}</span>
-      </p>
-    {/if}
+    {#if closing.inside && closing.next}{@render way('Go to', closing.next, closing.final ? `, then ${closing.final}` : '')}{/if}
   </section>
 {/if}
+
+{#snippet way(verb: string, place: string, after: string)}
+  <p class="way">
+    {#if turn !== undefined}
+      <svg viewBox="-12 -12 24 24" style:rotate="{turn}deg" aria-hidden="true"><path d="M0 -10L8 1H3V10H-3V1H-8Z" /></svg>
+    {/if}
+    <span>{verb} <b>{place}</b>{turn === undefined ? '' : `, ${sideOf(turn)}`}{after}</span>
+  </p>
+{/snippet}
 
 <style>
   /* An enamel plate under a caged lamp, the way the building marks a door. */

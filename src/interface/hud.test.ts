@@ -12,7 +12,7 @@ const roundAt = (seconds: number) => {
 test('a warning names the room, the time left and the next open room', () => {
   const state = roundAt(3.5)
   const hud = readHud(state)
-  expect(hud.closing?.seconds).toBe(44)
+  expect(hud.closing?.seconds).toBe(29)
   const closing = hud.rooms.filter(room => room.state === 'closing')
   expect(closing).toHaveLength(1)
   expect(hud.closing?.rooms).toBe(closing[0]!.name)
@@ -36,3 +36,14 @@ test('directions turn with the camera', () => {
 })
 
 test('the clock always has two second digits', () => expect([clock(45), clock(5), clock(65)]).toEqual(['0:45', '0:05', '1:05']))
+
+test('the last safe circle shows, and standing outside it counts as gas', () => {
+  const state = roundAt(1)
+  const { nia } = state.interns
+  state.open = [nia.room]
+  const pocket = { room: nia.room, centre: { ...nia.position }, radius: 3, startRadius: 9, shrinksAt: state.now - 10, endsAt: state.now + 20.5 }
+  state.pocket = pocket
+  expect(readHud(state)).toMatchObject({ inGas: false, pocket: { isShrinking: true, seconds: 21 } })
+  pocket.centre.x += 4
+  expect(readHud(state).inGas).toBe(true)
+})

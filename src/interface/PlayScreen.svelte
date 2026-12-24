@@ -133,6 +133,8 @@
     background: var(--glass); color: var(--muted); font: 450 0.85rem/1.2 Archivo, system-ui, sans-serif;
   }
   .map span { display: block; margin-top: 0.4rem; text-align: center; }
+  /* Words stay on top of the direction cue. */
+  .centre, .alerts { position: relative; z-index: 1; }
   .cue { position: absolute; inset: 22% 0 0; margin: auto; width: min(56vmin, 30rem); fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; animation: cue 2.6s ease-out forwards; }
   @keyframes cue { 70% { opacity: 1; } 100% { opacity: 0; } }
   .centre { grid-area: 1 / 2 / -1 / 3; display: grid; gap: 0.75rem; justify-items: center; align-content: end; text-align: center; }

@@ -36,6 +36,9 @@
     <pattern id="closed-{large}" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="1.2" height="1.2" class="closed-ground" /><rect width="0.45" height="1.2" class="closed-stripe" />
     </pattern>
+    <clipPath id="open-{large}">
+      {#each shapes.filter(shape => stateOf(shape.id).state !== 'sealed') as { id, x, y, width, height } (id)}<rect {x} {y} {width} {height} />{/each}
+    </clipPath>
   </defs>
   {#each shapes as { id, x, y, width, height } (id)}
     <rect
@@ -52,6 +55,10 @@
     {@const isShut = between.some(room => stateOf(room).state === 'sealed')}
     <line class="door" class:shut={isShut} x1={a.x} y1={a.z} x2={b.x} y2={b.z} />
   {/each}
+  {#if hud.pocket}
+    <circle class="pocket" cx={hud.pocket.centre.x} cy={hud.pocket.centre.z} r={hud.pocket.radius} clip-path="url(#open-{large})" />
+    <circle class="vent" cx={hud.pocket.centre.x} cy={hud.pocket.centre.z} r="0.6" />
+  {/if}
   {#if path}<path class="route" d={path} />{/if}
   {#if large}
     {#each shapes as { id, x, y } (id)}
@@ -80,6 +87,9 @@
   .door { stroke: #6f7a72; stroke-width: 0.7; }
   .large .door { stroke: #f1f2ec; }
   .door.shut { stroke: var(--stop); stroke-width: 0.9; }
+  .pocket { fill: rgb(255 255 255 / 0.3); stroke: var(--way); stroke-width: 0.45; }
+  .large .pocket { fill: rgb(39 68 160 / 0.14); }
+  .vent { fill: var(--way); }
   .route { fill: none; stroke: var(--way); stroke-width: 0.55; stroke-dasharray: 1.1 0.7; stroke-linejoin: round; }
   .player { fill: var(--walker); stroke: var(--ink); stroke-width: 0.25; stroke-linejoin: round; }
   .large .player { stroke: #fff; }
