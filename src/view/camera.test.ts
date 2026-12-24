@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PerspectiveCamera, Vector3 } from 'three/webgpu'
-import { barriersFor, crossSeam, keepClear, placeInBuilding, solids, walls } from '../simulation/geometry.ts'
+import { barriersFor, crossSeam, flights, keepClear, placeInBuilding, rooms, solids, walls } from '../simulation/geometry.ts'
 import { pick, seededRandom } from '../simulation/random.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { openFollowCamera } from './camera.ts'
@@ -128,4 +128,40 @@ test('somebody who stands face to face with Nia is not hidden behind her', () =>
     expect(passes).toBeGreaterThan(0.25)
   }
   aaron.position = before
+})
+
+test('on every stair, whichever way she looks, Nia stays in the picture and the camera stays out of the floors', () => {
+  const every = rooms.map(({ id }) => id)
+  const camera = new PerspectiveCamera(62, 16 / 9, 0.05, 80)
+  const bad: string[] = []
+  let frames = 0
+  for (const { foot, head } of flights)
+    for (let turn = 0; turn < 8; turn++)
+      for (const pitch of [-0.4, 0, 0.3])
+        for (const isUp of [true, false]) {
+          const follow = openFollowCamera(camera)
+          const yaw = turn * Math.PI / 4
+          const end = isUp ? foot : head
+          let place = { x: (end.minX + end.maxX) / 2 + (isUp ? -0.5 : 0.5), z: (foot.minZ + foot.maxZ) / 2 }
+          for (let frame = 0; frame < 150; frame++) {
+            place = crossSeam(place, { x: place.x + (isUp ? 0.05 : -0.05), z: place.z }, every)
+            const round = { ...state, open: every, roundRooms: every, interns: { ...state.interns, nia: { ...nia, position: place } } }
+            follow.update(round, { yaw, pitch, lessMotion: false }, 1 / 60)
+            camera.updateMatrixWorld()
+            const at = placeInBuilding(place)
+            const { x, y, z } = camera.position
+            frames++
+            const where = `${foot.minX.toFixed(0)} ${isUp ? 'up' : 'down'} turn ${turn} pitch ${pitch}`
+            const isBeside = z < foot.minZ - 0.01 || z > foot.maxZ + 0.01
+            // Between a ceiling and the floor above it.
+            if (isBeside && [[-1.2, 0], [4, 4.5]].some(([low, high]) => y > low! && y < high!)) bad.push(`${where}: in the floor at ${x.toFixed(1)} ${y.toFixed(1)} ${z.toFixed(1)}`)
+            const isSeen = [0.9, 1.3, 1.6].some(height => {
+              const seen = new Vector3(at.x, at.y + height, at.z).project(camera)
+              return Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1 && seen.z < 1
+            })
+            if (!isSeen) bad.push(`${where}: lost at ${at.x.toFixed(1)}`)
+          }
+        }
+  expect(frames).toBeGreaterThan(20_000)
+  expect([bad.length, ...new Set(bad)].slice(0, 12)).toEqual([0])
 })

@@ -1,5 +1,5 @@
 import type { PerspectiveCamera } from 'three/webgpu'
-import { barriersFor, placeInBuilding, sightBlockingHeight, stepsBetween } from '../simulation/geometry.ts'
+import { barriersFor, placeInBuilding, sightBlockingHeight, stairwellAt, stepsBetween } from '../simulation/geometry.ts'
 import { dot, length, segmentTouches, subtract, type Bounds } from '../simulation/points.ts'
 import type { GameState, InternId, Point } from '../simulation/types.ts'
 import type { Pose } from './figures/pose.ts'
@@ -27,6 +27,9 @@ const steps = 48
 /** Space kept around the way back, and the least that keeps the picture out of a wall. */
 const comfort = 0.15
 const touching = 0.06
+/** On a stair, the camera stays this far above the floor beside it and below the ceiling. */
+const overFloor = 0.5
+const underCeiling = 0.25
 /** Up to here the camera gives up its comfort, because every centimetre behind her counts. */
 const tight = 0.4
 const reachable = followMetres + faceToFace.aside + comfort
@@ -84,11 +87,27 @@ function followCamera(
   })
   const heightAt = (metres: number) => Math.min(highest, Math.max(lowest, headHeight - Math.sin(pitch) * metres))
   const { tall, glazed, standing } = barriersFor(state)
+  const stairwell = stairwellAt(position)
+  // Half of a flight is shut off on one floor's map only because its steps are on the next one. The camera sees along them all.
+  const isOnSteps = ({ minZ, maxZ, minX, maxX }: Bounds) => stairwell !== undefined
+    && minZ >= stairwell.sides.minZ && maxZ <= stairwell.sides.maxZ && minX >= stairwell.sides.minX && maxX <= stairwell.sides.maxX
   const isNear = ({ minX, maxX, minZ, maxZ }: Bounds) =>
     position.x > minX - reachable && position.x < maxX + reachable && position.z > minZ - reachable && position.z < maxZ + reachable
-  const solid = [...tall, ...glazed].filter(isNear)
-  const everything = standing.filter(isNear)
+  const solid = [...tall, ...glazed].filter(box => isNear(box) && !isOnSteps(box))
+  const everything = standing.filter(box => isNear(box) && !isOnSteps(box))
+  const isBeside = ({ x, z }: Point) => {
+    if (!stairwell) return false
+    const { minX, maxX, minZ, maxZ } = stairwell.sides
+    return x > minX && x < maxX && (z < minZ + touching || z > maxZ - touching)
+  }
+  /** Near the middle of a stair, the camera cannot leave the steps without entering the floor between two storeys. */
+  const isInFloor = (metres: number, aside: number) => {
+    if (!stairwell || !isBeside(at(metres, aside))) return false
+    const height = heightAt(metres)
+    return height < stairwell.floor + overFloor || height > stairwell.ceiling - underCeiling
+  }
   const isClear = (metres: number, aside: number, room: number) => {
+    if (isInFloor(metres, aside)) return false
     // Furniture only matters once the camera has sunk below its top.
     const boxes = heightAt(metres) > sightBlockingHeight + room ? solid : everything
     return !boxes.some(box => segmentTouches(position, at(metres, aside), box, room))
@@ -126,7 +145,9 @@ function followCamera(
   const place = at(metres, aside * (1 - near))
   // Going down, the steps behind her rise. Going up, following them all the way down would hide what is ahead.
   const climb = stepsBetween(position, place)
-  const height = mix(heightAt(metres), highest, near) + Math.max(climb, climb / 2)
+  let height = mix(heightAt(metres), highest, near) + Math.max(climb, climb / 2)
+  // On its way back to the steps, it stays over the floor or under the ceiling.
+  if (stairwell && isBeside(place)) height = Math.min(stairwell.ceiling - underCeiling, Math.max(stairwell.floor + underCeiling, height))
   // The look tilts down further than asked when Nia's head would leave the bottom of the picture.
   const downToHead = Math.atan2(height - browHeight, Math.max(metres * flat, 0.05))
   const fov = mix(playFov, closeFov, near)

@@ -205,6 +205,20 @@ export function stepsBetween(from: Point, to: Point): number {
   return lower && higher ? (x - here.x) / (x1 - x0) * (higher.floor - lower.floor) : 0
 }
 
+/**
+ * The stair somebody stands on, on their own map, with the floor and the ceiling of the room beside it, both measured
+ * from their feet.
+ */
+export function stairwellAt(point: Point): { sides: Bounds; floor: number; ceiling: number } | undefined {
+  const level = levelAt(point)
+  const stair = level < 0 ? undefined : stairAt(point, level)
+  if (!stair) return undefined
+  const room = stair.rooms.find(each => levelOf(each) === level)
+  if (!room) return undefined
+  const floor = levels[level]!.floor - placeInBuilding(point).y
+  return { sides: strip(stair, level, stair.x0, stair.x1), floor, ceiling: floor + headroomOf(room as RoomId) }
+}
+
 /** Where two joined rooms meet, on each room's own map. A door is one place. A stair has a foot and a head. */
 export function crossingBetween(from: RoomId, to: RoomId): { near: Point; far: Point; metres: number; door?: Door } | undefined {
   const door = doorBetween(from, to)
