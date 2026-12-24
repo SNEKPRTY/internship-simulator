@@ -30,7 +30,10 @@ export const doors: readonly Door[] = plan.portals.map(({ from, to, a, b }) => (
 }))
 
 export const copierPosition: Point = { x: 19.25, z: 23.4 }
-/** One possible way out in each of three rooms, so any three rooms that stay open have two. */
+/**
+ * One possible way out in each of three rooms, so any three rooms that stay open have two.
+ * G2 and G4 come from the design. G3 is this slice's own addition, because the other designed places are on floors it leaves out.
+ */
 export const exitSockets: Partial<Record<RoomId, Point>> = {
   G2: { x: 25.3, z: 1.2 }, G3: { x: 0.8, z: 22.8 }, G4: { x: 14.8, z: 23.2 },
 }
