@@ -1,8 +1,11 @@
 import { expect, test } from 'bun:test'
+import mitt from 'mitt'
 import { movementRules } from '../interns/movement.ts'
+import { stepLockout } from '../lockout/schedule.ts'
+import { stepPlayer } from '../player/player.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { seededRandom } from '../simulation/random.ts'
-import { createSimulation } from '../simulation/simulation.ts'
+import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type Input, type InternId, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
 import { beginFinisher, combatRules, evade, finishingOf, isBusy, stepCombat, strike } from './combat.ts'
@@ -10,10 +13,15 @@ import { beginFinisher, combatRules, evade, finishingOf, isBusy, stepCombat, str
 const { light, heavy, evade: dodge, knockout, finishers } = combatRules
 const east: Point = { x: 1, z: 0 }
 
-/** Nia and Celeste stand face to face in the open part of the lobby. Everyone else is far away. */
+/**
+ * Nia and Celeste stand face to face in the open part of the lobby. Everyone else is far away.
+ * Rivals never decide anything here, so these tests watch combat alone.
+ */
 function faceOff(gap = 1.2) {
-  const simulation = createSimulation(7, 'normal')
-  const { state, events } = simulation
+  const random = seededRandom(7)
+  const state = startState(7, 'normal', random)
+  const events = mitt<GameEvents>()
+  const world: World = { state, events, random }
   const { nia, celeste, aaron, marisol } = state.interns
   const put = (intern: typeof nia, position: Point, facing: number) =>
     Object.assign(intern, { position, facing, room: roomOf(position) })
@@ -21,17 +29,18 @@ function faceOff(gap = 1.2) {
   put(celeste, { x: 4, z: 9 + gap }, Math.PI)
   const log: [keyof GameEvents, unknown][] = []
   events.on('*', (kind, event) => log.push([kind, event]))
-  const world: World = { state, events, random: seededRandom(1) }
-  const run = (seconds: number, input: Partial<Input> = {}) => {
-    for (let tick = 0; tick < Math.round(seconds / tickSeconds); tick++) simulation.step({ ...idleInput, ...input })
+  const tap = (input: Partial<Input>) => {
+    for (const step of [stepPlayer, stepCombat, stepLockout]) step(world, { ...idleInput, ...input }, tickSeconds)
   }
-  const tap = (input: Partial<Input>) => simulation.step({ ...idleInput, ...input })
+  const run = (seconds: number, input: Partial<Input> = {}) => {
+    for (let tick = 0; tick < Math.round(seconds / tickSeconds); tick++) tap(input)
+  }
   const knockOut = (id: InternId, seconds: number = knockout.seconds) => {
     state.interns[id].knockedOutUntil = state.now + seconds
   }
   const count = (kind: keyof GameEvents) => log.filter(([each]) => each === kind).length
   const said = (text: RegExp) => state.notices.some(notice => text.test(notice.text))
-  return { simulation, state, world, log, run, tap, knockOut, count, said, put, nia, celeste, aaron, marisol }
+  return { state, world, log, run, tap, knockOut, count, said, put, nia, celeste, aaron, marisol }
 }
 
 test('a light attack hurts a rival in reach once and costs no stamina', () => {
@@ -165,7 +174,7 @@ test('melee knocks a rival out for a while and never ends their round', () => {
 })
 
 test('the player is told when they are knocked out and when they wake', () => {
-  const { world, run, nia, celeste, said, state } = faceOff()
+  const { world, run, nia, celeste, said } = faceOff()
   nia.health = 5
   strike(world, celeste, false)
   run(0.5)
@@ -173,7 +182,7 @@ test('the player is told when they are knocked out and when they wake', () => {
   expect(said(/Celeste knocked you out/)).toBe(true)
   run(knockout.seconds)
   expect(said(/You are awake/)).toBe(true)
-  expect(state.phase).toBe('playing')
+  expect(nia.outcome).toBeUndefined()
 })
 
 test('someone who is knocked out cannot act and is not hit again', () => {
@@ -281,13 +290,13 @@ test('moving, being hit or the target waking each stop a kill', () => {
   expect(woke.said(/Celeste woke up/)).toBe(true)
 })
 
-test('a rival can kill the player, which loses the round to a fight', () => {
-  const { world, knockOut, run, state, celeste, nia } = faceOff()
+test('a rival can kill the player', () => {
+  const { world, knockOut, run, celeste, nia } = faceOff()
   knockOut('nia')
   expect(beginFinisher(world, celeste, nia, 'kill')).toBe(true)
   expect(finishingOf(celeste)).toMatchObject({ target: 'nia', kind: 'kill' })
   run(finishers.kill.seconds + 0.1)
-  expect([state.phase, state.lostTo]).toEqual(['lost', 'fight'])
+  expect(nia.outcome).toBe('dead')
 })
 
 test('the player hears a fight they cannot see, once in a while, without names', () => {
