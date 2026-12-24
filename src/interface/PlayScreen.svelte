@@ -114,7 +114,7 @@
       {:else if hud.demand}
         {@const { by, item, isInHand, isGiven, seconds, passed } = hud.demand}
         <div class="demand">
-          <p>{isGiven ? `${nameOfIntern[by]} has not seen that you put the ${item} down. ` : item && device === 'touch' ? '' : item ? `Put the ${item} down, or ` : 'Leave this room, or '}{nameOfIntern[by]} attacks in {seconds}</p>
+          <p>{isGiven ? `${nameOfIntern[by]} has not seen that the ${item} is gone. ` : item && device === 'touch' ? '' : item ? `Put the ${item} down, or ` : 'Leave this room, or '}{nameOfIntern[by]} attacks in {seconds}</p>
           <i><i style:width="{(1 - passed) * 100}%"></i></i>
           {#if isGiven}<p>Let them see it, or get away</p>
           {:else if item && device === 'touch'}<button class="button" tabindex="-1" onclick={giveIn}>Put the {item} down</button>
