@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { color, float, positionWorld, smoothstep, texture, uniform, vec2 } from 'three/tsl'
+import { cameraPosition, color, float, positionWorld, smoothstep, texture, uniform, uv, vec2 } from 'three/tsl'
 import type { RoomId } from '../../office/office.ts'
 import { placeInBuilding, rooms } from '../../simulation/geometry.ts'
 import type { Bounds } from '../../simulation/points.ts'
@@ -48,7 +48,11 @@ export function openGas(): ViewPart {
     const swirl = texture(patches, at.add(vec2(drift, drift.mul(0.6)))).r
       .mul(texture(patches, at.mul(1.9).sub(vec2(drift.mul(0.8), positionWorld.y.sub(floor).mul(0.4)))).g).mul(2.4)
     material.colorNode = color(0xa9b85a).mul(swirl.mul(0.4).add(0.6))
-    material.opacityNode = swirl.mul(isPhone ? 0.52 : 0.34).add(isPhone ? 0.17 : 0.1).mul(float(level)).mul(smoothstep(-0.05, 0.3, fromEdge))
+    // A sheet is thinnest at the walls and when seen along its edge, or it would draw hard lines across the room.
+    const toWall = uv().sub(0.5).abs().oneMinus().sub(0.5).mul(vec2(width, depth))
+    const soft = smoothstep(0, 1.8, toWall.x.min(toWall.y)).mul(0.9).add(0.1)
+    const slant = smoothstep(0, 0.13, cameraPosition.sub(positionWorld).normalize().y.abs()).mul(0.7).add(0.3)
+    material.opacityNode = swirl.mul(isPhone ? 0.52 : 0.34).add(isPhone ? 0.17 : 0.1).mul(float(level)).mul(smoothstep(-0.05, 0.3, fromEdge)).mul(soft).mul(slant)
     const sheets = new THREE.Group()
     for (let layer = 0; layer < layers; layer++) {
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material)

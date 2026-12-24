@@ -709,3 +709,25 @@ test('a miss never tells the player about somebody they cannot see', () => {
   expect(missOverCounter('walk')).toBe('out of reach')
   expect(missOverCounter('quiet')).toBeUndefined()
 })
+
+test('the player learns that an evade got them out of the way of a blow, and only then', () => {
+  const { world, state, run, nia, celeste } = faceOff()
+  run(tickSeconds, { evade: true })
+  run(1)
+  expect(nia.lastEvade).toBeUndefined()
+  nia.position = { x: 4, z: 9 }
+  strike(world, celeste, true, { at: nia })
+  run(0.3)
+  const startedAt = state.now
+  run(tickSeconds, { evade: true })
+  run(1)
+  expect(nia.health).toBe(100)
+  expect(nia.lastEvade!.at).toBeGreaterThan(startedAt)
+})
+
+test('a swing at somebody Nia can see further ahead says that they are out of reach', () => {
+  const { world, run, nia } = faceOff(5)
+  strike(world, nia, false)
+  run(light.seconds)
+  expect(nia.lastMiss?.why).toBe('out of reach')
+})

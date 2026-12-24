@@ -19,8 +19,11 @@ export const demandRules = {
   waits: 6,
   /** Somebody this far away has left. */
   isGoneAt: 8,
-  /** Whoever gave in is left alone for this long, and whoever did not is after it for at most this long. */
-  leavesAloneFor: 40,
+  /**
+   * Whoever gave in or was hurt for it is left alone for this long, and whoever did not is after it for at most this long.
+   * With 40 seconds a hurt Nia was attacked again right after "That was your warning", which decided most lost rounds.
+   */
+  leavesAloneFor: 150,
   insistsFor: 14,
   /** Once they have cost her this much health, they have made their point. */
   hurtsUpTo: 25,
@@ -77,6 +80,15 @@ const hasHitBack = ({ lastHit }: Intern, insists: Demand) => lastHit?.by === 'ni
 /** A talk about the offer, a truce or an accepted surrender is worth more than what they asked for. */
 const isMadeUp = ({ state: { offer, now } }: World, { regards }: Intern, mind: Mind) =>
   offer.state === 'open' || regards?.nia === 'trusts' || (mind.peace.get('nia') ?? -1) > now
+
+/** Tell the screen who waits for an answer, and until when. */
+export function showDemand({ state }: World, minds: readonly (readonly [Intern, Mind])[]): void {
+  const [rival, mind] = minds.find(each => each[1].demand) ?? []
+  const demand = mind?.demand
+  state.demand = rival && demand && {
+    by: rival.id, isGiven: demand.item !== undefined && countOf(state.interns.nia, demand.item) < demand.held, askedAt: demand.until - demandRules.waits, until: demand.until, ...(demand.item && { item: demand.item }),
+  }
+}
 
 /** They stop as soon as they have what they wanted, late or not. */
 export function settleDemand(world: World, rival: Intern, mind: Mind): void {

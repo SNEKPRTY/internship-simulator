@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { combatRules, stepYield } from '../combat/combat.ts'
 import { oneFloor } from '../lockout/pacing.ts'
 import { exitSockets, internRadius, barriersFor, roomOf, rooms } from '../simulation/geometry.ts'
 import { findPath } from '../simulation/navigation.ts'
@@ -378,4 +379,38 @@ test('in the whole office a way out takes longer to force and is heard across a 
   expect(force(simulation, 'aaron', exitRules.wholeOffice.holdSeconds - 0.5)).toBe(false)
   expect(state.interns.aaron.exitProgress).toBeGreaterThan(0.9)
   expect(new Set(carried)).toEqual(new Set([exitRules.wholeOffice.heardWithin]))
+})
+
+test('just after a blow, a badly hurt Nia beside an exit is offered a surrender before the exit', () => {
+  const simulation = withExits()
+  const { state } = simulation
+  const [exit] = exitsOf(simulation)
+  const { nia, celeste } = state.interns
+  place(simulation, 'nia', exit.position)
+  place(simulation, 'celeste', exit.position)
+  run(simulation, 1)
+  expect(state.prompt).toMatchObject({ action: 'exit' })
+  nia.health = 30
+  nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
+  const step = (input: Input) => {
+    simulation.step(input)
+    stepYield({ ...simulation, random: () => 0 }, input, tickSeconds)
+  }
+  const shownFrom = state.now
+  while (state.now < shownFrom + combatRules.surrender.readFor + tickSeconds * 2) step(idleInput)
+  expect(state.prompt).toMatchObject({ action: 'surrender' })
+  step(hold)
+  expect(nia.surrender).toMatchObject({ to: celeste.id })
+  expect(nia.exitProgress).toBeUndefined()
+})
+
+test('the exit comes back a moment later when Nia does not surrender', () => {
+  const simulation = withExits()
+  const { state } = simulation
+  const [exit] = exitsOf(simulation)
+  place(simulation, 'nia', exit.position)
+  place(simulation, 'celeste', exit.position)
+  Object.assign(state.interns.nia, { health: 30, lastHit: { by: 'celeste', at: state.now, heavy: false } })
+  run(simulation, combatRules.surrender.beforeExitsFor + 0.1)
+  expect(state.prompt).toMatchObject({ action: 'exit' })
 })

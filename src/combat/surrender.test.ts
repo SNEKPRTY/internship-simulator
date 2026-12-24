@@ -10,7 +10,8 @@ import { idleInput, tickSeconds, type GameEvents, type Input, type Intern, type 
 import type { World } from '../simulation/world.ts'
 import { acceptSurrender, combatRules, isBusy, stepCombat, stepYield, strike, surrender, withdrawSurrender } from './combat.ts'
 
-const { waits, within } = combatRules.surrender
+const { waits, within, readFor } = combatRules.surrender
+const timeToRead = readFor + tickSeconds * 2
 
 const put = (intern: Intern, position: Point, facing: number) => Object.assign(intern, { position, facing, room: roomOf(position) })
 
@@ -123,7 +124,7 @@ function beaten() {
   nia.health = 20
   nia.carrying.push('heal')
   nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
-  scene.run(tickSeconds)
+  scene.run(timeToRead)
   return scene
 }
 
@@ -175,7 +176,7 @@ function cornered(at: Point, facing: number, behind: Point) {
   nia.health = 20
   nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
   const press = () => {
-    step(idleInput)
+    for (let time = 0; time < timeToRead; time += tickSeconds) step(idleInput)
     const shown = state.prompt?.action
     step({ ...idleInput, action: true })
     return shown
@@ -226,6 +227,7 @@ test('striking or evading takes a surrender back even while movement is still he
     const move = { x: 0, z: -1 }
     run(tickSeconds, { move })
     run(tickSeconds, { move, action: true })
+    expect(nia.surrender).toBeDefined()
     run(tickSeconds, { move, ...input })
     expect(nia.surrender).toBeUndefined()
   }
@@ -284,4 +286,99 @@ test('with nobody else near, a strike pressed as somebody yields costs nothing',
   run(1)
   expect(nia.stamina).toBe(100)
   expect(celeste.surrender).toBeDefined()
+})
+
+test('a quick tap while Nia still reels from the blow surrenders as soon as she can', () => {
+  const { world, state, nia, celeste, run } = faceOff()
+  nia.health = 40
+  strike(world, celeste, true)
+  while (!nia.lastHit) run(tickSeconds)
+  run(timeToRead)
+  expect(isBusy(world, nia)).toBe(true)
+  expect(state.prompt).toMatchObject({ action: 'surrender' })
+  run(tickSeconds, { action: true })
+  expect(nia.surrender).toBeUndefined()
+  run(combatRules.heavy.staggers)
+  expect(nia.surrender).toMatchObject({ to: 'celeste' })
+})
+
+test('a fresh attack takes back a tap that has not surrendered yet', () => {
+  const { world, nia, celeste, run } = faceOff()
+  nia.health = 40
+  strike(world, celeste, true)
+  while (!nia.lastHit) run(tickSeconds)
+  run(timeToRead)
+  run(tickSeconds, { action: true })
+  run(tickSeconds, { evade: true })
+  run(1)
+  expect(nia.surrender).toBeUndefined()
+})
+
+test('the game never offers a surrender to somebody Nia made peace with, until they strike again', () => {
+  const { world, state, nia, celeste, run } = beaten()
+  surrender(world, celeste, nia, 'leave')
+  acceptSurrender(world, nia, celeste)
+  run(tickSeconds)
+  expect(state.prompt?.action).not.toBe('surrender')
+  run(0.5)
+  strike(world, celeste, false)
+  run(1)
+  expect(state.prompt).toMatchObject({ action: 'surrender' })
+})
+
+/** Celeste has hit a hurt Nia, who carries both items and taps to yield her heal while she still reels. */
+function tapped() {
+  const stage = faceOff()
+  const { world, state, nia, celeste, run } = stage
+  Object.assign(nia, { health: 45, carrying: ['heal', 'radio'], inHand: 'heal' })
+  strike(world, celeste, true)
+  while (!nia.lastHit) run(tickSeconds)
+  run(timeToRead)
+  expect(state.prompt?.text).toBe('Surrender your heal to Celeste')
+  run(tickSeconds, { action: true })
+  expect(nia.surrender).toBeUndefined()
+  return stage
+}
+
+test('a tap to yield never goes to somebody else or gives another item', () => {
+  const hitByAnother = tapped()
+  put(hitByAnother.aaron, { x: 5, z: 7 }, -Math.PI / 2)
+  hitByAnother.nia.lastHit = { by: 'aaron', at: hitByAnother.state.now, heavy: false }
+  hitByAnother.run(1)
+  expect(hitByAnother.nia.surrender).toBeUndefined()
+  const changedHands = tapped()
+  changedHands.nia.inHand = 'radio'
+  changedHands.run(1)
+  expect(changedHands.nia.surrender).toBeUndefined()
+  const untouched = tapped()
+  untouched.run(1)
+  expect(untouched.nia.surrender).toMatchObject({ to: 'celeste', offers: 'heal' })
+})
+
+test('a press just as the words appear was meant for something else', () => {
+  const { nia, celeste, state, run } = faceOff()
+  nia.health = 30
+  run(tickSeconds)
+  nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
+  run(tickSeconds)
+  expect(state.prompt).toMatchObject({ action: 'surrender' })
+  run(tickSeconds, { action: true })
+  run(timeToRead)
+  expect(nia.surrender).toBeUndefined()
+  expect(celeste.surrender).toBeUndefined()
+  run(tickSeconds, { action: true })
+  run(tickSeconds)
+  expect(nia.surrender).toMatchObject({ to: 'celeste' })
+})
+
+test('peace between two rivals does not stop Nia yielding to one of them', () => {
+  const { world, state, nia, celeste, aaron, run } = faceOff()
+  nia.health = 30
+  nia.lastHit = { by: 'celeste', at: state.now, heavy: false }
+  put(aaron, { x: 5, z: 8 }, -Math.PI / 2)
+  run(tickSeconds)
+  expect(surrender(world, aaron, celeste, 'leave')).toBe(true)
+  acceptSurrender(world, celeste, aaron)
+  run(tickSeconds)
+  expect(state.prompt).toMatchObject({ action: 'surrender', text: 'Surrender to Celeste' })
 })

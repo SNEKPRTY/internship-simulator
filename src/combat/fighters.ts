@@ -18,6 +18,8 @@ export type Fighter = {
   /** When it began. */
   struckAt?: number
   dash?: Point
+  /** When their last evade began. */
+  evadedAt?: number
   /** Who stood close when the evade began. */
   evadedFrom?: Intern
   /** The end of a stagger, or of the recovery after an evade. */

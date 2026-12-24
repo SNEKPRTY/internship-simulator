@@ -55,6 +55,9 @@ function roomAt(corners: Vector[], normals: Vector[]): string {
   return isEast ? isSouth ? 'U3' : 'U2' : isSouth ? 'U4' : 'U1'
 }
 
+/** The lines between the rooms of every floor: an axis, and where it is crossed. */
+const roomSeams = [[0, 14], [2, 12]] as const
+
 /** Collects triangles, splitting long ones so light can change along them. */
 class Shape {
   readonly positions: number[] = []
@@ -75,6 +78,28 @@ class Shape {
   }
 
   add(look: string, corners: Vector[], normals: Vector[], tint: number, strength: number, edge = longestEdge) {
+    // Cut whatever runs from one room into the next, such as a door frame. Otherwise it frays when one of the rooms is hidden.
+    for (const [axis, at] of roomSeams) {
+      const sides = corners.map(corner => corner[axis] - at)
+      if (Math.min(...sides) > -0.002 || Math.max(...sides) < 0.002) continue
+      for (const side of [1, -1]) {
+        const piece = corners.flatMap((corner, i): { corner: Vector, normal: Vector }[] => {
+          const next = (i + 1) % 3, [here, there] = [sides[i]!, sides[next]!]
+          const kept = here * side >= 0 ? [{ corner, normal: normals[i]! }] : []
+          if (here * there >= 0) return kept
+          const along = here / (here - there)
+          const between = (from: Vector, to: Vector) => from.map((v, each) => v + (to[each]! - v) * along) as Vector
+          const cut = between(corner, corners[next]!)
+          cut[axis] = at
+          return [...kept, { corner: cut, normal: between(normals[i]!, normals[next]!) }]
+        })
+        for (let next = 1; next + 1 < piece.length; next++) {
+          const three = [piece[0]!, piece[next]!, piece[next + 1]!]
+          this.add(look, three.map(({ corner }) => corner), three.map(({ normal }) => normal), tint, strength, edge)
+        }
+      }
+      return
+    }
     const lengths = [0, 1, 2].map(i => Math.hypot(...corners[i]!.map((v, axis) => v - corners[(i + 1) % 3]![axis]!)))
     const longest = lengths.indexOf(Math.max(...lengths))
     const [p, q, r] = corners as [Vector, Vector, Vector]

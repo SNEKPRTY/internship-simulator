@@ -161,13 +161,14 @@ test('a warned rival leaves earlier than they would have', () => {
 })
 
 /** Aaron is hurt in a closing room, and Celeste stands in front of him with a heal. */
-const hurtInClosingRoom = (hasCheckedTheWay: boolean, health = 45) => {
+const hurtInClosingRoom = (hasCheckedTheWay: boolean, health = 45, prepare: (world: World) => void = () => undefined) => {
   const world = stage({ celeste: { x: 16, z: 13 }, aaron: { x: 16, z: 15.5 }, nia: { x: 19.5, z: 13.5 } }, ['G1', 'G2', 'G3', 'G4'])
   const { celeste, aaron } = world.state.interns
   Object.assign(aaron, { facing: Math.PI, health })
   celeste.carrying = ['heal']
   world.state.warning = { closing: ['G4'], retained: ['G1', 'G2', 'G3'], routes: { G4: ['G4', 'G2'] }, issuedAt: 0, sealsAt: 60 }
   if (hasCheckedTheWay) mindOf(celeste, 0).visitedAt.set('G2', 0)
+  prepare(world)
   run(world, 1.5, () => {
     Object.assign(celeste, { position: { x: 16, z: 13 }, facing: 0 })
     Object.assign(aaron, { position: { x: 16, z: 15.5 }, facing: Math.PI })
@@ -404,4 +405,31 @@ test('a deal made in the middle of a fight ends the fight', () => {
     run(world, 12)
     expect(blows).toBe(before)
   }
+})
+
+test('a new deal is kept for its full time, whatever was promised before it', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 15 } }, ['G2', 'G3', 'G4'])
+  const { nia, celeste } = world.state.interns
+  Object.assign(nia, { health: 40, surrender: { to: 'celeste', since: 0, offers: 'leave' } })
+  mindOf(celeste, 0).answer = { id: 'nia', since: 0, at: 0.5, isYes: true }
+  const stay = () => {
+    Object.assign(celeste, { position: { x: 16, z: 13 }, facing: 0 })
+    Object.assign(nia, { position: { x: 16, z: 15 } })
+  }
+  run(world, 10, stay)
+  expect(celeste.regards?.nia).toBe('trusts')
+  Object.assign(world.state.offer, { state: 'resolved', choice: 'back-accusation' })
+  run(world, 18, stay)
+  expect(heard(world, /I owe you/)).toBe(true)
+  expect(celeste.regards?.nia).toBe('trusts')
+})
+
+test('buying a truce with a way out settles an older score', () => {
+  const world = hurtInClosingRoom(true, 45, ({ state: { interns } }) => {
+    mindOf(interns.celeste, 0).grudges.set('aaron', 60)
+    mindOf(interns.aaron, 0).grudges.set('celeste', 60)
+  })
+  expect(heard(world, /I checked/)).toBe(true)
+  const { celeste, aaron } = world.state.interns
+  expect([celeste, aaron].map(each => mindOf(each, world.state.now).grudges.size)).toEqual([0, 0])
 })

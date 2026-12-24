@@ -4,6 +4,7 @@ import type { GameState, Item, Point, Radio } from '../simulation/types.ts'
 import { standAt } from '../view/place.ts'
 import type { ViewPart } from '../view/view.ts'
 import { makeLyingWeapon } from './weapon-models.ts'
+import { nearestSpot } from './shelves.ts'
 
 const slideSeconds = 0.7
 const shelfSeenWithin = 4
@@ -114,7 +115,9 @@ export function openItems(): ViewPart {
       if (state.radioLanding) standAt(landing, state.radioLanding, 0.02)
       comeDown.visible = state.vaultLanding !== undefined
       if (state.vaultLanding) standAt(comeDown, state.vaultLanding, 0.02)
-      for (const { id, position, checkedBy } of state.shelves ?? []) {
+      for (const shelf of state.shelves ?? []) {
+        const { id, checkedBy } = shelf
+        const position = nearestSpot(shelf, nia.position)
         const spot = spots.get(id) ?? flat(0.16, 0.2, 0xe6e8e0, 0.4)
         if (!spots.has(id)) {
           spots.set(id, spot)

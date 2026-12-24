@@ -86,6 +86,18 @@ function say(world: World, speaker: Intern, line: string) {
 
 // ---- Truces ----
 
+/** A pair has one truce at a time. A new one settles the score for whoever agreed to it, and never cuts an earlier promise short. */
+function agree(world: World, truce: Truce) {
+  const { truces } = dealingsOf(world)
+  const { interns, now } = world.state
+  const isSamePair = ({ by, to }: Truce) => [by, to].toSorted().join() === [truce.by, truce.to].toSorted().join()
+  const earlier = truces.findIndex(isSamePair)
+  const keptUntil = Math.max(truce.keptUntil ?? 0, earlier < 0 ? 0 : truces.splice(earlier, 1)[0]!.keptUntil ?? 0)
+  truces.push({ ...truce, keptUntil })
+  for (const [holder, about] of [[truce.by, truce.to], [truce.to, truce.by]] as const)
+    if (interns[holder].regards?.[about] === 'trusts') settleScore(mindOf(interns[holder], now), about)
+}
+
 function endTruce({ state: { interns } }: World, dealings: Dealings, truce: Truce) {
   dealings.truces.splice(dealings.truces.indexOf(truce), 1)
   for (const [holder, about] of [[truce.by, truce.to], [truce.to, truce.by]] as const)
@@ -128,11 +140,12 @@ function keepOrBreak(world: World, dealings: Dealings, blows: readonly Blow[]) {
 }
 
 /** An accepted surrender works like a truce, for whoever accepted it. The other one only wants to get away. */
-function letGo({ state: { interns, now, open } }: World, dealings: Dealings, yieldings: readonly Yielding[]) {
+function letGo(world: World, yieldings: readonly Yielding[]) {
+  const { interns, now, open } = world.state
   for (const { intern, to, stage } of yieldings) {
     if (stage !== 'accepted' || !isRival(interns[to])) continue
     setRegard(interns[to], intern, 'trusts')
-    dealings.truces.push({ by: to, to: intern, roomsOpen: open.length, keptUntil: now + dealRules.mercySeconds })
+    agree(world, { by: to, to: intern, roomsOpen: open.length, keptUntil: now + dealRules.mercySeconds })
   }
 }
 
@@ -144,9 +157,8 @@ function repayNia(world: World, dealings: Dealings) {
   dealings.hasThankedNia = true
   say(world, celeste, 'You backed me up, Nia. I owe you until the next room shuts.')
   setRegard(celeste, 'nia', 'trusts')
-  // The deal settles a fight they were in, and she does not go back on it at once.
-  settleScore(mindOf(celeste, now), 'nia')
-  dealings.truces.push({ by: 'celeste', to: 'nia', roomsOpen: open.length, keptUntil: now + dealRules.mercySeconds })
+  // She does not go back on it at once.
+  agree(world, { by: 'celeste', to: 'nia', roomsOpen: open.length, keptUntil: now + dealRules.mercySeconds })
 }
 
 const plainTruceLines = ['NAME, truce? Just until the next room shuts.']
@@ -169,9 +181,7 @@ function factFor({ state }: World, by: Intern, to: Intern): { id: string; at: Po
 export function makeTruce(world: World, by: Intern, to: Intern) {
   setRegard(by, to.id, 'trusts')
   setRegard(to, by.id, 'trusts')
-  settleScore(mindOf(by, world.state.now), to.id)
-  settleScore(mindOf(to, world.state.now), by.id)
-  dealingsOf(world).truces.push({ by: by.id, to: to.id, roomsOpen: world.state.open.length })
+  agree(world, { by: by.id, to: to.id, roomsOpen: world.state.open.length })
 }
 
 function offerTruces(world: World, dealings: Dealings) {
@@ -236,7 +246,7 @@ function sellWayOut(world: World, dealings: Dealings) {
     setRegard(celeste, each.id, 'trusts')
     setRegard(each, 'celeste', 'trusts')
     // She knew they were hurt when she offered, so that is no reason to break it.
-    dealings.truces.push({ by: 'celeste', to: each.id, roomsOpen: open.length, keptUntil: warning.sealsAt })
+    agree(world, { by: 'celeste', to: each.id, roomsOpen: open.length, keptUntil: warning.sealsAt })
     mindOf(each, now).isLeavingFor = warning.issuedAt
   }
 }
@@ -382,7 +392,7 @@ export function stepDealings(world: World, blows: readonly Blow[], yieldings: re
   const { open, now } = world.state
   rememberBlows(world, dealings, blows)
   rememberKnockouts(world, dealings)
-  letGo(world, dealings, yieldings)
+  letGo(world, yieldings)
   keepOrBreak(world, dealings, blows)
   if (open.length < dealings.roomsOpen) {
     dealings.roomsOpen = open.length

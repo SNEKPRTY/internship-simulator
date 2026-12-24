@@ -1,11 +1,24 @@
 import { expect, test } from 'bun:test'
-import { lookOf } from './doors.ts'
+import type { RoomId } from '../../office/office.ts'
+import type { GameState } from '../../simulation/types.ts'
+import { doorLook } from './doors.ts'
 
-test('a door sign tells about the room it names, so the way out of a closing room does not say closing', () => {
-  const state = { open: ['G1', 'G2', 'G3', 'G4'] as const, warning: { closing: ['G1', 'G3'] as const } }
-  const seen = (ahead: 'G1' | 'G2' | 'G3', beside: 'G1' | 'G2' | 'G3') => lookOf(ahead, beside, state)
-  expect(seen('G2', 'G1')).toBe('open')
-  expect(seen('G1', 'G2')).toBe('closing')
-  expect(seen('G3', 'G1')).toBe('closing')
-  expect(lookOf('G2', 'G1', { open: ['G2'] })).toBe('sealed')
+const closing = (...rooms: RoomId[]) => ({ closing: rooms }) as unknown as GameState['warning']
+const open: RoomId[] = ['G1', 'G2', 'G3', 'G4']
+
+test('out of a closing room, a door to a room that stays open says it is the way out', () => {
+  const state = { open, warning: closing('G4') }
+  expect(doorLook('G4', 'G2', state)).toBe('way out')
+  expect(doorLook('G2', 'G4', state)).toBe('closing')
+  expect(doorLook('G1', 'G2', state)).toBe('open')
+})
+
+test('a door between two closing rooms warns on both sides', () => {
+  const state = { open, warning: closing('G2', 'G4') }
+  expect([doorLook('G2', 'G4', state), doorLook('G4', 'G2', state)]).toEqual(['closing', 'closing'])
+})
+
+test('a door to or from a sealed room is sealed, whatever closes next', () => {
+  const state = { open: open.slice(1), warning: closing('G2') }
+  expect([doorLook('G2', 'G1', state), doorLook('G1', 'G2', state)]).toEqual(['sealed', 'sealed'])
 })
