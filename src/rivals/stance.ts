@@ -12,7 +12,10 @@ const stanceRules = {
   /** An opportunist strikes at this advantage or more. */
   edgeWanted: 0.25,
   tiredWeight: 0.25,
-  sealedRoomWeight: 0.25,
+  /** Small enough that nobody attacks an equal before the final stand. Hiding and stepping aside has to stay worth it. */
+  sealedRoomWeight: 0.08,
+  /** They keep after somebody they were chasing for this long, rather than turn to a new goal at every corner. */
+  commitsFor: 2,
   /** Somebody who only defends themselves hits back this close. */
   defendsWithin: 2.4,
 } as const
@@ -61,13 +64,15 @@ export type Focus = { id: InternId; contact: Contact; stance: Stance }
 export function chooseFocus(world: World, rival: Intern, mind: Mind): Focus | undefined {
   let best: (Focus & { metres: number; weight: number }) | undefined
   for (const [id, contact] of mind.contacts) {
-    if (!contact.isConfirmed) continue
     const metres = distance(rival.position, contact.position)
+    const isCommitted = mind.chase?.id === id && metres > combatRules.light.reach && world.state.now - contact.seenAt < stanceRules.commitsFor
+    if (!contact.isConfirmed && !isCommitted) continue
     const stance = stanceTo(world, rival, mind, id)
-    // Among several fights, somebody they blame comes first, then whoever hit them, then the nearest.
+    // Among several fights, somebody they blame comes first, then whoever hit them,
+    // then anybody they saw swing, then the nearest. Somebody who keeps their hands down is the last to be attacked.
     const isBlamed = rival.regards?.[id] === 'blames'
     const hasHitThem = (mind.grudges.get(id) ?? -1) > world.state.now
-    const weight = urgency[stance] + (stance !== 'fight' ? 0 : isBlamed ? 1 : hasHitThem ? 0.5 : 0)
+    const weight = urgency[stance] + (stance !== 'fight' ? 0 : isBlamed ? 1 : hasHitThem ? 0.5 : mind.dangers.has(id) ? 0.25 : 0)
     if (!best || weight > best.weight || (weight === best.weight && metres < best.metres))
       best = { id, contact, stance, metres, weight }
   }
