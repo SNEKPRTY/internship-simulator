@@ -8,7 +8,7 @@ import { itemRules } from './rules.ts'
 export const handOf = ({ carrying, inHand }: Intern): Item | undefined =>
   inHand && carrying.includes(inHand) ? inHand : carrying[0]
 
-const isWeapon = (item: Item) => item === 'stapler' || item === 'umbrella' || item === 'pistol'
+export const isWeapon = (item: Item | undefined) => item === 'stapler' || item === 'umbrella' || item === 'pistol'
 
 /** Move a pickup from the room to somebody with a free slot. Only one person can have it. */
 export function takeItem(world: World, intern: Intern, pickup: Pickup): boolean {

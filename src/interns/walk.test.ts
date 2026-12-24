@@ -41,7 +41,7 @@ test('somebody who starts too close can always walk away', () => {
 })
 
 test('people hardly ever overlap in whole rounds, and only to squeeze past', () => {
-  let [ticks, overlaps] = [0, 0]
+  let [pairs, overlaps] = [0, 0]
   /** Somebody who has just woken beside another needs a moment to step away. */
   const wake = 1.5
   for (let seed = 1; seed <= 6; seed++) {
@@ -49,14 +49,17 @@ test('people hardly ever overlap in whole rounds, and only to squeeze past', () 
     const downAt = new Map(Object.values(state.interns).map(intern => [intern, state.now]))
     for (let tick = 0; tick < 60 * 400 && state.phase === 'playing'; tick++) {
       step({ ...idleInput, sceneFinished: true })
-      ticks++
       for (const intern of downAt.keys()) if (isDown(intern)) downAt.set(intern, state.now)
       const up = Object.values(state.interns).filter(intern => state.now - downAt.get(intern)! > wake)
       for (const [index, one] of up.entries())
-        for (const other of up.slice(index + 1)) if (distance(one.position, other.position) < 0.25) overlaps++
+        for (const other of up.slice(index + 1)) {
+            pairs++
+            if (distance(one.position, other.position) < 0.25) overlaps++
+          }
     }
   }
-  expect(overlaps / ticks).toBeLessThan(0.002)
+  // Eight people make 28 pairs, so this counts each pair in each tick. It equals 0.002 of all ticks for four people.
+  expect(overlaps / pairs).toBeLessThan(0.002 / 6)
 }, 30_000)
 
 test('somebody who stands in a doorway does not hold a rival up for long', () => {

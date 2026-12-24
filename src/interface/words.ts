@@ -2,6 +2,7 @@ import type { Intern, InternId } from '../simulation/types.ts'
 
 export const internNames: Record<InternId, string> = {
   nia: 'Nia Brooks', celeste: 'Celeste Desai', aaron: 'Aaron Park', marisol: 'Marisol Vega',
+  june: 'June Mercer', nolan: 'Nolan Yazzie', yara: 'Yara Haddad', ellis: 'Ellis Mori',
 }
 
 export type Loss = { cause: string; endedBy?: Intern['endedBy']; placesWentTo?: InternId[]; wasInLastRoom?: boolean }

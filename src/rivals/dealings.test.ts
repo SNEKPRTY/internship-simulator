@@ -313,3 +313,78 @@ test('blame fades', () => {
   run(world, 65)
   expect(world.state.interns.marisol.regards?.nia).toBeUndefined()
 })
+
+// ---- June, Nolan, Yara and Ellis ----
+
+/** Aaron lies knocked out beside Nia, and Nolan did it. Marisol arrives with a listener beside her. */
+const nolansWork = (isNolanNear: boolean) => {
+  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 17, z: 18.5 }, aaron: { x: 16, z: 18.5 }, nolan: { x: 16, z: 21 }, june: { x: 15.2, z: 13 } }, ['G2', 'G4'])
+  const { marisol, aaron, june, nolan } = world.state.interns
+  const away = () => {
+    Object.assign(marisol, { facing: Math.PI })
+    Object.assign(june, { facing: Math.PI })
+  }
+  run(world, tickSeconds, away)
+  aaron.knockedOutUntil = 999
+  world.events.emit('hit', { intern: 'aaron', by: 'nolan', damage: 34 })
+  run(world, tickSeconds, away)
+  const at = isNolanNear ? { x: 16, z: 21 } : { x: 25, z: 1 }
+  Object.assign(nolan, { position: at, room: roomOf(at) })
+  run(world, 1.5, () => {
+    Object.assign(marisol, { position: { x: 16, z: 14.5 }, facing: 0 })
+    Object.assign(june, { position: { x: 15.2, z: 13 }, facing: Math.PI })
+    Object.assign(nolan, { position: { ...at } })
+  })
+  return world
+}
+
+test('Nolan owns up when somebody else is blamed for what he did', () => {
+  const world = nolansWork(true)
+  expect(heard(world, /Nolan: Leave them out of it. That was me/)).toBe(true)
+  expect(world.state.interns.marisol.regards).toEqual({ nolan: 'blames' })
+})
+
+test('June does not take somebody’s word for an accusation', () => {
+  const world = nolansWork(false)
+  expect(world.state.interns.marisol.regards?.nia).toBe('blames')
+  expect(world.state.interns.june.regards?.nia).toBeUndefined()
+})
+
+test('June warns whoever is with her in a closing room', () => {
+  const world = stage({ june: { x: 19.2, z: 20 }, nia: { x: 19.2, z: 15.5 } }, ['G1', 'G2', 'G3', 'G4'])
+  world.state.interns.june.facing = Math.PI
+  closing(world)
+  run(world, 2)
+  expect(heard(world, /June: Nia, .*Client meeting suite/)).toBe(true)
+})
+
+test('Yara never breaks a truce she offered, however weak her partner is', () => {
+  const truces = seeds.map(seed => {
+    const world = stage({ yara: { x: 16, z: 13 }, aaron: { x: 16, z: 15.5 }, nia: { x: 19.5, z: 13.5 } }, ['G2', 'G3', 'G4'], seed)
+    const { yara, aaron } = world.state.interns
+    aaron.facing = Math.PI
+    run(world, 2)
+    if (yara.regards?.aaron !== 'trusts') return undefined
+    aaron.health = 5
+    run(world, 0.5, () => {
+      Object.assign(yara, { position: { x: 16, z: 13 }, facing: 0 })
+      Object.assign(aaron, { position: { x: 16, z: 15.5 } })
+    })
+    return yara.regards?.aaron
+  }).filter(each => each !== undefined)
+  expect(truces.length).toBeGreaterThan(0)
+  expect(new Set(truces)).toEqual(new Set(['trusts']))
+})
+
+test('Ellis pays for a truce with a heal he saw, and the other can then go for it', () => {
+  const deals = seeds.map(seed => {
+    const world = stage({ ellis: { x: 16, z: 13 }, aaron: { x: 16, z: 15.5 }, nia: { x: 19.5, z: 13.5 } }, ['G2', 'G3', 'G4'], seed)
+    const { ellis, aaron } = world.state.interns
+    aaron.facing = Math.PI
+    mindOf(ellis, 0).heals.set('heal-9', { x: 22, z: 4 })
+    run(world, 2)
+    return { isAsked: heard(world, /Ellis: Aaron, I saw a heal in/), isAgreed: aaron.regards?.ellis === 'trusts', knows: mindOf(aaron, 0).heals.has('heal-9') }
+  })
+  expect(deals.some(({ isAsked }) => isAsked)).toBe(true)
+  for (const { isAsked, isAgreed, knows } of deals) expect([isAgreed, knows]).toEqual([isAsked, isAsked])
+})

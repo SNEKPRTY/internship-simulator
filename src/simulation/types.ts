@@ -7,7 +7,7 @@ import type { Outcome } from '../round/round.ts'
 import type { SceneQueue } from '../story/missing-file.ts'
 
 export type Point = { x: number; z: number }
-export type InternId = 'nia' | 'celeste' | 'aaron' | 'marisol'
+export type InternId = 'nia' | 'celeste' | 'aaron' | 'marisol' | 'june' | 'nolan' | 'yara' | 'ellis'
 export type Item = 'heal' | 'radio' | 'stapler' | 'umbrella' | 'pistol' | 'ammo'
 export type Mood = 'unaware' | 'attention' | 'investigating' | 'confirmed' | 'searching'
 

@@ -1,20 +1,23 @@
 import { combatRules } from '../combat/combat.ts'
+import { handOf, isWeapon } from '../items/inventory.ts'
 import { distance } from '../simulation/points.ts'
 import type { Intern, InternId } from '../simulation/types.ts'
-import type { World } from '../simulation/world.ts'
+import { activeInterns, type World } from '../simulation/world.ts'
 import type { Contact, Mind } from './mind.ts'
 import { temperaments, type RivalId } from './temperaments.ts'
 
 export type Stance = 'fight' | 'avoid' | 'follow' | 'ignore'
 
 const stanceRules = {
-  /** An opportunist strikes at this advantage or more. */
-  edgeWanted: 0.25,
   tiredWeight: 0.12,
   /** Small enough that nobody attacks an equal before the final stand. Hiding and stepping aside has to stay worth it. */
   sealedRoomWeight: 0.08,
   /** Somebody who attacks people is a threat to everyone, so they need less of an advantage. */
   aggressorWeight: 0.35,
+  /** What a weapon in the hand is worth, theirs or the other's. */
+  armedWeight: 0.12,
+  /** Two people can win. With many more than that in the contest, waiting looks worse and worse. */
+  crowdWeight: 0.06, crowdOver: 4,
   /** They keep after somebody they were chasing for this long, rather than turn to a new goal at every corner. */
   commitsFor: 2,
   /** Somebody who only defends themselves hits back this close. */
@@ -31,7 +34,9 @@ function edgeOver(world: World, rival: Intern, other: Contact, isAggressor: bool
   return (rival.health - other.health) / 100
     + (1 - other.stamina / 100) * stanceRules.tiredWeight
     + Math.max(0, sealedRooms(world) - 1) * stanceRules.sealedRoomWeight
+    + (Number(isWeapon(handOf(rival))) - Number(other.isArmed)) * stanceRules.armedWeight
     + (isAggressor ? stanceRules.aggressorWeight : 0)
+    + Math.max(0, activeInterns(world).length - stanceRules.crowdOver) * stanceRules.crowdWeight
 }
 
 /** It goes by how the other one looked when last seen. */
@@ -64,7 +69,7 @@ function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId, other: 
     return hasGrudge && distance(rival.position, other.position) < stanceRules.defendsWithin ? 'fight' : 'avoid'
   if (hasGrudge) return 'fight'
   if (temperament.attitude === 'neighbour') return 'ignore'
-  return mayHunt && edgeOver(world, rival, other, isAggressor) >= stanceRules.edgeWanted ? 'fight' : 'follow'
+  return mayHunt && edgeOver(world, rival, other, isAggressor) >= temperament.edgeWanted ? 'fight' : 'follow'
 }
 
 const urgency: Record<Stance, number> = { fight: 3, avoid: 2, follow: 1, ignore: 0 }

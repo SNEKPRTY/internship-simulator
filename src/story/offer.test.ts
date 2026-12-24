@@ -302,9 +302,8 @@ test('no heal changes hands through a wall', () => {
 
 test('Celeste does not call when nobody is left to blame', () => {
   const simulation = nearOffer()
-  const { aaron, marisol } = simulation.state.interns
-  aaron.outcome = 'dead'
-  marisol.outcome = 'escaped'
+  for (const { id } of Object.values(simulation.state.interns))
+    if (id !== 'nia' && id !== 'celeste') simulation.state.interns[id].outcome = id === 'marisol' ? 'escaped' : 'dead'
   wait(simulation, 3)
   expect(texts(simulation).some(text => text.startsWith('Celeste:'))).toBe(false)
   expect(simulation.state.prompt).toBeUndefined()

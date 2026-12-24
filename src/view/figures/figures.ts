@@ -18,6 +18,10 @@ const outfits: Record<InternId, Outfit> = {
   celeste: { skin: 0xad6c43, hair: 0x231d20, jacket: 0x6d2a55, trousers: 0x322d33, shoes: 0x1f1b1e, accent: 0xf3e8d6, style: 'bob' },
   aaron: { skin: 0xd99a6c, hair: 0x28211f, jacket: 0xaab0ca, trousers: 0x403d3f, shoes: 0x1f1c1d, accent: 0x2c4a86, style: 'short' },
   marisol: { skin: 0xcf8558, hair: 0x35241f, jacket: 0xa24b49, trousers: 0x4a403e, shoes: 0x33251f, accent: 0xf1e3d3, style: 'ponytail' },
+  june: { skin: 0xefbb98, hair: 0x8c3d20, jacket: 0x474550, trousers: 0x38343a, shoes: 0x2a2325, accent: 0xa7a4a4, style: 'bob' },
+  nolan: { skin: 0xb87446, hair: 0x2a2324, jacket: 0x36494b, trousers: 0x4b423f, shoes: 0x42291e, accent: 0x85807f, style: 'bun' },
+  yara: { skin: 0xdba27a, hair: 0x35261f, jacket: 0x9c4a26, trousers: 0x37343a, shoes: 0x221e20, accent: 0x343236, style: 'bun' },
+  ellis: { skin: 0xa2663f, hair: 0x241d1c, jacket: 0x2b282c, trousers: 0x4d4b56, shoes: 0x1e1b1c, accent: 0xead9bd, style: 'short' },
 }
 
 /** A soft spot under each intern, so they stand on the floor without a shadow map. */

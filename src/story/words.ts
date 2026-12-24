@@ -5,7 +5,9 @@ export const offerChoices: readonly OfferChoice[] = ['back-accusation', 'limited
 
 export type OfferTerms = NonNullable<Offer['terms']>
 
-export const nameOfIntern: Record<InternId, string> = { nia: 'Nia', celeste: 'Celeste', aaron: 'Aaron', marisol: 'Marisol' }
+export const nameOfIntern: Record<InternId, string> = {
+  nia: 'Nia', celeste: 'Celeste', aaron: 'Aaron', marisol: 'Marisol', june: 'June', nolan: 'Nolan', yara: 'Yara', ellis: 'Ellis',
+}
 
 export type OfferWords = {
   title: string

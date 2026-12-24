@@ -184,8 +184,8 @@ test('two rivals leaving ends the round for Nia', () => {
 test('the last active intern is released once the other place is taken', () => {
   const simulation = withExits()
   const { interns } = simulation.state
-  interns.aaron.outcome = 'dead'
-  interns.marisol.outcome = 'incapacitated'
+  for (const intern of Object.values(interns))
+    if (intern.id !== 'nia' && intern.id !== 'celeste') intern.outcome = intern.id === 'aaron' ? 'dead' : 'incapacitated'
   place(simulation, 'celeste', exitsOf(simulation)[0].position)
   force(simulation, 'celeste')
   run(simulation, 0.1)

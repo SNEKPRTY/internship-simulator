@@ -1,3 +1,4 @@
+import { isSqueezed, standingBeside } from '../interns/walk.ts'
 import { barriersFor, crossSeam, keepClear, roomOf } from '../simulation/geometry.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
@@ -51,6 +52,7 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
   const { now } = world.state
   target.health = Math.max(0, target.health - damage)
   target.lastHit = { by: attacker.id, at: now, heavy }
+  if (attacker.id === 'yara' && !heavy) attacker.attackingUntil = now + combatRules.light.yarasRecovery
   world.events.emit('hit', { intern: target.id, by: attacker.id, damage })
   refuseSurrender(world, target)
   if (target.health > 0) {
@@ -73,8 +75,8 @@ function continueMove(world: World, intern: Intern, seconds: number): void {
   if (!canAct(intern)) return interrupt(world, intern)
   if (fighter.dash) {
     const step = scale(fighter.dash, (combatRules.evade.metres / combatRules.evade.seconds) * seconds)
-    const next = crossSeam(intern.position, add(intern.position, step), world.state.open)
-    intern.position = keepClear(next, barriersFor(world.state))
+    const next = keepClear(crossSeam(intern.position, add(intern.position, step), world.state.open), barriersFor(world.state))
+    if (!isSqueezed(intern.position, next, standingBeside(world, intern))) intern.position = next
     intern.room = roomOf(intern.position)
   }
   if (intern.evadingUntil !== undefined && intern.evadingUntil <= now + seconds) {

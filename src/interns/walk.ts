@@ -14,10 +14,18 @@ const strides = new WeakMap<Intern, Stride>()
 
 /** The least space between two people who are on their feet. A body on the floor can be stepped over. */
 const personalSpace = 0.55
+/** In a crowd, nobody steps closer to anybody than this. */
+const leastSpace = 0.45
 /** How far apart one step brings two people who are too close, such as after one wakes beside the other. */
 const makesRoom = 0.02
 /** Two people who meet head on each give way to one side, so neither stands still. */
 const giveWay = 0.35
+
+/** Whether a step ends almost inside somebody. In a crowd or against a wall, stepping around one person can do that. */
+export const isSqueezed = (from: Point, to: Point, others: readonly Point[]): boolean =>
+  others.some(other => distance(to, other) < Math.min(leastSpace, distance(from, other)))
+export const standingBeside = (world: World, intern: Intern): Point[] =>
+  internsOf(world).filter(other => other !== intern && canAct(other)).map(other => other.position)
 
 /** Turn a step into somebody aside, around them. People who already stand closer part a little with every step. */
 export function stepAround(from: Point, to: Point, others: readonly Point[], most = personalSpace): Point {
@@ -52,9 +60,13 @@ export function walk(world: World, intern: Intern, towards: Point, wanted: Gait,
   if (step.gait === 'still' || distance(stride.since, intern.position) > stuck.metres) Object.assign(stride, { since: intern.position, triedFor: 0 })
   if (step.gait === 'still') return
   stride.triedFor += seconds
-  const others = internsOf(world).filter(other => other !== intern && canAct(other)).map(other => other.position)
-  const next = stepAround(intern.position, add(intern.position, scale(heading, step.metres)), others, Math.max(0, personalSpace - Math.max(0, stride.triedFor - stuck.seconds)))
-  intern.position = keepClear(crossSeam(intern.position, next, world.state.open), barriersFor(world.state))
+  const others = standingBeside(world, intern)
+  const space = Math.max(0, personalSpace - Math.max(0, stride.triedFor - stuck.seconds))
+  const next = keepClear(
+    crossSeam(intern.position, stepAround(intern.position, add(intern.position, scale(heading, step.metres)), others, space), world.state.open),
+    barriersFor(world.state))
+  // Somebody who has been stuck for a while may squeeze past.
+  if (space < personalSpace || !isSqueezed(intern.position, next, others)) intern.position = next
   intern.facing = facingOf(heading)
   intern.room = roomOf(intern.position)
   stride.walked += step.metres * push

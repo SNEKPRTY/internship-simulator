@@ -47,7 +47,7 @@ Crossing a doorway or running the copier emits `used` and leaves a trace. Call `
 
 ### Rivals
 
-Each rival runs through the same steps every tick: `senses.ts` updates what they saw and heard, `stance.ts` decides what somebody means to them, and `rivals.ts` acts on the most urgent thing. `temperaments.ts` holds every number and line that makes Celeste, Aaron and Marisol different, so tune them there.
+Each rival runs through the same steps every tick: `senses.ts` updates what they saw and heard, `stance.ts` decides what somebody means to them, and `rivals.ts` acts on the most urgent thing. `temperaments.ts` holds every number and line that makes the seven rivals different, so tune them there. Two traits live with the shared rules instead: Yara recovers from a light attack sooner (`combatRules.light.yarasRecovery`) and June's steps carry less far (`senseRules.junesQuietShare`).
 
 A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what that rival perceived. Do not read another intern's position in a decision unless a contact, a sound or a blow gave it to them.
 
@@ -59,12 +59,14 @@ A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what tha
 
 Before the first blow of a new fight with Nia, a rival says why and waits a moment. Nobody strikes right after a scene.
 
+`arms.ts` is how they choose weapons and use the pistol. They find weapons as the player does, by seeing them. A rival takes aim in plain sight for more than a second before every shot, some shots go wide, and nobody shoots somebody dead whom they have not beaten before, until the final stand.
+
 These limits are our own choices, not the design's:
 
 - Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time. Whoever attacks first loses that peace: everybody who saw it or heard of it needs less of an advantage to attack them.
 - A rival gives up a chase after a few seconds, and leaves the first person they knock out time to wake and go.
 - Before the final stand nobody attacks an equal without a reason, so hiding and stepping aside stays worth it. In the final stand, somebody they saw swing comes before somebody who kept their hands down.
-- They hesitate over somebody who is down before a finisher starts. Before the final pocket shrinks, Celeste uses one once two rooms are left. Celeste and Marisol also use one on somebody who attacked them for no reason, was knocked out and forgiven, and came back.
+- They hesitate over somebody who is down before a finisher starts. Before the final pocket shrinks, Celeste and Nolan use one once two rooms are left. Everybody except Aaron and June also uses one on somebody who attacked them for no reason, was knocked out and forgiven, and came back.
 - A rival in a fight answers a hit within about half a second. Light attacks cost a little stamina and cannot stagger the same person twice within a second, so tapping is a poor plan.
 
 ## View
@@ -72,7 +74,7 @@ These limits are our own choices, not the design's:
 `openView` adds two parts to one scene. Each is a `ViewPart`: a `group`, `update(state, seconds, look)` once a frame, and `dispose`.
 
 - `openOffice()` in `src/view/office/office-view.ts` draws rooms, doors and gas.
-- `openFigures()` in `src/view/figures/figures.ts` draws the four interns by `InternId`.
+- `openFigures()` in `src/view/figures/figures.ts` draws the eight interns by `InternId`.
 
 Load files with a relative address such as `office/rooms.bin`, because a preview may not sit at the root.
 

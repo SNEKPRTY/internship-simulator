@@ -1,5 +1,6 @@
 import { combatRules, headingOf } from '../combat/combat.ts'
 import { copierRules } from '../exits/copier.ts'
+import { handOf, isWeapon } from '../items/inventory.ts'
 import { move, type Gait } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { roomOf } from '../simulation/geometry.ts'
@@ -11,6 +12,8 @@ import type { Mind } from './mind.ts'
 import { temperaments, type RivalId } from './temperaments.ts'
 
 export const senseRules = {
+  /** June's quiet steps carry this share of anybody else's, at the same health. */
+  junesQuietShare: 0.5,
   swingHeardWithin: 5, knockoutHeardWithin: 7,
   quietShare: 0.6, sprintShare: 1.6,
   glimpse: 0.35, forgetsIn: 2,
@@ -70,12 +73,13 @@ export function listen(world: World): Heard {
   return now
 }
 
-const footstepRadius = (intern: Intern, gait: Gait) => move({ ...intern, restedFor: 0 }, gait, 0).heardWithin
+const footstepRadius = (intern: Intern, gait: Gait) =>
+  move({ ...intern, restedFor: 0 }, gait, 0).heardWithin * (intern.id === 'june' && gait === 'quiet' ? senseRules.junesQuietShare : 1)
 
 /** What one look tells about somebody. */
 const glance = (other: Intern) => ({
   position: { ...other.position }, room: other.room, health: other.health, stamina: other.stamina,
-  isDown: isKnockedOut(other), isLeaving: other.exitProgress !== undefined,
+  isDown: isKnockedOut(other), isLeaving: other.exitProgress !== undefined, isArmed: isWeapon(handOf(other)),
 })
 
 /** Update who the rival sees. Sight that is lost stops updating the place. */
