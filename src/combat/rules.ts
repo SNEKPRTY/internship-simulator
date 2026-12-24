@@ -27,6 +27,10 @@ export const combatRules = {
     /** Nia can surrender this long after a blow, and not again for a while. */
     offeredFor: 10,
     restsFor: 8,
+    /** For this long after a blow, yielding comes before forcing an exit, which the next blow would undo anyway. */
+    beforeExitsFor: 3,
+    /** A tap while she reels or swings still counts for this long. */
+    pressLasts: 0.8,
   },
   /** How far away a blow that lands is heard. */
   hitHeardWithin: 9,

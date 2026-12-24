@@ -1,4 +1,5 @@
 import type { RoomId } from '../office/office.ts'
+import { yieldsBeforeExits } from '../combat/combat.ts'
 import { endFor } from '../round/contest.ts'
 import { exitSockets } from '../simulation/geometry.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
@@ -167,6 +168,7 @@ export const stepExits: System = (world, input, seconds) => {
   readBolts(world)
 
   const isFree = !state.prompt && !nia.surrender && !nia.finishing && nia.healProgress === undefined
+    && !yieldsBeforeExits(world)
   const offered: Offered | undefined = !isFree ? undefined
     : exitInReach(world, nia) ? 'exit' : canRunCopier(world, nia) ? 'diversion' : undefined
   const before = buttons.get(state)

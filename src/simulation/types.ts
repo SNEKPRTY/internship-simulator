@@ -39,10 +39,14 @@ export type Intern = {
   lastHit?: { by: InternId; at: number; heavy: boolean }
   /** Their last swing that hit nobody although somebody was near. */
   lastMiss?: { at: number; why: 'out of reach' | 'missed' }
+  /** When a jump last took them out of the way of a blow. */
+  lastEvade?: { at: number }
   /** Who ended their round, when somebody did. */
   endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' }
   /** Present while they stand with their hands up. They are still in the round. */
   surrender?: Surrender
+  /** With whom an accepted surrender last made peace. */
+  madeUp?: { with: InternId; at: number }
   /** From 0 to 1 while using a heal. */
   healProgress?: number
   /** From 0 to 1 while forcing a hidden exit open. */
@@ -153,6 +157,8 @@ export type GameState = {
   offer: Offer
   scenes: SceneQueue
   notices: Notice[]
+  /** What a rival wants from Nia now: an item put down, or the room. They attack at `until`. */
+  demand?: { by: InternId; item?: Item; askedAt: number; until: number }
   prompt?: Prompt
   phase: 'playing' | 'won' | 'lost'
   lostTo?: 'gas' | 'fight' | 'no places left'

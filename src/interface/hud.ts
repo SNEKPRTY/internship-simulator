@@ -33,6 +33,10 @@ export type Hud = {
   hitBy?: { id: InternId; from: Point; at: number }
   /** The last blow the player landed, for a moment after it. */
   struck?: { id: InternId; at: number }
+  /** Whether a jump just took her out of the way of a blow. */
+  hasEvaded: boolean
+  /** What a rival wants Nia to do, how long is left, and how much of the time has passed. */
+  demand?: { by: InternId; item?: string; isInHand: boolean; seconds: number; passed: number }
   /** Why Nia's last swing hit nobody, for a moment after it. */
   missed?: 'out of reach' | 'missed'
   prompt?: Prompt
@@ -64,14 +68,36 @@ const missSeconds = 0.8
 
 function readWatcher(state: GameState): Hud['watcher'] {
   const { nia } = state.interns
-  const traded = (hit: Intern['lastHit'], by: InternId) => hit?.by === by && state.now - hit.at < angerSeconds
+  const traded = (rival: Intern) => {
+    const blows = [nia.lastHit?.by === rival.id && nia.lastHit.at, rival.lastHit?.by === 'nia' && rival.lastHit.at].filter(at => at !== false && at !== undefined)
+    const peaceAt = rival.madeUp?.with === 'nia' ? rival.madeUp.at : -Infinity
+    return blows.some(at => state.now - at < angerSeconds && at > peaceAt)
+  }
+  const isYielding = (rival: Intern) => rival.surrender?.to === 'nia' || nia.surrender?.to === rival.id
   const mannerOf = (rival: Intern) =>
-    rival.attack || traded(nia.lastHit, rival.id) || traded(rival.lastHit, 'nia') ? 'attacks'
+    !isYielding(rival) && ((rival.attack && (rival.watching ?? 'nia') === 'nia') || traded(rival)) ? 'attacks'
       : state.offer.partner === rival.id ? 'helps' : 'watches'
   const order = ['attacks', 'watches', 'helps']
   return watchersOfNia(state)
     .map(rival => ({ id: rival.id, position: { ...rival.position }, manner: mannerOf(rival) } as const))
     .toSorted((a, b) => order.indexOf(a.manner) - order.indexOf(b.manner))[0]
+}
+
+function readDemand({ demand, interns: { nia }, now }: GameState): Hud['demand'] {
+  if (!demand) return undefined
+  const { by, item, askedAt, until } = demand
+  return {
+    by, item: item && itemNames[item], isInHand: item !== undefined && handOf(nia) === item,
+    seconds: Math.max(0, Math.ceil(until - now)), passed: Math.min(1, (now - askedAt) / (until - askedAt)),
+  }
+}
+
+/** The shelf that Nia has searched herself tells her nothing, unless somebody came after her. */
+function readTraces({ reading, shelves }: GameState): Hud['reading'] {
+  if (!reading) return undefined
+  const isFresh = reading.secondsAgo !== undefined
+  const hasSearched = shelves?.some(({ id, checkedBy }) => id === reading.thing && checkedBy.includes('nia'))
+  return !isFresh && hasSearched ? undefined : { text: reading.text, isFresh }
 }
 
 /** Plain values for one frame. The rules change their state in place, so nothing here may point into it. */
@@ -86,6 +112,7 @@ export function readHud(state: GameState): Hud {
   const others = interns.filter(each => each !== nia)
   const isRecent = ({ lastHit }: Intern) => lastHit !== undefined && state.now - lastHit.at < cueSeconds
   const struck = others.filter(each => isRecent(each) && each.lastHit!.by === 'nia').toSorted((a, b) => b.lastHit!.at - a.lastHit!.at)[0]
+  const watcher = readWatcher(state)
   return {
     health: nia.health,
     severe: nia.health < movementRules.severeBelow,
@@ -116,11 +143,15 @@ export function readHud(state: GameState): Hud {
     isTrapped: !state.open.includes(nia.room),
     hitBy: isRecent(nia) ? { id: nia.lastHit!.by, from: { ...state.interns[nia.lastHit!.by].position }, at: nia.lastHit!.at } : undefined,
     struck: struck && { id: struck.id, at: struck.lastHit!.at },
+    hasEvaded: nia.lastEvade !== undefined && state.now - nia.lastEvade.at < missSeconds
+      && nia.lastEvade.at > Math.max(nia.lastHit?.at ?? -1, struck?.lastHit!.at ?? -1),
     missed: nia.lastMiss && state.now - nia.lastMiss.at < missSeconds && nia.lastMiss.at > (struck?.lastHit!.at ?? -1) ? nia.lastMiss.why : undefined,
-    prompt: state.prompt && { ...state.prompt },
+    demand: readDemand(state),
+    // Nobody chats in the middle of a fight.
+    prompt: state.prompt && !(state.prompt.action === 'talk' && watcher?.manner === 'attacks') ? { ...state.prompt } : undefined,
     handsUp: nia.surrender && Math.min(1, (state.now - nia.surrender.since) / combatRules.surrender.waits),
-    reading: state.reading && { text: state.reading.text, isFresh: state.reading.secondsAgo !== undefined },
-    watcher: readWatcher(state),
+    reading: readTraces(state),
+    watcher,
     rooms: state.roundRooms.map(id => ({
       id, name: roomNames[id], isNext: id === next,
       state: !state.open.includes(id) ? 'sealed' : isClosing(id) ? 'closing' : 'open',

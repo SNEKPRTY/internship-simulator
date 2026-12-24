@@ -14,6 +14,8 @@ const cones = { aim: -0.2, land: 0.5 } as const
 const aimBeyondReach = 0.6
 /** How far out of reach somebody still counts as whoever the swing was meant for. */
 const tellsMissWithin = 1.5
+/** Nia can see for herself whom she swings at, so she hears about people further ahead. */
+const tellsNiaWithin = 4.5
 
 /** Tapping gets slower: each light attack that follows on at once counts towards the row. */
 function paceOf(attacker: Intern, now: number, seconds: number): number {
@@ -37,7 +39,8 @@ function whyMissed(world: World, attacker: Intern, reach: number, { spares }: Ai
     && !canSee(attacker.position, headingOf(attacker.facing), { position, isQuiet: gait === 'quiet' }, world.state)
   const seen: Aim = { spares: other => isUnseen(other) || (spares?.(other) ?? false) }
   if (opponentInReach(world, attacker, reach, -1, seen)) return 'missed'
-  return opponentInReach(world, attacker, reach + tellsMissWithin, cones.land, seen) && 'out of reach'
+  const further = attacker.id === 'nia' ? tellsNiaWithin : tellsMissWithin
+  return opponentInReach(world, attacker, reach + further, cones.land, seen) && 'out of reach'
 }
 
 /** Start an attack. Without an `aim` it goes to the nearest opponent. Returns false when the attacker is busy, down or too tired. */
@@ -64,6 +67,7 @@ export function evade(world: World, intern: Intern, towards: Point): boolean {
   intern.stamina -= stamina
   fighterOf(intern).evadedFrom = opponentInReach(world, intern, combatRules.heavy.reach, -1)
   intern.evadingUntil = world.state.now + seconds
+  fighterOf(intern).evadedAt = world.state.now
   fighterOf(intern).dash = length(towards) > 0.05
     ? direction({ x: 0, z: 0 }, towards)
     : scale(headingOf(intern.facing), -1)
@@ -129,6 +133,8 @@ export function continueStrikes(world: World, seconds: number): void {
     if (target) return [{ attacker, target, heavy: attack.heavy }]
     const why = whyMissed(world, attacker, reach, aim)
     if (why) attacker.lastMiss = { at: world.state.now, why }
+    const meantFor = fighter.aim?.at
+    if (meantFor && canAct(meantFor) && (fighterOf(meantFor).evadedAt ?? -1) >= (fighter.struckAt ?? 0)) meantFor.lastEvade = { at: world.state.now }
     world.events.emit('miss', { intern: attacker.id, heavy: attack.heavy })
     return []
   })
