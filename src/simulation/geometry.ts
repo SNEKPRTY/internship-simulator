@@ -1,0 +1,142 @@
+import plan from '../../plans/ground-floor.json'
+import { isLinkOpen, type RoomId } from '../office/office.ts'
+import { distance, midpoint, type Bounds } from './points.ts'
+import type { Point } from './types.ts'
+
+export type { Bounds } from './points.ts'
+export type Room = { id: RoomId; bounds: Bounds }
+export type Door = { between: readonly [RoomId, RoomId]; a: Point; b: Point }
+export type Solid = { id: string; bounds: Bounds; height: number }
+
+export const wallWidth = 0.3
+export const internRadius = 0.35
+export const sightBlockingHeight = 1.5
+
+const toPoint = ([x, z]: number[]): Point => ({ x: x!, z: z! })
+
+export const rooms: readonly Room[] = plan.sectors.map(({ id, loop }) => {
+  const across = loop.map(corner => corner[0]!)
+  const along = loop.map(corner => corner[1]!)
+  return {
+    id: id as RoomId,
+    bounds: {
+      minX: Math.min(...across), minZ: Math.min(...along), maxX: Math.max(...across), maxZ: Math.max(...along),
+    },
+  }
+})
+
+export const doors: readonly Door[] = plan.portals.map(({ from, to, a, b }) => ({
+  between: [from as RoomId, to as RoomId], a: toPoint(a), b: toPoint(b),
+}))
+
+export const copierPosition: Point = { x: 19.25, z: 23.4 }
+/** One possible way out in each of two rooms. */
+export const exitSockets: Partial<Record<RoomId, Point>> = { G2: { x: 25.3, z: 1.2 }, G4: { x: 14.8, z: 23.2 } }
+
+/** Everything on the floor that nobody can walk through, the copier included. */
+export const solids: readonly Solid[] = [
+  ...plan.pieces.map(({ id, bounds }) => ({
+    id, height: bounds[4]!, bounds: { minX: bounds[0]!, minZ: bounds[2]!, maxX: bounds[3]!, maxZ: bounds[5]! },
+  })),
+  {
+    id: 'copier', height: 1.1,
+    bounds: {
+      minX: copierPosition.x - 0.5, minZ: copierPosition.z - 0.4,
+      maxX: copierPosition.x + 0.5, maxZ: copierPosition.z + 0.4,
+    },
+  },
+]
+
+const thicken = (a: Point, b: Point): Bounds => ({
+  minX: Math.min(a.x, b.x) - (a.x === b.x ? wallWidth / 2 : 0),
+  maxX: Math.max(a.x, b.x) + (a.x === b.x ? wallWidth / 2 : 0),
+  minZ: Math.min(a.z, b.z) - (a.z === b.z ? wallWidth / 2 : 0),
+  maxZ: Math.max(a.z, b.z) + (a.z === b.z ? wallWidth / 2 : 0),
+})
+
+/** The parts of one straight wall left between its doors. */
+function wallParts(a: Point, b: Point): Bounds[] {
+  const span = distance(a, b)
+  const alongOf = (point: Point) => distance(a, point)
+  const isOnWall = (point: Point) => Math.abs(alongOf(point) + distance(point, b) - span) < 1e-9
+  const at = (metres: number): Point => ({
+    x: a.x + ((b.x - a.x) * metres) / span, z: a.z + ((b.z - a.z) * metres) / span,
+  })
+  const gaps = doors
+    .filter(door => isOnWall(door.a) && isOnWall(door.b))
+    .map(door => [alongOf(door.a), alongOf(door.b)].toSorted((left, right) => left - right))
+    .toSorted((left, right) => left[0]! - right[0]!)
+  const cuts = [0, ...gaps.flat(), span]
+  const parts: Bounds[] = []
+  for (let index = 0; index < cuts.length; index += 2)
+    if (cuts[index + 1]! > cuts[index]!) parts.push(thicken(at(cuts[index]!), at(cuts[index + 1]!)))
+  return parts
+}
+
+const wallsOfEveryRoom = plan.sectors.flatMap(({ loop }) =>
+  loop.flatMap((corner, index) => wallParts(toPoint(corner), toPoint(loop[(index + 1) % loop.length]!))),
+)
+/** Two rooms share one wall, so the plan names it twice. */
+export const walls: readonly Bounds[] = wallsOfEveryRoom.filter((wall, index) =>
+  wallsOfEveryRoom.findIndex(other =>
+    other.minX === wall.minX && other.maxX === wall.maxX && other.minZ === wall.minZ && other.maxZ === wall.maxZ,
+  ) === index)
+
+export const roomOf = (point: Point): RoomId =>
+  rooms.find(({ bounds }) =>
+    point.x >= bounds.minX && point.x < bounds.maxX && point.z >= bounds.minZ && point.z < bounds.maxZ)?.id ?? 'G1'
+
+export const doorCentre = (door: Door) => midpoint(door.a, door.b)
+export const doorBetween = (from: RoomId, to: RoomId) =>
+  doors.find(({ between }) => between.includes(from) && between.includes(to))
+
+const isTall = (solid: Solid) => solid.height >= sightBlockingHeight
+
+export type Barriers = { key: string; standing: readonly Bounds[]; tall: readonly Bounds[]; low: readonly Bounds[] }
+const barriersByOpenRooms = new Map<string, Barriers>()
+
+/** What stops people and sight while these rooms are open. A door shuts when either side is sealed. */
+export function barriersFor(open: readonly RoomId[]): Barriers {
+  const key = open.join()
+  const known = barriersByOpenRooms.get(key)
+  if (known) return known
+  const openRooms = new Set(open)
+  const shut = doors
+    .filter(door => !isLinkOpen({ ends: door.between, kind: 'door' }, openRooms))
+    .map(door => thicken(door.a, door.b))
+  const tall = [...walls, ...shut, ...solids.filter(isTall).map(solid => solid.bounds)]
+  const low = solids.filter(solid => !isTall(solid)).map(solid => solid.bounds)
+  const barriers = { key, tall, low, standing: [...tall, ...low] }
+  barriersByOpenRooms.set(key, barriers)
+  return barriers
+}
+
+/** Push a body out of anything solid. */
+export function keepClear(position: Point, barriers: Barriers): Point {
+  let { x, z } = position
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false
+    for (const box of barriers.standing) {
+      const nearestX = Math.min(box.maxX, Math.max(box.minX, x))
+      const nearestZ = Math.min(box.maxZ, Math.max(box.minZ, z))
+      const gap = { x: x - nearestX, z: z - nearestZ }
+      const squared = gap.x * gap.x + gap.z * gap.z
+      if (squared >= internRadius * internRadius) continue
+      moved = true
+      if (squared > 0) {
+        const metres = Math.sqrt(squared)
+        x = nearestX + (gap.x / metres) * internRadius
+        z = nearestZ + (gap.z / metres) * internRadius
+        continue
+      }
+      const sides = [x - box.minX, box.maxX - x, z - box.minZ, box.maxZ - z]
+      const nearest = sides.indexOf(Math.min(...sides))
+      if (nearest === 0) x = box.minX - internRadius
+      else if (nearest === 1) x = box.maxX + internRadius
+      else if (nearest === 2) z = box.minZ - internRadius
+      else z = box.maxZ + internRadius
+    }
+    if (!moved) break
+  }
+  return { x, z }
+}

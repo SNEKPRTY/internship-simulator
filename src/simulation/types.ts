@@ -1,0 +1,118 @@
+// The contract between the rules, the 3D view and the interface. Only the rules change a state.
+import type { Emitter } from 'mitt'
+import type { Gait } from '../interns/movement.ts'
+import type { Warning } from '../lockout/lockout.ts'
+import type { RoomId } from '../office/office.ts'
+import type { Outcome } from '../round/round.ts'
+import type { SceneQueue } from '../story/missing-file.ts'
+
+export type Point = { x: number; z: number }
+export type InternId = 'nia' | 'celeste' | 'aaron' | 'marisol'
+export type Item = 'heal'
+export type Mood = 'unaware' | 'attention' | 'investigating' | 'confirmed' | 'searching'
+
+export type Intern = {
+  id: InternId
+  position: Point
+  /** Radians around Y. Zero faces +Z, and a quarter turn faces +X. */
+  facing: number
+  room: RoomId
+  health: number
+  stamina: number
+  gait: Gait
+  mood: Mood
+  carrying: Item[]
+  /** The end time of the current state on the round clock. */
+  knockedOutUntil?: number
+  attackingUntil?: number
+  evadingUntil?: number
+  /** From 0 to 1 while using a heal. */
+  healProgress?: number
+  outcome?: Outcome
+}
+
+export type Pickup = { id: string; item: Item; position: Point; takenBy?: InternId }
+export type HiddenExit = { position: Point; room: RoomId; state: 'live' | 'spent' | 'sealed' }
+/** What the player could notice, with an optional place for a direction cue. */
+export type Notice = { id: number; at: number; kind: 'pa' | 'sound' | 'speech' | 'story' | 'status'; text: string; position?: Point }
+
+export type OfferChoice = 'back-accusation' | 'limited-account' | 'ask-witness' | 'walk-away'
+export type Offer = {
+  state: 'none' | 'open' | 'resolved'
+  choices: OfferChoice[]
+  choice?: OfferChoice
+  missionActive: boolean
+}
+/** Something the action button would do now, in plain words. */
+export type Prompt = { action: 'take' | 'diversion' | 'exit' | 'incapacitate' | 'talk'; text: string }
+
+export type GameState = {
+  seed: number
+  now: number
+  interns: Record<InternId, Intern>
+  open: RoomId[]
+  slots: number
+  warning?: Warning
+  /** The next room on the player's way to safety, when their room is closing. */
+  nextRoom?: RoomId
+  pickups: Pickup[]
+  exit?: HiddenExit
+  offer: Offer
+  scenes: SceneQueue
+  notices: Notice[]
+  prompt?: Prompt
+  phase: 'playing' | 'won' | 'lost'
+  lostTo?: 'gas' | 'fight' | 'no places left'
+}
+
+export type Input = {
+  /** Movement in the world, with a length up to 1. */
+  move: Point
+  quiet: boolean
+  sprint: boolean
+  attack: boolean
+  heavy: boolean
+  evade: boolean
+  heal: boolean
+  action: boolean
+  choice?: OfferChoice
+  /** Set for one tick when a story scene ends or is skipped. */
+  sceneFinished: boolean
+}
+/** Every start after the first two sets up a moment just before an event. The ordinary rules decide the rest. */
+export const startKinds = [
+  'normal', 'severely-injured', 'before-warning', 'before-warning-severe', 'before-offer', 'last-three-active',
+] as const
+export type StartKind = (typeof startKinds)[number]
+
+/** Moments that sound and animation follow. Anything the player must read is a notice instead. */
+export type GameEvents = {
+  step: { intern: InternId; gait: Gait; position: Point }
+  swing: { intern: InternId; heavy: boolean }
+  hit: { intern: InternId; by: InternId; damage: number }
+  evade: { intern: InternId }
+  finisher: { intern: InternId; by: InternId; kind: 'incapacitate' | 'kill'; done: boolean }
+  mood: { intern: InternId; from: Mood; to: Mood }
+  knockout: { intern: InternId; by: InternId }
+  wake: { intern: InternId }
+  heal: { intern: InternId; stage: 'started' | 'stopped' | 'finished' }
+  pickup: { intern: InternId; pickup: string }
+  diversion: { position: Point }
+  warning: { rooms: readonly RoomId[] }
+  seal: { rooms: readonly RoomId[] }
+  outcome: { intern: InternId; outcome: Outcome }
+}
+
+export type Simulation = {
+  readonly state: GameState
+  readonly events: Emitter<GameEvents>
+  /** Advance one fixed tick of 1/60 second. */
+  step(input: Input): void
+}
+export type CreateSimulation = (seed: number, start: StartKind) => Simulation
+
+export const tickSeconds = 1 / 60
+export const idleInput: Input = {
+  move: { x: 0, z: 0 }, quiet: false, sprint: false, attack: false, heavy: false,
+  evade: false, heal: false, action: false, sceneFinished: false,
+}

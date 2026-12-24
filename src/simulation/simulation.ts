@@ -1,0 +1,39 @@
+import mitt from 'mitt'
+import { stepCombat } from '../combat/combat.ts'
+import { stepLockout } from '../lockout/schedule.ts'
+import { stepPlayer } from '../player/player.ts'
+import { stepRivals } from '../rivals/rivals.ts'
+import { isClockPaused } from '../story/missing-file.ts'
+import { stepScene, stepStory } from '../story/offer.ts'
+import { seededRandom } from './random.ts'
+import { startState } from './starts.ts'
+import { tickSeconds, type CreateSimulation, type GameEvents, type GameState } from './types.ts'
+import type { System, World } from './world.ts'
+
+/** The order is part of the rules. The clock comes last, so everyone has moved before a room seals. */
+const systems: readonly System[] = [stepPlayer, stepRivals, stepCombat, stepStory, stepLockout]
+
+function decidePhase(state: GameState) {
+  const { nia } = state.interns
+  if (nia.outcome === 'released' || nia.outcome === 'escaped') state.phase = 'won'
+  else if (nia.outcome || state.slots === 0) {
+    state.phase = 'lost'
+    state.lostTo = !nia.outcome ? 'no places left' : state.open.includes(nia.room) ? 'fight' : 'gas'
+  }
+}
+
+export const createSimulation: CreateSimulation = (seed, start) => {
+  const random = seededRandom(seed)
+  const world: World = { state: startState(seed, start, random), random, events: mitt<GameEvents>() }
+  return {
+    state: world.state,
+    events: world.events,
+    step(input) {
+      if (world.state.phase !== 'playing') return
+      stepScene(world, input, tickSeconds)
+      if (isClockPaused(world.state.scenes)) return
+      for (const step of systems) step(world, input, tickSeconds)
+      decidePhase(world.state)
+    },
+  }
+}

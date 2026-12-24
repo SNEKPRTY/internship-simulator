@@ -1,0 +1,59 @@
+# Modules
+
+`src/simulation/types.ts` is the contract. The rules change a `GameState` 60 times a second, and the view, sound and screens only read it. The rules never read the real clock or `Math.random`, so a seed and a list of inputs always replay the same round.
+
+Coordinates are metres. Y is up. Facing and yaw are radians: 0 looks along +Z and a quarter turn looks along +X.
+
+## Owners
+
+| Piece | Owns | Stand-in today |
+| --- | --- | --- |
+| Foundation | `src/simulation/`, `src/office/`, `src/round/`, `src/interns/`, `src/player/`, `src/view/view.ts`, `src/view/camera.ts`, `src/interface/session.svelte.ts`, `src/interface/test-hook.ts`, `package.json`, the lockfile, `.github/`, `scripts/`, `docs/` | Walking, warnings, gas, places, release |
+| Characters | `src/view/figures/`, `public/figures/` | Capsules |
+| Rooms | `src/view/office/`, `plans/`, `public/office/` | Plain boxes from the collision shapes |
+| Sound | `src/audio/`, `tools/audio/`, `public/audio/` | Synthesized effects |
+| Browser suite | `e2e/`, `playwright.config.ts`, `docs/playtest-plan.md` | One short test |
+| Rivals | `src/rivals/` | Rivals only leave a closing room |
+| Combat | `src/combat/` | Nothing happens |
+| Lockout and hidden exits | `src/lockout/`, `src/exits/` | Three warnings at fixed times, no hidden exits |
+| Interface | `src/interface/App.svelte`, new components beside it, `controls.ts`, `hud.ts`, `menus.ts`, `settings.ts`, `style.css` | Plain text and buttons |
+| Story | `src/story/`, new screens in `src/interface/story/` | Scenes can play, but nobody makes the offer |
+
+Change a file that another piece owns only for a one-line connection, and say so in the pull request. Ask the foundation for a change to the contract or a dependency. New fields should be optional, so other branches keep building.
+
+## Rules
+
+`src/simulation/simulation.ts` runs the systems in a fixed order: player, rivals, combat, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
+
+- Use `world.random` for every choice.
+- Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.
+- Find routes with `findPath`. Test sight and hearing with `canSee` and `canHear` in `perception.ts`.
+- End somebody's round only with `endFor` in `src/round/contest.ts`. It settles places and releases once.
+- Call `notify` for anything the player must be able to read. Emit an event for anything only sound or animation needs. The list is `GameEvents`.
+
+## View
+
+`openView` adds two parts to one scene. Each is a `ViewPart`: a `group`, `update(state, seconds, look)` once a frame, and `dispose`.
+
+- `openOffice()` in `src/view/office/office-view.ts` draws rooms, doors and gas.
+- `openFigures()` in `src/view/figures/figures.ts` draws the four interns by `InternId`.
+
+Load files with a relative address such as `office/world.json`, because a preview may not sit at the root.
+
+## Floor plan
+
+`plans/ground-floor.json` is the one source for the rooms. `src/simulation/geometry.ts` reads it for walls, doors and solid pieces, so a new piece in the plan blocks people without more code. The copier and the hidden exit places are named there too. Starting places and pickups are in `starts.ts`.
+
+`public/office/` is the plan compiled by EnvironmentBuilder V2 at `7e8f6ac7d4a5f191cad51f255653a3da3266f333`:
+
+```sh
+node tools/build.ts <new directory> <path to plans/ground-floor.json>
+```
+
+`src/view/office/office-data.ts`, `light-bake.ts` and `textures.ts` load those files and light them. They are a start for the finished rooms, and nothing uses them yet.
+
+## Page address
+
+- `?seed=7` fixes the seed.
+- `?start=before-warning` opens a developer start. The names are `startKinds` in `types.ts`.
+- `?test=1` adds `window.__internshipTest` with `starts`, `snapshot()`, `advance(milliseconds)` and `loadFixture(name)`. Without it, the hook does not exist.

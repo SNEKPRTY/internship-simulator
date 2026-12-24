@@ -1,0 +1,4 @@
+:root { color-scheme: dark; font: 16px/1.45 system-ui, sans-serif; background: #101614; color: #edf0ea; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }

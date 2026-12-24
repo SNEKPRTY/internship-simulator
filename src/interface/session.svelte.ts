@@ -1,0 +1,303 @@
+import type { Point, Notice, OfferChoice, Simulation, StartKind } from '../simulation/types.ts'
+import { startKinds, tickSeconds, type GameState, type InternId, type Input } from '../simulation/types.ts'
+import { createSimulation } from '../simulation/simulation.ts'
+import { openView, type View } from '../view/view.ts'
+import { Controls, type Device, type MenuCommand } from './controls.ts'
+import { bearing, readHud, sideOf, type Hud } from './hud.ts'
+import { steerMenu } from './menus.ts'
+import { settingsStore } from './settings.ts'
+import { exposeTestHook } from './test-hook.ts'
+import { Sound } from '../audio/sound.ts'
+
+export type Phase = 'title' | 'opening' | 'playing' | 'paused' | 'memory' | 'ending' | 'result'
+export type Panel = 'settings' | 'help'
+export type Caption = { id: number; kind: Notice['kind']; speaker?: string; text: string; until: number }
+export type Cue = { id: number; from: Point; until: number }
+export type Result =
+  | { won: true; way: 'released' | 'escaped'; beside?: InternId; minutes: string }
+  | { won: false; cause: string; minutes: string }
+
+const missingFile = 'the missing file'
+const mostTicksPerFrame = 6
+const speakers = /^(PA|HR|Nia|Celeste|Aaron|Marisol)(?: \w+)?: (.*)$/s
+
+export class Session {
+  phase = $state<Phase>('title')
+  panel = $state<Panel>()
+  device = $state<Device>('keyboard')
+  settings = $state({ ...settingsStore.get() })
+  view = $state<'opening' | 'ready' | 'failed'>('opening')
+  hud = $state.raw<Hud>()
+  yaw = $state(0)
+  captions = $state.raw<Caption[]>([])
+  cue = $state.raw<Cue>()
+  isMapLarge = $state(false)
+  result = $state.raw<Result>()
+  /** What the player has done, so that each hint leaves once it is learned. */
+  learned = $state({ moved: false, quiet: false })
+  playedFor = $state(0)
+  readonly controls: Controls
+  readonly sound = new Sound()
+  /** Changes with every new round, so that a restarted screen starts clean. */
+  round = $state(0)
+
+  #canvas: HTMLCanvasElement
+  #view?: View
+  #simulation?: Simulation
+  #startKind: StartKind = 'normal'
+  #fixedSeed?: number
+  #owed = 0
+  #before = 0
+  #seenNotice = -1
+  #sceneFinished = false
+  #clock = 0
+  /** Set once the browser suite steps the time itself. */
+  #isStepped = false
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.#canvas = canvas
+    this.controls = new Controls(() => this.settings, {
+      onMenu: command => this.#menu(command),
+      onPause: () => this.pause(),
+      onMap: () => (this.isMapLarge = !this.isMapLarge),
+      onDevice: device => (this.device = device),
+    })
+  }
+
+  /** Follow the page until the returned function is called. */
+  open(address: URLSearchParams): () => void {
+    const seed = Number.parseInt(address.get('seed') ?? '', 10)
+    if (Number.isSafeInteger(seed)) this.#fixedSeed = seed
+    this.#prepare('normal')
+    const stopListening = this.controls.listen(this.#canvas)
+    const stop = new AbortController()
+    const options = { signal: stop.signal }
+    window.addEventListener('resize', () => this.#view?.resize(), options)
+    document.addEventListener('visibilitychange', () => document.hidden && this.pause(), options)
+    if (address.get('test') === '1') this.#exposeForTests()
+    void this.#openView(startKinds.find(kind => kind === address.get('start')))
+    const frame = (now: number) => {
+      request = requestAnimationFrame(frame)
+      this.#frame(now)
+    }
+    let request = requestAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(request)
+      stop.abort()
+      stopListening()
+      this.#view?.dispose()
+    }
+  }
+
+  start(kind: StartKind) {
+    if (this.view !== 'ready') return
+    this.#prepare(kind)
+    this.panel = undefined
+    this.sound.start(this.settings.volume)
+    this.phase = 'opening'
+    this.sound.chime()
+  }
+
+  /** The opening plays once per visit to the title. A retry goes straight back in. */
+  restart() {
+    this.#prepare(this.#startKind)
+    this.panel = undefined
+    this.sound.start(this.settings.volume)
+    this.play()
+  }
+
+  play() {
+    this.phase = 'playing'
+    this.controls.setMode('play')
+    this.controls.lock(this.#canvas)
+    this.sound.setPaused(false)
+    this.#canvas.focus({ preventScroll: true })
+  }
+
+  pause() {
+    this.controls.releaseAll()
+    if (this.phase !== 'playing') return
+    this.phase = 'paused'
+    this.controls.setMode('menu')
+    this.sound.setPaused(true)
+  }
+
+  resume() {
+    this.panel = undefined
+    if (this.phase === 'paused') this.play()
+  }
+
+  leave() {
+    this.panel = undefined
+    this.#prepare('normal')
+    this.phase = 'title'
+    this.sound.setPaused(true)
+  }
+
+  finishMemory() {
+    if (this.phase !== 'memory') return
+    this.#sceneFinished = true
+    this.play()
+  }
+
+  finishEnding() {
+    this.phase = 'result'
+  }
+
+  choose(choice: OfferChoice) {
+    this.controls.press(choice, 'panel')
+  }
+
+  changed() {
+    settingsStore.set($state.snapshot(this.settings))
+    this.sound.setVolume(this.settings.volume)
+  }
+
+  async #openView(start?: StartKind) {
+    try {
+      this.#view = await openView(this.#canvas)
+      this.#view.resize()
+      this.view = 'ready'
+      if (start) this.start(start)
+    } catch (problem) {
+      console.warn('The 3D view did not open.', problem)
+      this.view = 'failed'
+    }
+  }
+
+  #prepare(kind: StartKind) {
+    const seed = this.#fixedSeed ?? Math.floor(Math.random() * 2 ** 31)
+    this.#startKind = kind
+    this.#simulation = createSimulation(seed, kind)
+    this.#owed = 0
+    this.#seenNotice = -1
+    this.#sceneFinished = false
+    this.captions = []
+    this.cue = undefined
+    this.isMapLarge = false
+    this.result = undefined
+    this.playedFor = 0
+    this.learned = { moved: false, quiet: false }
+    this.round += 1
+    this.controls.releaseAll()
+    this.controls.yaw = this.#simulation.state.interns.nia.facing
+    this.controls.pitch = 0
+    this.#refresh()
+  }
+
+  #menu(command: MenuCommand) {
+    if (command === 'start' && this.phase === 'title' && !this.panel) return this.start('normal')
+    if ((command === 'back' || command === 'start') && this.panel) {
+      this.panel = undefined
+      return
+    }
+    if ((command === 'back' || command === 'start') && this.phase === 'paused') return this.resume()
+    if (command === 'back' && this.phase === 'opening') return this.play()
+    steerMenu(command === 'start' ? 'confirm' : command)
+  }
+
+  #frame(now: number) {
+    const seconds = Math.min(0.25, Math.max(0, (now - this.#before) / 1000))
+    this.#before = now
+    if (document.hidden || !this.#simulation) return
+    this.controls.update(seconds, now)
+    if (this.phase === 'playing' && !this.#isStepped) this.#advance(seconds)
+    else if (this.phase === 'title' && !this.settings.lessMotion) this.controls.yaw += seconds * 0.04
+    this.yaw = this.controls.yaw
+    if (this.phase === 'memory' || this.phase === 'ending') return
+    const { yaw, pitch } = this.controls
+    this.#view?.draw(this.#simulation.state, this.phase === 'paused' ? 0 : seconds, {
+      yaw, pitch, lessMotion: this.settings.lessMotion,
+    })
+  }
+
+  #advance(seconds: number) {
+    this.#owed = Math.min(this.#owed + seconds, mostTicksPerFrame * tickSeconds)
+    while (this.#owed >= tickSeconds && this.phase === 'playing') {
+      this.#owed -= tickSeconds
+      this.#tick(this.controls.take())
+    }
+    this.playedFor += seconds
+    this.#clock += seconds
+    if (this.phase !== 'playing') return
+    this.#refresh()
+    this.sound.update(this.hud!, this.#simulation!.state.interns.nia.gait, seconds)
+  }
+
+  #tick(input: Input) {
+    const simulation = this.#simulation!
+    simulation.step({ ...input, sceneFinished: this.#sceneFinished })
+    this.#sceneFinished = false
+    const { state } = simulation
+    if (Math.hypot(input.move.x, input.move.z) > 0.3) this.learned.moved = true
+    if (input.quiet) this.learned.quiet = true
+    this.#readNotices(state)
+    if (state.phase !== 'playing') this.#finish(state)
+    else if (state.scenes.playing === missingFile) this.#stopFor('memory')
+    // A scene without a screen here must not leave the clock frozen.
+    else if (state.scenes.playing) this.#sceneFinished = true
+  }
+
+  #stopFor(phase: Phase) {
+    this.phase = phase
+    this.controls.setMode('menu')
+    this.#refresh()
+  }
+
+  #finish(state: GameState) {
+    const minutes = `${Math.floor(state.now / 60)} min ${Math.floor(state.now % 60)} s`
+    if (state.phase === 'won') {
+      const others = Object.values(state.interns).filter(intern => intern.id !== 'nia')
+      const way = state.interns.nia.outcome === 'escaped' ? 'escaped' : 'released'
+      const beside = way === 'released' ? others.find(intern => intern.outcome === 'released')?.id : undefined
+      this.result = { won: true, way, beside, minutes }
+      this.#stopFor('ending')
+      return
+    }
+    this.result = { won: false, cause: state.lostTo ?? 'fight', minutes }
+    this.#stopFor('result')
+  }
+
+  #refresh() {
+    this.hud = readHud(this.#simulation!.state)
+    this.captions = this.captions.filter(caption => caption.until > this.#clock)
+    if (this.cue && this.cue.until <= this.#clock) this.cue = undefined
+  }
+
+  #readNotices(state: GameState) {
+    for (const notice of state.notices) {
+      if (notice.id <= this.#seenNotice) continue
+      this.#seenNotice = notice.id
+      const [, named, line] = speakers.exec(notice.text) ?? []
+      let text = line ?? notice.text
+      const until = this.#clock + Math.min(9, 2.4 + text.length * 0.06)
+      if (notice.position && notice.kind === 'sound') {
+        const degrees = bearing(state.interns.nia.position, notice.position, this.controls.yaw)
+        this.cue = { id: notice.id, from: { ...notice.position }, until: this.#clock + 2.6 }
+        this.sound.notice(notice, Math.sin((degrees * Math.PI) / 180))
+        text = `${text.replace(/\.$/, '')}, ${sideOf(degrees)}`
+      } else this.sound.notice(notice)
+      const speaker = named ?? (notice.kind === 'pa' ? 'PA' : undefined)
+      this.captions = [...this.captions.filter(old => old.text !== text), { id: notice.id, kind: notice.kind, speaker, text, until }]
+        .slice(-3)
+    }
+  }
+
+  #exposeForTests() {
+    exposeTestHook({
+      phase: () => this.phase,
+      state: () => this.#simulation!.state,
+      run: ticks => {
+        this.#isStepped = true
+        for (let tick = 0; tick < ticks && this.phase === 'playing'; tick++) this.#tick(this.controls.take())
+        this.playedFor += ticks * tickSeconds
+        this.#clock += ticks * tickSeconds
+        if (this.phase === 'playing') this.#refresh()
+      },
+      start: kind => {
+        this.start(kind)
+        this.play()
+      },
+    })
+  }
+}
