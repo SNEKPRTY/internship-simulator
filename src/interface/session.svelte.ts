@@ -1,13 +1,15 @@
 import type { Point, Notice, OfferChoice, Simulation, StartKind } from '../simulation/types.ts'
-import { startKinds, tickSeconds, type GameState, type InternId, type Input } from '../simulation/types.ts'
+import { idleInput, startKinds, tickSeconds, type GameState, type InternId, type Input } from '../simulation/types.ts'
 import { createSimulation } from '../simulation/simulation.ts'
-import { openView, type View } from '../view/view.ts'
+import type { Look } from '../view/camera.ts'
+import { openView, type Stage, type View } from '../view/view.ts'
 import { Controls, type Device, type MenuCommand } from './controls.ts'
 import { bearing, readHud, sideOf, type Hud } from './hud.ts'
 import { steerMenu } from './menus.ts'
 import { settingsStore } from './settings.ts'
 import { exposeTestHook } from './test-hook.ts'
 import { Sound } from '../audio/sound.ts'
+import { missingFile } from '../story/missing-file.ts'
 
 export type Phase = 'title' | 'opening' | 'playing' | 'paused' | 'memory' | 'ending' | 'result'
 export type Panel = 'settings' | 'help'
@@ -17,7 +19,6 @@ export type Result =
   | { won: true; way: 'released' | 'escaped'; beside?: InternId; minutes: string }
   | { won: false; cause: string; minutes: string }
 
-const missingFile = 'the missing file'
 const mostTicksPerFrame = 6
 const speakers = /^(PA|HR|Nia|Celeste|Aaron|Marisol)(?: \w+)?: (.*)$/s
 
@@ -33,6 +34,8 @@ export class Session {
   cue = $state.raw<Cue>()
   isMapLarge = $state(false)
   result = $state.raw<Result>()
+  /** The cutscene that is playing, by its name in the story's queue. Its screen draws the picture. */
+  scene = $state<string>()
   /** What the player has done, so that each hint leaves once it is learned. */
   learned = $state({ moved: false, quiet: false })
   playedFor = $state(0)
@@ -134,10 +137,29 @@ export class Session {
     this.phase = 'title'
   }
 
-  finishMemory() {
+  /** Go on with the round, or straight on to the next scene when one follows. */
+  finishScene() {
     if (this.phase !== 'memory') return
     this.#sceneFinished = true
-    this.play()
+    this.scene = undefined
+    this.phase = 'playing'
+    this.#tick(idleInput)
+    if (this.phase === 'playing') this.play()
+  }
+
+  /** A cutscene in the live rooms. The state it films may differ from the round, which stands still. */
+  film(state: GameState, seconds: number, look: Omit<Look, 'yaw' | 'pitch' | 'lessMotion'>) {
+    this.#view?.draw(state, seconds, { ...look, yaw: this.controls.yaw, pitch: 0, lessMotion: this.settings.lessMotion })
+  }
+
+  /** A cutscene on a set of its own. */
+  filmStage(stage: Stage, seconds: number) {
+    this.#view?.drawStage(stage, seconds)
+  }
+
+  /** The round as it stands, for a scene to film. */
+  get state(): GameState {
+    return this.#simulation!.state
   }
 
   finishEnding() {
@@ -177,6 +199,7 @@ export class Session {
     this.cue = undefined
     this.isMapLarge = false
     this.result = undefined
+    this.scene = undefined
     this.playedFor = 0
     this.learned = { moved: false, quiet: false }
     this.round += 1
@@ -205,7 +228,7 @@ export class Session {
     if (this.phase === 'playing' && !this.#isStepped) this.#advance(seconds)
     else if (this.phase === 'title' && !this.settings.lessMotion) this.controls.yaw += seconds * 0.04
     this.yaw = this.controls.yaw
-    this.sound.update(this.phase, this.yaw, seconds)
+    this.sound.update(this.phase === 'memory' && this.scene !== missingFile ? 'playing' : this.phase, this.yaw, seconds)
     if (this.phase === 'memory' || this.phase === 'ending') return
     const { yaw, pitch } = this.controls
     this.#view?.draw(this.#simulation.state, this.phase === 'paused' ? 0 : seconds, {
@@ -233,9 +256,12 @@ export class Session {
     if (input.quiet) this.learned.quiet = true
     this.#readNotices(state)
     if (state.phase !== 'playing') this.#finish(state)
-    else if (state.scenes.playing === missingFile) this.#stopFor('memory')
-    // A scene without a screen here must not leave the clock frozen.
-    else if (state.scenes.playing) this.#sceneFinished = true
+    else if (state.scenes.playing) {
+      this.scene = state.scenes.playing
+      // The scene says its own lines.
+      this.captions = []
+      this.#stopFor('memory')
+    }
   }
 
   #stopFor(phase: Phase) {

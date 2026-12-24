@@ -16,11 +16,13 @@ export type PoseInput = {
   length?: number
   /** Differs between two actions in a row, so the second one starts again. */
   action?: number
+  /** Joints that a scene holds, written over everything else. */
+  pose?: Pose
 }
 
 type Vec3 = [number, number, number]
 /** Joint rotations in radians, applied X then Y then Z in the parent's frame. */
-type Pose = Record<string, Vec3>
+export type Pose = Record<string, Vec3>
 
 const STRIDE = { quiet: 0.95, walk: 1.35, sprint: 2.5 }
 const LENGTH: Partial<Record<Motion, number>> = { light: 0.38, heavy: 0.75, evade: 0.45, hurt: 0.4 }
@@ -152,6 +154,7 @@ export class PoseSolver {
     const length = LENGTH[input.motion] && (input.length ?? LENGTH[input.motion])
     if (!length || this.elapsed < length) this.write(action(input.motion, length ? this.elapsed / length : 1, this.time))
     if (input.injured && upright) this.limp()
+    if (input.pose) this.write(input.pose)
 
     const rate = input.motion === 'light' || input.motion === 'heavy' || input.motion === 'evade' || input.motion === 'hurt' ? 30 : input.motion === 'knockedOut' ? 7 : 13
     const blend = dt > 0 ? 1 - exp(-rate * dt) : 1
