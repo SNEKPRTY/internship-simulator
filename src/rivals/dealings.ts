@@ -189,11 +189,14 @@ function offerTruces(world: World, dealings: Dealings) {
   if (state.now < dealings.nextOfferAt) return
   const isUnderPressure = state.warning !== undefined || dealings.roomsOpen < state.roundRooms.length
   if (!isUnderPressure || state.open.length < 2 || state.offer.state === 'open') return
+  // Only two people get out, so from half-time on nobody keeps more than one promise.
+  const isLate = state.open.length <= state.roundRooms.length / 2
+  const isTaken = ({ id }: Intern) => isLate && dealings.truces.some(({ by, to }) => [by, to].includes(id))
   const rivals = activeInterns(world).filter(each => isRival(each) && canAct(each))
   for (const by of rivals.filter(each => temperamentOf(each)?.offersTruces))
     for (const to of rivals) {
       const pair = [by.id, to.id].toSorted().join()
-      if (by === to || dealings.asked.has(pair) || !isBesideOf(world, by, to, dealRules.talkWithin)) continue
+      if (by === to || isTaken(by) || isTaken(to) || dealings.asked.has(pair) || !isBesideOf(world, by, to, dealRules.talkWithin)) continue
       if (!isSureOf(by, to, state.now) || !isSureOf(to, by, state.now)) continue
       // Nobody asks for peace from somebody they blame, or from somebody they are about to beat.
       if (by.regards?.[to.id] || to.regards?.[by.id]) continue

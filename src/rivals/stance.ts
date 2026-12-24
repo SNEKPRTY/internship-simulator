@@ -10,6 +10,8 @@ export type Stance = 'fight' | 'avoid' | 'follow' | 'ignore'
 
 const stanceRules = {
   tiredWeight: 0.12,
+  /** In a long opening the peace does not last until the first seal. */
+  settlesIn: 180,
   /** Small enough that nobody attacks an equal before the final stand. Hiding and stepping aside has to stay worth it. */
   sealedRoomWeight: 0.08,
   /** Somebody who attacks people is a threat to everyone, so they need less of an advantage. */
@@ -29,7 +31,10 @@ export const isFinalStand = ({ state: { pocket, now } }: World) => pocket !== un
 
 const sealedRooms = ({ state }: World) => state.roundRooms.length - state.open.length
 
-/** What a glance at somebody says about the odds. The first seal opens the hunt, and each later one makes waiting worse. */
+/**
+ * What a glance at somebody says about the odds. Each seal makes waiting worse, and the crowd counts in full once a
+ * quarter of the rooms are shut, so the whole office does not fight all at once.
+ */
 function edgeOver(world: World, rival: Intern, other: Contact, isAggressor: boolean): number {
   return (rival.health - other.health) / 100
     + (1 - other.stamina / 100) * stanceRules.tiredWeight
@@ -37,6 +42,7 @@ function edgeOver(world: World, rival: Intern, other: Contact, isAggressor: bool
     + (Number(isWeapon(handOf(rival))) - Number(other.isArmed)) * stanceRules.armedWeight
     + (isAggressor ? stanceRules.aggressorWeight : 0)
     + Math.max(0, activeInterns(world).length - stanceRules.crowdOver) * stanceRules.crowdWeight
+      * Math.min(1, sealedRooms(world) / (world.state.roundRooms.length / 4))
 }
 
 /** Whether they still stay out of the way of whoever beat them or let them go. */
@@ -60,23 +66,23 @@ function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId, other: 
   const isLast = isFinalStand(world)
   const regard = rival.regards?.[id]
   const hasGrudge = regard === 'blames' || (mind.grudges.get(id) ?? -1) > world.state.now
-  // Everybody gets the opening to find their feet, so nobody hunts until the firm has shown what it does.
+  // Everybody gets the opening to find their feet, so nobody hunts until a room has shut or a few minutes have passed.
   // Whoever breaks that peace gives it up.
   const isAggressor = mind.aggressors.has(id)
-  const mayHunt = sealedRooms(world) > 0 || isAggressor
+  const mayHunt = sealedRooms(world) > 0 || isAggressor || world.state.now >= stanceRules.settlesIn
   const isSpared = (mind.spared.get(id) ?? -1) > world.state.now
   if (!isLast && (mind.peace.get(id) ?? -1) > world.state.now) return 'ignore'
   if (other.isDown && regard === 'trusts' && !isLast) return 'ignore'
   if (other.isDown) {
     // They let a first knockout go. Somebody who attacked them for no reason and comes back gets no second chance.
     const isOwed = temperament.attitude !== 'avoider' && (mind.attackedBy.has(id) || mind.unforgiven.has(id))
-    const isEarly = temperament.finishesEarly && world.state.open.length <= 2
+    const isEarly = temperament.finishesEarly && world.state.open.length <= Math.max(2, world.state.roundRooms.length / 4)
     return isLast || (!isSpared && (isOwed || isEarly)) ? 'fight' : 'ignore'
   }
   if (isLast) return 'fight'
   // They never start it with somebody they trust, but a fresh blow still counts.
   if (regard === 'trusts' && !hasGrudge) return 'ignore'
-  if (rival.health < temperament.retreatsBelow || (mind.beatenBy.get(id) ?? -1) > world.state.now) return 'avoid'
+  if ((rival.health < temperament.retreatsBelow && rival.health < other.health) || (mind.beatenBy.get(id) ?? -1) > world.state.now) return 'avoid'
   // Whoever gets out takes a place from everyone else. Only an avoider would rather lose the place than fight for it.
   if (other.isLeaving && temperament.attitude !== 'avoider') return 'fight'
   if (isSpared) return temperament.attitude === 'avoider' ? 'avoid' : 'ignore'
