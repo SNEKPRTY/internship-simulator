@@ -113,7 +113,7 @@ function keepOrBreak(world: World, dealings: Dealings, blows: readonly Blow[]) {
       continue
     }
     say(world, celeste!, `Sorry, ${nameOf(partner.id)}. The deal is off.`)
-    if (canAct(partner) && canHear(partner, celeste!, dealRules.earshot, open)) blame(world, dealings, partner, 'celeste')
+    if (canAct(partner) && canHear(partner, celeste!, dealRules.earshot, world.state)) blame(world, dealings, partner, 'celeste')
   }
 }
 
@@ -226,7 +226,7 @@ function rememberKnockouts(world: World, dealings: Dealings) {
  * did not see it believes them, unless somebody who saw it is there to say who it really was.
  */
 function accuse(world: World, dealings: Dealings) {
-  const { interns, now, open } = world.state
+  const { interns, now } = world.state
   const awake = activeInterns(world).filter(canAct)
   for (const knockout of dealings.knockouts) {
     const victim = interns[knockout.victim]
@@ -239,10 +239,10 @@ function accuse(world: World, dealings: Dealings) {
       knockout.accusedBy.add(finder.id)
       say(world, finder, `${nameOf(suspect.id)}, what did you do to ${nameOf(victim.id)}?`)
       const listeners = awake.filter(each => each !== suspect && isRival(each) &&
-        (each === finder || (!knockout.seenBy.has(each.id) && canHear(each, finder, dealRules.earshot, open))))
+        (each === finder || (!knockout.seenBy.has(each.id) && canHear(each, finder, dealRules.earshot, world.state))))
       const { by } = knockout
       const witness = by && by !== suspect.id && awake.find(each => isRival(each) && each.id !== by &&
-        knockout.seenBy.has(each.id) && canHear(finder, each, dealRules.earshot, open))
+        knockout.seenBy.has(each.id) && canHear(finder, each, dealRules.earshot, world.state))
       if (witness) say(world, witness, `No, I saw it. It was ${nameOf(by)}.`)
       for (const listener of listeners) {
         // They heard one account between them, so nobody accuses the same person again.

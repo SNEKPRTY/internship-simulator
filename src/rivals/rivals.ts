@@ -8,7 +8,7 @@ import { searchShelf, stopSearch } from '../items/shelves.ts'
 import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
-import { canHear, canSee } from '../simulation/perception.ts'
+import { canHear, canSee, hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
 import type { Intern, Mood, Point } from '../simulation/types.ts'
@@ -218,7 +218,7 @@ function rob({ world, rival, mind, temperament, seconds }: Turn): boolean {
     const other = world.state.interns[id]
     if (!contact.isConfirmed || !isKnockedOut(other) || !other.carrying.includes('heal') || rival.regards?.[id] === 'trusts') continue
     if (goTo(world, rival, mind, contact.position, 'walk', seconds, actRules.reach) === 'moving') return true
-    if (distance(rival.position, other.position) > playerRules.reach) continue
+    if (distance(rival.position, other.position) > playerRules.reach || !hasOpenWay(rival.position, other.position, world.state)) continue
     other.carrying.splice(other.carrying.indexOf('heal'), 1)
     rival.carrying.push('heal')
     if (id === 'nia') notify(world, { kind: 'status', text: `${nameOf(rival.id)} took your heal.` })
@@ -329,7 +329,7 @@ function fetchHeal(turn: Turn): boolean {
     }
     mind.heals.delete(id)
     const pickup = state.pickups.find(each => each.id === id)
-    if (!pickup || pickup.takenBy || distance(rival.position, position) > playerRules.reach) return true
+    if (!pickup || pickup.takenBy || distance(rival.position, position) > playerRules.reach || !hasOpenWay(rival.position, position, state)) return true
     takeItem(world, rival, pickup)
     const { nia } = state.interns
     if (canAct(nia) && canSee(nia.position, headingOf(nia.facing), { position: rival.position, isQuiet: false }, state))
@@ -478,6 +478,7 @@ export const stepRivals: System = (world, _input, seconds) => {
     const mind = mindOf(rival, world.state.now)
     const turn: Turn = { world, rival, mind, temperament: temperaments[rival.id as RivalId], seconds }
     if (!canAct(rival)) {
+      if (mind.shelf) stopSearch(world, rival, mind.shelf)
       loseTrack(mind)
       stopHealing(turn)
       rival.gait = 'still'

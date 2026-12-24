@@ -237,7 +237,12 @@ test('in an ordinary round Celeste goes for the heal, and only real witnesses ar
   const simulation = openStory('normal')
   const { state } = simulation
   const [heal] = state.pickups
+  // Celeste looks for one, and only goes to it once she has seen it.
   runUntil(simulation, () => state.interns.celeste.errand !== undefined)
+  expect(state.interns.celeste.errand).not.toEqual(heal!.position)
+  put(simulation, 'celeste', { x: 9.5, z: 18.5 })
+  state.interns.celeste.facing = Math.PI
+  step(simulation)
   expect(state.interns.celeste.errand).toEqual(heal!.position)
   // Marisol looks at the heal from two metres away. Aaron is behind a wall.
   expect(heal!.position).toEqual({ x: 9.5, z: 14 })
@@ -350,4 +355,37 @@ test('an offer that runs out says so', () => {
   const simulation = throughMission()
   throughScenes(simulation, offerRules.answerWithin + 2)
   expect(texts(simulation)).toContain('You gave no answer. Celeste keeps the heal.')
+})
+
+test('Celeste goes to where she last saw Nia, never to where Nia really is', () => {
+  const simulation = nearOffer()
+  const { celeste } = simulation.state.interns
+  simulation.step(idleInput)
+  put(simulation, 'nia', { x: 25, z: 22 })
+  runUntil(simulation, () => {
+    expect(celeste.errand).not.toEqual({ x: 25, z: 22 })
+    return simulation.state.now > offerRules.waitsAfterCalling + 5
+  })
+  expect(celeste.errand).toBeDefined()
+})
+
+test('a witness too far away to hear the question does not come', () => {
+  const simulation = throughMission()
+  put(simulation, 'marisol', { x: 25, z: 23 })
+  choose(simulation, 'ask-witness')
+  throughScenes(simulation, 5)
+  expect(simulation.state.interns.marisol.errand).toBeUndefined()
+})
+
+test('no scene starts right after a fight or in the last safe circle', () => {
+  for (const isFight of [true, false]) {
+    const simulation = nearOffer()
+    const { state } = simulation
+    if (isFight) state.interns.celeste.attackingUntil = 0.5
+    else state.pocket = { room: 'G1', centre: { x: 7, z: 9 }, radius: 9, startRadius: 9, shrinksAt: 900, endsAt: 999 }
+    runUntil(simulation, isOpen(simulation), { action: true })
+    expect(state.scenes.playing).toBeUndefined()
+    expect(throughScenes(simulation, offerRules.calmFor - 2)).toEqual([])
+    expect(throughScenes(simulation, 4)).toEqual(isFight ? [missingFile] : [])
+  }
 })
