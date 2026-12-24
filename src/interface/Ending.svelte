@@ -80,9 +80,9 @@
     stroke-dasharray: 1; animation: sign 1.8s ease-in-out both;
   }
   @keyframes sign { from { stroke-dashoffset: 1; } }
-  @media (max-height: 30rem) and (min-width: 40rem) {
-    /* A phone on its side has the words on the left and the signature on the right. */
-    .letter { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0.5rem 2.5rem; width: min(100%, 46rem); max-height: calc(100% - 5.8rem); padding: 1rem 1.75rem; }
+  @media (max-height: 42rem) and (min-width: 40rem) {
+    /* A phone on its side or a low window has the words on the left and the signature on the right. */
+    .letter { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0.5rem 2.5rem; width: min(100%, 46rem); max-height: calc(100% - 2 * clamp(2.9rem, 9.5vh, 6rem)); padding: 1rem 1.75rem; }
     .letter > :global(*) { grid-column: 1; }
     .letter .signature { grid-area: 1 / 2 / 5 / 3; align-self: end; margin: 0; }
     .letter .button { grid-area: 5 / 2; align-self: end; }

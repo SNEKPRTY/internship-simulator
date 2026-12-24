@@ -47,7 +47,7 @@ const seated: Pose = {
 }
 const tired: Pose = { ...seated, spine_03: [0.14, 0, 0], head: [0.12, 0, 0] }
 const calling: Pose = {
-  upperarm_l: [-1.53, 0.41, 0.68], lowerarm_l: [-2.28, 0.16, 0.92], spine_03: [0.08, 0, 0], head: [0.12, 0, 0],
+  upperarm_l: [-1.33, -0.17, 0.12], lowerarm_l: [-2.38, -0.13, 0.83], spine_03: [0.08, 0, 0], head: [0.12, 0, 0],
   upperarm_r: [-0.2, 0, 0.02], lowerarm_r: [-1.1, 0.9, 0],
 }
 
@@ -64,8 +64,10 @@ export function openHrFilm(beside: InternId | undefined, parting: Parting | unde
     object.rotation.y = Math.PI
     room.scene.add(object)
   }
-  const phone = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.145, 0.07), new THREE.MeshStandardMaterial({ color: 0x0d100f, roughness: 0.3 }))
+  const phone = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.19, 0.085), new THREE.MeshStandardMaterial({ color: 0xc9d2cc, roughness: 0.4 }))
   phone.visible = false
+  const offset = new THREE.Vector3()
+  const up = new THREE.Vector3(0, 1, 0)
   room.scene.add(phone)
   const keyLight = new THREE.PointLight(0xd9efe4, 0, 5)
   keyLight.position.set(6.7, 2.5, -0.5)
@@ -89,7 +91,10 @@ export function openHrFilm(beside: InternId | undefined, parting: Parting | unde
       other?.update(seconds, { motion: 'idle', speed: 0, injured: false, pose: { ...seated, head: [0, parting?.isWarm ? 0.6 : -0.45, 0] } })
       if (isCalling) {
         nia.jointAt('hand_l', phone.position)
-        phone.rotation.y = nia.object.rotation.y
+        // Along her cheek, from the ear towards the mouth, with the fingers behind it.
+        const facing = nia.object.rotation.y
+        phone.position.add(offset.set(0.0, 0.015, 0.055).applyAxisAngle(up, facing))
+        phone.rotation.set(-0.35, facing + 0.25, 0, 'YXZ')
       }
       room.update(seconds)
       placeCamera(camera, film.shot)
