@@ -67,7 +67,7 @@ test('a rival who hears it goes to look there, away from Nia', () => {
   const simulation = createSimulation(9, 'normal')
   const { state, step } = simulation
   const put = (id: 'nia' | 'marisol', position: Point) => Object.assign(state.interns[id], { position, room: roomOf(position) })
-  for (const id of ['celeste', 'aaron'] as const) state.interns[id].outcome = 'incapacitated'
+  for (const { id } of Object.values(state.interns)) if (id !== 'nia' && id !== 'marisol') state.interns[id].outcome = 'incapacitated'
   state.slots = 1
   put('nia', { x: 20, z: 10.2 })
   put('marisol', { x: 20, z: 2 })

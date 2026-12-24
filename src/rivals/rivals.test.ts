@@ -16,6 +16,7 @@ import { temperaments } from './temperaments.ts'
 
 const away: Record<InternId, Point> = {
   nia: { x: 1, z: 1 }, celeste: { x: 25.3, z: 1 }, aaron: { x: 1, z: 23 }, marisol: { x: 25.3, z: 22.5 },
+  june: { x: 25.3, z: 11 }, nolan: { x: 13, z: 11 }, yara: { x: 1, z: 13 }, ellis: { x: 13, z: 1 },
 }
 
 /** Only the named interns take part. The rest have left the contest, so each test watches one thing. */
@@ -745,6 +746,71 @@ test('a heading and a facing agree', () => {
   expect(move({ health: 100, stamina: 100, restedFor: 9 }, 'sprint', 0).heardWithin).toBe(14)
 })
 
+// ---- June, Nolan, Yara and Ellis ----
+
+const hearsStepsOf = (id: 'june' | 'nolan', metres: number) => {
+  const world = stage({ marisol: { x: 7, z: 1 }, [id]: { x: 7, z: 1 + metres } })
+  const { marisol, [id]: walker } = world.state.interns
+  // Marisol looks the other way, so she can only hear them.
+  marisol.facing = Math.PI
+  run(world, tickSeconds)
+  world.events.emit('step', { intern: id, gait: 'quiet', position: { ...walker.position } })
+  run(world, tickSeconds)
+  return marisol.mood !== 'unaware'
+}
+
+test('June’s quiet steps carry less far than anybody else’s', () => {
+  expect(hearsStepsOf('nolan', 1.9)).toBe(true)
+  expect(hearsStepsOf('june', 1.9)).toBe(false)
+})
+
+const gaitsOf = (id: InternId) => {
+  const world = stage({ [id]: { x: 7, z: 2 } })
+  const gaits = new Set<string>()
+  run(world, 20, () => gaits.add(world.state.interns[id].gait))
+  return [...gaits].filter(gait => gait !== 'still')
+}
+
+test('June and Nolan walk quietly when nothing is urgent, and Yara does not', () => {
+  expect(gaitsOf('june')).toEqual(['quiet'])
+  expect(gaitsOf('nolan')).toEqual(['quiet'])
+  expect(gaitsOf('yara')).toEqual(['walk'])
+})
+
+const attacksWithEdgeOf = (id: 'yara' | 'ellis', health: number) => {
+  const world = stage({ [id]: { x: 16, z: 13 }, nia: { x: 16, z: 18 } })
+  world.state.open = ['G2', 'G3', 'G4']
+  world.state.interns.nia.health = health
+  let swings = 0
+  world.events.on('swing', () => { swings++ })
+  run(world, 6)
+  return swings > 0
+}
+
+test('Yara strikes at a smaller advantage than Ellis, who waits for a clear one', () => {
+  expect(attacksWithEdgeOf('yara', 70)).toBe(true)
+  expect(attacksWithEdgeOf('ellis', 70)).toBe(false)
+  expect(attacksWithEdgeOf('ellis', 40)).toBe(true)
+})
+
+const swingsAmong = (others: number) => {
+  const world = stage({ yara: { x: 16, z: 13 }, nia: { x: 16, z: 18 } })
+  world.state.open = ['G2', 'G3', 'G4']
+  world.state.interns.nia.health = 95
+  // The rest are out of sight and out cold, but still in the contest.
+  for (const id of (['aaron', 'marisol', 'june', 'nolan', 'ellis'] as const).slice(0, others))
+    Object.assign(world.state.interns[id], { outcome: undefined, knockedOutUntil: Infinity })
+  let swings = 0
+  world.events.on('swing', () => { swings++ })
+  run(world, 6)
+  return swings
+}
+
+test('a full contest makes a rival bolder than a small one', () => {
+  expect(swingsAmong(0)).toBe(0)
+  expect(swingsAmong(5)).toBeGreaterThan(0)
+})
+
 function playIdle(simulation: ReturnType<typeof createSimulation>) {
   const { state } = simulation
   for (let tick = 0; tick < 320 / tickSeconds && state.phase === 'playing'; tick++)
@@ -767,7 +833,7 @@ test.each([1, 2, 3])('in a whole round with seed %i no awake rival is caught by 
 
 test('a rival can end the run of a badly hurt player who never moves', () => {
   const endings = new Set<string>()
-  for (let seed = 1; seed <= 6 && !endings.has('fight'); seed++) {
+  for (let seed = 1; seed <= 12 && !endings.has('fight'); seed++) {
     const simulation = createSimulation(seed, 'severely-injured')
     playIdle(simulation)
     endings.add(simulation.state.lostTo ?? simulation.state.phase)

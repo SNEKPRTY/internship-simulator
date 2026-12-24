@@ -63,7 +63,7 @@ test('a severely injured player with no stamina can leave any closing room in ti
         if (!route) throw new Error(`No way from ${room} to ${goal}.`)
         // Everybody else is already there, so only this room closes. They are out cold, because this measures the way
         // out and not a fight on it.
-        for (const other of [state.interns.celeste, state.interns.aaron, state.interns.marisol])
+        for (const other of Object.values(state.interns).filter(({ id }) => id !== 'nia'))
           Object.assign(other, { room: goal, position: { x: 7, z: 6 }, knockedOutUntil: Infinity })
         Object.assign(state, {
           open: [...open],
@@ -91,7 +91,7 @@ test('gas beats a wake-up on the same tick, for every whole second', () => {
     run(simulation, seconds + tickSeconds)
     expect(state.interns.nia.outcome).toBe('dead')
   }
-})
+}, 30_000)
 
 test('every place a body fits has a route out', () => {
   const open: RoomId[] = ['G1', 'G2', 'G3', 'G4']

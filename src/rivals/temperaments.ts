@@ -37,6 +37,21 @@ export type Temperament = {
   leavesBelow: number
   /** What they pick up to fight with, the best first. */
   weapons: readonly Item[]
+  /** The advantage an opportunist waits for before striking. */
+  edgeWanted: number
+  /** Moves quietly whenever there is no hurry. */
+  sneaks: boolean
+  offersTruces: boolean
+  /** Asks a Nia they follow for what she holds, or for the room. */
+  makesDemands: boolean
+  /** Breaks a truce once the partner is this many points of health behind. */
+  betraysAt: number
+  /** Tells whoever is near in a closing room to leave. */
+  warns: boolean
+  /** Believes an accusation from somebody else. The others want to have seen it. */
+  believesClaims: boolean
+  /** Speaks up when somebody else is blamed for their knockout. */
+  ownsUp: boolean
   /** How likely they put their hands up when they are badly hurt and hit again. */
   yieldShare: number
   /** How likely they let go of somebody who has nothing to hand over. */
@@ -44,9 +59,12 @@ export type Temperament = {
   lines: Record<Line, readonly string[]>
 }
 
+const plain = { makesDemands: false, edgeWanted: 0.25, sneaks: false, offersTruces: false, betraysAt: Infinity, warns: false, believesClaims: true, ownsUp: false } as const
+
 export const temperaments: Record<RivalId, Temperament> = {
   // Ruthless. She looks for leverage, takes supplies first and strikes when the odds suit her.
   celeste: {
+    ...plain, offersTruces: true, makesDemands: true, betraysAt: 25,
     attitude: 'opportunist', ear: 1, noticesIn: 0.7, pause: 0.6, investigates: true, searchSeconds: 8,
     lingers: [2, 4], leavesWith: 6, wantsHealBelow: 101, usesHealBelow: 45, retreatsBelow: 25,
     secondsBetweenStrikes: 1.7, chaseSeconds: 7, heavyShare: 0.4, evadeShare: 0.35, finishesEarly: true, weapons: ['pistol', 'umbrella', 'stapler'], yieldShare: 0.4, mercyShare: 0.35, temptedShare: 0.25, leavesBelow: 45,
@@ -65,6 +83,7 @@ export const temperaments: Record<RivalId, Temperament> = {
   },
   // Defensive. He listens, keeps his distance and only hits back.
   aaron: {
+    ...plain,
     attitude: 'avoider', ear: 1.25, noticesIn: 0.55, pause: 1.4, investigates: false, searchSeconds: 0,
     lingers: [5, 9], leavesWith: 16, wantsHealBelow: 80, usesHealBelow: 60, retreatsBelow: 40,
     secondsBetweenStrikes: 2, chaseSeconds: 3, heavyShare: 0.1, evadeShare: 0.75, finishesEarly: false, weapons: ['umbrella'], yieldShare: 0.8, mercyShare: 1, temptedShare: 0.5, leavesBelow: 60,
@@ -83,6 +102,7 @@ export const temperaments: Record<RivalId, Temperament> = {
   },
   // Loyal. She checks on every noise, and whoever hurts her or somebody near her answers for it.
   marisol: {
+    ...plain, offersTruces: true, warns: true,
     attitude: 'neighbour', ear: 1.1, noticesIn: 0.8, pause: 0.9, investigates: true, searchSeconds: 7,
     lingers: [3, 6], leavesWith: 11, wantsHealBelow: 70, usesHealBelow: 55, retreatsBelow: 20,
     secondsBetweenStrikes: 1.9, chaseSeconds: 6, heavyShare: 0.25, evadeShare: 0.45, finishesEarly: false, weapons: ['stapler', 'umbrella'], yieldShare: 0.4, mercyShare: 0.9, temptedShare: 0.15, leavesBelow: 30,
@@ -97,6 +117,82 @@ export const temperaments: Record<RivalId, Temperament> = {
       last: ['Marisol: I’m sorry, Nia. There aren’t places for all of us.'],
       spares: ['Marisol: We’re even. Stay down.'],
       fight: ['Marisol: You don’t get to do that.', 'Marisol: This ends now.'],
+    },
+  },
+  // Deferential. She moves quietly, waits a search out, warns people and only believes what somebody saw.
+  june: {
+    ...plain, sneaks: true, warns: true, believesClaims: false,
+    attitude: 'avoider', ear: 1.15, noticesIn: 0.6, pause: 4, investigates: false, searchSeconds: 0,
+    lingers: [6, 11], leavesWith: 20, wantsHealBelow: 75, usesHealBelow: 55, retreatsBelow: 45,
+    secondsBetweenStrikes: 2.2, chaseSeconds: 3, heavyShare: 0.05, evadeShare: 0.6, finishesEarly: false, weapons: ['umbrella'], yieldShare: 0.75, mercyShare: 1, temptedShare: 0.4, leavesBelow: 50,
+    lines: {
+      noticed: ['June: Sorry. I’ll go another way.', 'June: I didn’t mean to be in your way.'],
+      heard: ['June: Is this room taken?', 'June: I can wait.', 'June: Did somebody say something?'],
+      yields: ['June: I yield. Please.', 'June: That’s enough. I’m asking you.'],
+      mercy: ['June: Go ahead. I’ll wait.', 'June: I won’t follow you.'],
+      refuses: ['June: I waited for you to stop.', 'June: I wrote down what you did.'],
+      avenges: ['June: You hurt people. I saw enough.'],
+      guards: ['June: Please wait. We should all get a chance.'],
+      last: ['June: I’m sorry. I have to stand here now.'],
+      spares: ['June: I’m sorry. Please stay there until I’ve gone.'],
+      fight: ['June: Please stop. I’m asking you.', 'June: I will write this down.'],
+    },
+  },
+  // Ruthless. He stalks people quietly, plans his way out early and puts his name to what he does.
+  nolan: {
+    ...plain, sneaks: true, ownsUp: true, edgeWanted: 0.3,
+    attitude: 'opportunist', ear: 1.1, noticesIn: 0.55, pause: 0.8, investigates: true, searchSeconds: 8,
+    lingers: [3, 7], leavesWith: 18, wantsHealBelow: 70, usesHealBelow: 50, retreatsBelow: 35,
+    secondsBetweenStrikes: 2, chaseSeconds: 4, heavyShare: 0.5, evadeShare: 0.45, finishesEarly: true, weapons: ['pistol', 'stapler'], yieldShare: 0.3, mercyShare: 0.5, temptedShare: 0.35, leavesBelow: 45,
+    lines: {
+      noticed: ['Nolan: I saw you first.', 'Nolan: You picked the wrong door.'],
+      heard: ['Nolan: Somebody’s there.', 'Nolan: Whose footsteps are those?', 'Nolan: Say your name.'],
+      yields: ['Nolan: Your win. Put your name to it.', 'Nolan: Fine. I yield.'],
+      mercy: ['Nolan: Walk. Remember who let you.', 'Nolan: Go. I decided that.'],
+      refuses: ['Nolan: No. This one is mine to finish.', 'Nolan: You don’t get to choose this one.'],
+      avenges: ['Nolan: You did this. I’m putting my name to it.'],
+      guards: ['Nolan: Nobody leaves before me.'],
+      last: ['Nolan: Last room. I choose who leaves it.'],
+      spares: ['Nolan: I put you down. Remember that.'],
+      fight: ['Nolan: This one’s my call.', 'Nolan: Remember who did this.'],
+    },
+  },
+  // Ruthless. She wants clear terms, keeps every truce she offers, and presses hard in close fights.
+  yara: {
+    ...plain, offersTruces: true, edgeWanted: 0.2,
+    attitude: 'opportunist', ear: 0.95, noticesIn: 0.75, pause: 0.5, investigates: true, searchSeconds: 6,
+    lingers: [2, 5], leavesWith: 9, wantsHealBelow: 65, usesHealBelow: 40, retreatsBelow: 20,
+    secondsBetweenStrikes: 1.5, chaseSeconds: 5, heavyShare: 0.15, evadeShare: 0.4, finishesEarly: false, weapons: ['stapler', 'umbrella'], yieldShare: 0.3, mercyShare: 0.7, temptedShare: 0.2, leavesBelow: 30,
+    lines: {
+      noticed: ['Yara: State your terms.', 'Yara: Talk fast.'],
+      heard: ['Yara: Come out or keep walking.', 'Yara: I know you’re there.', 'Yara: Which is it, talk or fight?'],
+      yields: ['Yara: Terms. I yield.', 'Yara: All right. You win.'],
+      mercy: ['Yara: Terms accepted. Go.', 'Yara: Deal. Hands down.'],
+      refuses: ['Yara: Those terms are no good.', 'Yara: No deal.'],
+      avenges: ['Yara: You broke terms. Now you pay.'],
+      guards: ['Yara: That exit wasn’t in the deal.'],
+      last: ['Yara: No terms left, Nia. There aren’t places for all of us.'],
+      spares: ['Yara: That settles it. Stay down.'],
+      fight: ['Yara: No deal, then.', 'Yara: You had your chance.'],
+    },
+  },
+  // Ruthless. He checks everything himself and buys safety with facts instead of blows.
+  ellis: {
+    ...plain, offersTruces: true, edgeWanted: 0.5, believesClaims: false,
+    attitude: 'opportunist', ear: 1.05, noticesIn: 0.65, pause: 1, investigates: true, searchSeconds: 10,
+    lingers: [2, 5], leavesWith: 13, wantsHealBelow: 85, usesHealBelow: 50, retreatsBelow: 35,
+    secondsBetweenStrikes: 1.9, chaseSeconds: 4, heavyShare: 0.25, evadeShare: 0.4, finishesEarly: false, weapons: ['pistol', 'umbrella'], yieldShare: 0.5, mercyShare: 0.55, temptedShare: 0.3, leavesBelow: 45,
+    lines: {
+      noticed: ['Ellis: What do you know?', 'Ellis: Let’s compare notes.'],
+      heard: ['Ellis: I’ll check that myself.', 'Ellis: What was that?', 'Ellis: That came from over there.'],
+      yields: ['Ellis: I know when I’m beaten.', 'Ellis: I’ve seen enough. I yield.'],
+      mercy: ['Ellis: That checks out. Go.', 'Ellis: Fine. I believe you.'],
+      refuses: ['Ellis: That doesn’t add up.', 'Ellis: I don’t believe that.'],
+      avenges: ['Ellis: I worked out it was you.'],
+      guards: ['Ellis: I knew there was another way out. Move.'],
+      last: ['Ellis: I’ve counted the places. There isn’t one for you.'],
+      spares: ['Ellis: That proves my point. Stay down.'],
+      fight: ['Ellis: I can win this on my own.', 'Ellis: I worked this out myself.'],
     },
   },
 }

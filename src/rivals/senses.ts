@@ -12,6 +12,8 @@ import type { Mind } from './mind.ts'
 import { temperaments, type RivalId } from './temperaments.ts'
 
 export const senseRules = {
+  /** June's quiet steps carry this share of anybody else's, at the same health. */
+  junesQuietShare: 0.5,
   swingHeardWithin: 5, knockoutHeardWithin: 7,
   quietShare: 0.6, sprintShare: 1.6,
   glimpse: 0.35, forgetsIn: 2,
@@ -71,7 +73,8 @@ export function listen(world: World): Heard {
   return now
 }
 
-const footstepRadius = (intern: Intern, gait: Gait) => move({ ...intern, restedFor: 0 }, gait, 0).heardWithin
+const footstepRadius = (intern: Intern, gait: Gait) =>
+  move({ ...intern, restedFor: 0 }, gait, 0).heardWithin * (intern.id === 'june' && gait === 'quiet' ? senseRules.junesQuietShare : 1)
 
 /** What one look tells about somebody. */
 const glance = (other: Intern) => ({

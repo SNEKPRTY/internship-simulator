@@ -175,7 +175,11 @@ function stayInPocket({ world, rival, mind, seconds }: Turn): boolean {
 function noticeExits({ world, rival, mind, temperament }: Turn) {
   for (const exit of world.state.exits ?? [])
     if (!mind.exits.has(exit.room) && canNoticeExit(world, rival, exit)) {
-      if (!mind.exits.size) mind.isTempted = world.random() < temperament.temptedShare
+      if (!mind.exits.size) {
+        // Every rival who leaves takes a place, so a bigger crowd holds back more.
+        const rivals = internsOf(world).filter(({ id, outcome }) => id !== 'nia' && !outcome).length
+        mind.isTempted = world.random() < temperament.temptedShare * Math.min(1, 3 / rivals)
+      }
       mind.exits.set(exit.room, exit.position)
     }
 }
@@ -273,7 +277,7 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
   if (contact.isDown) {
     if (metres > combatRules.finishers.reach * 0.7) return goTo(world, rival, mind, contact.position, 'walk', seconds, 0.6) !== 'blocked'
     stand(world, rival, seconds, contact.position)
-    if (mind.standsOver?.id !== id) {
+    if (mind.standsOver?.id !== id || now - mind.standsOver.decidesAt > actRules.hesitates[1]) {
       const [least, most] = actRules.hesitates
       mind.standsOver = { id, decidesAt: now + least + world.random() * (most - least) }
     }
@@ -401,7 +405,7 @@ function checkLead(turn: Turn): boolean {
     return true
   }
   if (lead.stage === 'go') {
-    const gait = (lead.isUrgent && rival.stamina > 15) || (lead.from === 'lost sight' && rival.stamina > 60) ? 'sprint' : 'walk'
+    const gait = (lead.isUrgent && rival.stamina > 15) || (lead.from === 'lost sight' && rival.stamina > 60) ? 'sprint' : unhurried(turn)
     const step = goTo(world, rival, mind, lead.at, gait, seconds, 0.8)
     if (step === 'blocked') mind.lead = undefined
     else if (step === 'there') Object.assign(lead, { stage: 'search', until: now + temperament.searchSeconds })
@@ -450,6 +454,9 @@ function runErrand({ world, rival, mind, seconds }: Turn): boolean {
 /** Whoever waits for Nia's answer does not wander off after a noise. */
 const isMakingOffer = ({ world: { state: { offer } }, rival }: Turn) => offer.state === 'open' && offer.terms?.offeredBy === rival.id
 
+/** How they move when nothing is urgent. */
+const unhurried = ({ temperament }: Turn) => (temperament.sneaks ? 'quiet' : 'walk')
+
 function glance({ world, rival, mind, seconds }: Turn) {
   const { now } = world.state
   if (!mind.glance || now >= mind.glance.until) {
@@ -464,7 +471,7 @@ function glance({ world, rival, mind, seconds }: Turn) {
 function shadow(turn: Turn, { contact }: Focus): boolean {
   const { world, rival, mind, seconds } = turn
   if (distance(rival.position, contact.position) > actRules.followsAt)
-    return goTo(world, rival, mind, contact.position, 'walk', seconds, actRules.followsAt) !== 'blocked'
+    return goTo(world, rival, mind, contact.position, unhurried(turn), seconds, actRules.followsAt) !== 'blocked'
   stand(world, rival, seconds, contact.position)
   return true
 }
@@ -493,7 +500,7 @@ function stroll(turn: Turn) {
   }
   const plan = mind.stroll
   if (plan.staysUntil === undefined) {
-    if (goTo(world, rival, mind, plan.at, 'walk', seconds) === 'moving') return
+    if (goTo(world, rival, mind, plan.at, unhurried(turn), seconds) === 'moving') return
     const [shortest, longest] = temperament.lingers
     plan.staysUntil = now + shortest + world.random() * (longest - shortest)
   }

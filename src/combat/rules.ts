@@ -1,7 +1,8 @@
 /** Every number in a fight. These are first guesses for playtests. Seconds, metres and points of health or stamina. */
 export const combatRules = {
   /** `landsAfter` is the wind-up. The attacker cannot do anything else until `seconds` have passed. */
-  light: { damage: 14, stamina: 9, reach: 1.6, landsAfter: 0.2, seconds: 0.6, staggers: 0.25 },
+  /** Yara is free again this long after a light attack lands. Her misses recover like anybody's. */
+  light: { yarasRecovery: 0.12, damage: 14, stamina: 9, reach: 1.6, landsAfter: 0.2, seconds: 0.6, staggers: 0.25 },
   heavy: { damage: 34, stamina: 30, reach: 1.9, landsAfter: 0.55, seconds: 1.15, staggers: 0.5 },
   /** Without the stamina for a light attack, somebody still makes one, but it takes this many times as long. */
   tiredPace: 1.8,

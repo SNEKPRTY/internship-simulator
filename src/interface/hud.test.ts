@@ -83,6 +83,7 @@ test('a blow shows who struck for a moment, in both directions', () => {
 test('only somebody who is looking at the player counts as watching', () => {
   const state = roundAt(1)
   const { nia, aaron } = state.interns
+  for (const { id } of Object.values(state.interns)) if (id !== 'nia' && id !== 'aaron') state.interns[id].mood = 'unaware'
   aaron.position = { x: nia.position.x, z: nia.position.z - 1.8 }
   Object.assign(aaron, { mood: 'confirmed', facing: 0 })
   // Standing still would let the furniture between them hide her.

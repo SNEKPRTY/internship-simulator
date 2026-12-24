@@ -33,7 +33,7 @@ export type Demand = { item?: Item; room: RoomId; until: number; healthThen: num
 export function press(world: World, rival: Intern, mind: Mind, temperament: Temperament, focus: Focus | undefined, seconds: number): boolean {
   const { state } = world
   const { now, open, interns: { nia } } = state
-  if (temperament.attitude !== 'opportunist') return false
+  if (!temperament.makesDemands) return false
   if (mind.demand) return awaitAnswer(world, rival, mind, mind.demand, focus, seconds)
   if (mind.pressing?.open !== open.length) {
     const [least, most] = demandRules.comesAfterSeal

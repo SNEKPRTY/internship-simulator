@@ -8,6 +8,8 @@ import { openFollowCamera } from './camera.ts'
 
 const { state } = createSimulation(1, 'normal')
 const { nia } = state.interns
+// June starts beside the door that these walks go through, and the camera steps aside for people. That has its own tests.
+state.interns.june.position = { x: 23, z: 23 }
 const barriers = barriersFor(state.open)
 const boxes = [...walls.map(bounds => ({ bounds, height: 9 })), ...solids]
 
