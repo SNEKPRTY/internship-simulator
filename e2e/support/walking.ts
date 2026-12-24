@@ -2,7 +2,7 @@ import { toWorld } from '../../src/interface/controls.ts'
 import { chooseClosingRooms } from '../../src/lockout/lockout.ts'
 import type { RoomId } from '../../src/office/office.ts'
 import { findPath, pathLength } from '../../src/simulation/navigation.ts'
-import { rooms } from '../../src/simulation/geometry.ts'
+import { onMapOf, rooms } from '../../src/simulation/geometry.ts'
 import { direction, distance, facingOf } from '../../src/simulation/points.ts'
 import { createSimulation } from '../../src/simulation/simulation.ts'
 import { idleInput, tickSeconds, type GameState, type Point, type StartKind } from '../../src/simulation/types.ts'
@@ -58,7 +58,7 @@ function keysTo({ interns, open }: GameState, goal: Point | undefined, yaw = 0):
   if (!goal || distance(position, goal) < 0.4) return []
   const next = findPath(position, goal, open)?.[0]
   if (!next) return []
-  const { x, z } = direction(position, next)
+  const { x, z } = direction(position, onMapOf(position, next))
   return keysTowards({ x: x * Math.cos(yaw) - z * Math.sin(yaw), z: x * Math.sin(yaw) + z * Math.cos(yaw) })
 }
 

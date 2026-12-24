@@ -8,6 +8,8 @@ import { watchersOfNia } from '../simulation/awareness.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
 import type { GameState, Intern, InternId, Point, Prompt } from '../simulation/types.ts'
 
+const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })
+
 export type RoomState = 'open' | 'closing' | 'sealed'
 
 export type Hud = {
@@ -109,7 +111,7 @@ export function readHud(state: GameState): Hud {
     internsLeft: interns.filter(intern => !intern.outcome).length,
     placesLeft: state.slots,
     closing: warning && {
-      rooms: warning.closing.map(room => roomNames[room]).join(' and '),
+      rooms: listed.format(warning.closing.map(room => roomNames[room])),
       seconds: Math.max(0, Math.ceil(warning.sealsAt - state.now)),
       inside: isClosing(nia.room),
       next: next && roomNames[next],

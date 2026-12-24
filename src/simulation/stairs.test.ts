@@ -145,3 +145,21 @@ test('nothing stands in the way onto a stair', () => {
       expect(pathLength(from, findPath(from, goal, open)!)).toBeLessThan(25)
     }
 })
+
+test('a path never turns back at the middle of a stair, however close to it somebody stands', () => {
+  for (const { between: [lower, upper], foot, head } of flights) {
+    const [z, bottom, top] = [(foot.minZ + foot.maxZ) / 2, middleOf(foot).x, onMapOf(middleOf(foot), middleOf(head)).x]
+    const middle = (bottom + top) / 2
+    for (let away = 0.01; away < 0.4; away += 0.01) {
+      // Both come off the stair the way they face, on the half that is their own floor's map.
+      const down = findPath({ x: middle - away, z }, { x: bottom - 0.65, z }, [lower, upper])!
+      expect(down[0]!.x).toBeLessThan(middle)
+      const above = onMapOf(middleOf(head), { x: middle + away, z })
+      const up = findPath(above, { x: head.maxX + 0.5, z }, [lower, upper])!
+      expect(up[0]!.x).toBeGreaterThan(onMapOf(middleOf(head), { x: middle, z }).x)
+    }
+  }
+  // In the lobby, just off the way down from the gallery.
+  expect(findPath({ x: 9.05, z: 10.8 }, { x: 7, z: 6 }, ['G1', 'U1'])![0]!.x).toBeLessThan(9.05)
+})
+const middleOf = ({ minX, maxX, minZ, maxZ }: { minX: number; maxX: number; minZ: number; maxZ: number }) => ({ x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 })

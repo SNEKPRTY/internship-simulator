@@ -63,7 +63,10 @@ function nearestFreeCell(point: Point, grid: Uint8Array): number | undefined {
     for (let x = Math.max(0, column - 4); x <= Math.min(columns - 1, column + 4); x++) {
       const cell = z * columns + x
       if (!grid[cell]) continue
-      const metres = distance(point, centreOf(cell))
+      const centre = centreOf(cell)
+      // Past the middle of a stair, the same place on this map belongs to another flight, and would send them back.
+      if (isBySeam[cell] && crossSeam(point, centre, roomIds) !== centre) continue
+      const metres = distance(point, centre)
       if (!best || metres < best.metres) best = { cell, metres }
     }
   return best?.cell

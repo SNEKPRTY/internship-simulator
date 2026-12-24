@@ -1,6 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test'
 import type { TestHook } from '../../src/interface/test-hook.ts'
 import { roomIds, roomNames, type RoomId } from '../../src/office/office.ts'
+import { onMapOf } from '../../src/simulation/geometry.ts'
 import { findPath } from '../../src/simulation/navigation.ts'
 import { direction, distance } from '../../src/simulation/points.ts'
 import { createSimulation } from '../../src/simulation/simulation.ts'
@@ -120,7 +121,7 @@ export class Game {
       const next = findPath(state.interns.nia.position, goal, state.open)?.[0]
       if (!next) throw new Error('There is no open way there.')
       // oxlint-disable-next-line no-await-in-loop -- Each step depends on the one before it.
-      await this.hold(keysTowards(direction(state.interns.nia.position, next)))
+      await this.hold(keysTowards(direction(state.interns.nia.position, onMapOf(state.interns.nia.position, next))))
       // oxlint-disable-next-line no-await-in-loop -- Each step depends on the one before it.
       state = await this.advance(stepMilliseconds)
     }
