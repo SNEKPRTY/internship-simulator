@@ -49,12 +49,13 @@ Each rival runs through the same steps every tick: `senses.ts` updates what they
 
 A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what that rival perceived. Do not read another intern's position in a decision unless a contact, a sound or a blow gave it to them.
 
-`dealings.ts` is what they say to each other and to Nia: truces until the next room shuts, a warning about a closing room, blame for whoever stands over a body, and a witness who puts it right. It writes only `regards`, and it never replaces a regard that a story scene set.
+`dealings.ts` is what they say to each other and to Nia: truces until the next room shuts, a warning about a closing room, blame for whoever stands over a body, and a witness, or the victim once awake, who puts it right. It writes only `regards`, and it never replaces a regard that a story scene set.
 
 These limits are our own choices, not the design's:
 
 - Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time.
 - A rival gives up a chase after a few seconds, and leaves the first person they knock out time to wake and go.
+- Before the final stand nobody attacks an equal without a reason, so hiding and stepping aside stays worth it. In the final stand, somebody they saw swing comes before somebody who kept their hands down.
 - They hesitate over somebody who is down before a finisher starts. Only Celeste uses one before the final pocket shrinks.
 
 ## View
