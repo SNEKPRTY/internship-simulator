@@ -2,7 +2,7 @@ import { barriersFor, crossSeam, keepClear, roomOf } from '../simulation/geometr
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
-import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
+import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger, type Aim } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
 import { refuseSurrender } from './surrender.ts'
@@ -11,21 +11,38 @@ import { refuseSurrender } from './surrender.ts'
 const cones = { aim: -0.2, land: 0.5 } as const
 /** Turn to somebody slightly out of reach too, since they may be stepping in. */
 const aimBeyondReach = 0.6
+/** How far out of reach somebody still counts as whoever the swing was meant for. */
+const tellsMissWithin = 1.5
 
-/** Start an attack. Returns false when the attacker is busy or down, or too tired for a heavy one. */
-export function strike(world: World, attacker: Intern, heavy: boolean): boolean {
+/** Tapping gets slower: each light attack that follows on at once counts towards the row. */
+function paceOf(attacker: Intern, now: number, seconds: number): number {
+  const { quick, endsAfter, pace } = combatRules.chain
+  const fighter = fighterOf(attacker)
+  const { chain } = fighter
+  const inRow = chain && now - chain.endsAt < endsAfter ? chain.length + 1 : 1
+  const slowed = inRow > quick ? pace : 1
+  fighter.chain = { length: inRow, endsAt: now + seconds * slowed }
+  return slowed
+}
+
+/** Nothing to say when nobody was near enough to be the target. */
+function whyMissed(world: World, attacker: Intern, reach: number): 'out of reach' | 'missed' | undefined {
+  if (opponentInReach(world, attacker, reach, -1)) return 'missed'
+  return opponentInReach(world, attacker, reach + tellsMissWithin, cones.land) && 'out of reach'
+}
+
+/** Start an attack. Without an `aim` it goes to the nearest opponent. Returns false when the attacker is busy, down or too tired. */
+export function strike(world: World, attacker: Intern, heavy: boolean, aim?: Aim): boolean {
   const rules = heavy ? combatRules.heavy : combatRules.light
-  const isTired = attacker.stamina < rules.stamina
-  if (!canAct(attacker) || isBusy(world, attacker) || (heavy && isTired)) return false
+  if (!canAct(attacker) || isBusy(world, attacker) || attacker.stamina < rules.stamina) return false
   interrupt(world, attacker)
   const { now } = world.state
-  const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim)
+  const target = opponentInReach(world, attacker, rules.reach + aimBeyondReach, cones.aim, aim)
   if (target) attacker.facing = facingOf(direction(attacker.position, target.position))
-  const pace = isTired ? combatRules.tiredPace : 1
-  attacker.stamina = Math.max(0, attacker.stamina - rules.stamina)
-  attacker.attackingUntil = now + rules.seconds * pace
-  attacker.attack = { heavy, landsAt: now + rules.landsAfter * pace }
-  fighterOf(attacker).isBlowDue = true
+  attacker.stamina -= rules.stamina
+  attacker.attackingUntil = now + rules.seconds * (heavy ? 1 : paceOf(attacker, now, rules.seconds))
+  attacker.attack = { heavy, landsAt: now + rules.landsAfter }
+  Object.assign(fighterOf(attacker), { isBlowDue: true, aim })
   world.events.emit('swing', { intern: attacker.id, heavy })
   return true
 }
@@ -98,8 +115,10 @@ export function continueStrikes(world: World, seconds: number): void {
     if (!attack || !fighter.isBlowDue || attack.landsAt > world.state.now) return []
     fighter.isBlowDue = false
     const { reach } = attack.heavy ? combatRules.heavy : combatRules.light
-    const target = opponentInReach(world, attacker, reach, cones.land)
+    const target = opponentInReach(world, attacker, reach, cones.land, fighter.aim)
     if (target) return [{ attacker, target, heavy: attack.heavy }]
+    const why = whyMissed(world, attacker, reach)
+    if (why) attacker.lastMiss = { at: world.state.now, why }
     world.events.emit('miss', { intern: attacker.id, heavy: attack.heavy })
     return []
   })

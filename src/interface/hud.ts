@@ -33,6 +33,8 @@ export type Hud = {
   hitBy?: { id: InternId; from: Point; at: number }
   /** The last blow the player landed, for a moment after it. */
   struck?: { id: InternId; at: number }
+  /** Why Nia's last swing hit nobody, for a moment after it. */
+  missed?: 'out of reach' | 'missed'
   prompt?: Prompt
   /** From 0 to 1, how much of the wait for an answer to Nia's surrender has passed. */
   handsUp?: number
@@ -58,6 +60,7 @@ function readSlots(nia: Intern): Hud['slots'] {
 const cueSeconds = 1.5
 /** How long somebody who traded a blow with Nia still counts as attacking her. */
 const angerSeconds = 6
+const missSeconds = 0.8
 
 function readWatcher(state: GameState): Hud['watcher'] {
   const { nia } = state.interns
@@ -113,6 +116,7 @@ export function readHud(state: GameState): Hud {
     isTrapped: !state.open.includes(nia.room),
     hitBy: isRecent(nia) ? { id: nia.lastHit!.by, from: { ...state.interns[nia.lastHit!.by].position }, at: nia.lastHit!.at } : undefined,
     struck: struck && { id: struck.id, at: struck.lastHit!.at },
+    missed: nia.lastMiss && state.now - nia.lastMiss.at < missSeconds && nia.lastMiss.at > (struck?.lastHit!.at ?? -1) ? nia.lastMiss.why : undefined,
     prompt: state.prompt && { ...state.prompt },
     handsUp: nia.surrender && Math.min(1, (state.now - nia.surrender.since) / combatRules.surrender.waits),
     reading: state.reading && { text: state.reading.text, isFresh: state.reading.secondsAgo !== undefined },

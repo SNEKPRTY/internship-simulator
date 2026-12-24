@@ -144,3 +144,27 @@ test('a rival who accepts a surrender leaves Nia alone, whatever came before it'
     }
   expect(accepted).toBeGreaterThan(20)
 })
+
+test('Celeste fights Aaron without hitting Nia, whom she has let go, when Nia stands between them', () => {
+  let blows = 0
+  for (const seed of seeds) {
+    const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16.2, z: 13.7 }, aaron: { x: 16, z: 14.2 } }, seed)
+    const { nia, celeste, aaron } = world.state.interns
+    const mind = mindOf(celeste, world.state.now)
+    const hold = () => {
+      Object.assign(celeste, { position: { x: 16, z: 13 }, facing: facing.south })
+      Object.assign(nia, { position: { x: 16.2, z: 13.7 }, facing: facing.south })
+      Object.assign(aaron, { position: { x: 16, z: 14.2 }, health: 60, knockedOutUntil: undefined })
+    }
+    const hurt: string[] = []
+    world.events.on('hit', ({ intern, by }) => { if (by === 'celeste') hurt.push(intern) })
+    run(world, tickSeconds, hold)
+    mind.peace.set('nia', 999)
+    world.events.emit('hit', { intern: 'celeste', by: 'aaron', damage: 14 })
+    run(world, 8, hold)
+    expect(hurt).not.toContain('nia')
+    expect(nia.health).toBeGreaterThan(0)
+    blows += hurt.length
+  }
+  expect(blows).toBeGreaterThan(5)
+})
