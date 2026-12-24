@@ -47,6 +47,7 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
   const { knockout } = combatRules
   const { now } = world.state
   target.health = Math.max(0, target.health - damage)
+  target.lastHit = { by: attacker.id, at: now, heavy }
   world.events.emit('hit', { intern: target.id, by: attacker.id, damage })
   if (target.health > 0) {
     stagger(world, target, staggers)
@@ -93,7 +94,9 @@ export function continueStrikes(world: World, seconds: number): void {
     fighter.isBlowDue = false
     const { reach } = attack.heavy ? combatRules.heavy : combatRules.light
     const target = opponentInReach(world, attacker, reach, cones.land)
-    return target ? [{ attacker, target, heavy: attack.heavy }] : []
+    if (target) return [{ attacker, target, heavy: attack.heavy }]
+    world.events.emit('miss', { intern: attacker.id, heavy: attack.heavy })
+    return []
   })
   for (const { attacker, target, heavy } of blows) if (canAct(target)) hit(world, attacker, target, heavy)
 }
