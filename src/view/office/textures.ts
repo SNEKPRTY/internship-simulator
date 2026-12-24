@@ -116,7 +116,7 @@ const recipes: Record<SurfaceKind, Recipe> = {
       const holes = step(0.72, 0.85, noise(u, v, 170, 170, 83))
       const damp = step(0.66, 0.9, noise(u, v, 3, 3, 85)) * layered(u, v, 6, 86)
       return {
-        tone: 0.9 + own * 0.07 - holes * 0.2 * (1 - rail) - damp * 0.3 + rail * 0.05, warmth: damp * 0.16,
+        tone: 0.9 + own * 0.07 - holes * 0.2 * (1 - rail) - damp * 0.16 + rail * 0.05, warmth: damp * 0.04,
         rough: 0.92,
       }
     },

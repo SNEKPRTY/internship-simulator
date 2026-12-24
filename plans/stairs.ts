@@ -34,8 +34,8 @@ function drawFlight(k: Kit, { x0, x1, z0, z1, walled, lower, higher, opensAt, is
 
   // On the first floor of the stair, its half without steps is behind a wall.
   if (walled || isFirst) {
-    k.box(L.cream, x0, 0.001, z0 - 0.1, x1, ceiling - skin, z0 - skin)
-    k.box(L.cream, x1 + skin, isFirst ? 0.001 : up * 0.99, z0 - 0.1, x1 + 0.1, ceiling - skin, z1 - skin)
+    k.box(L.concrete, x0, 0.001, z0 - 0.1, x1, ceiling - skin, z0 - skin)
+    k.box(L.concrete, x1 + skin, isFirst ? 0.001 : up * 0.99, z0 - 0.1, x1 + 0.1, ceiling - skin, z1 - skin)
   }
   if (!isFirst && walled) k.box(L.frame, x0, 0.001, z0 - 0.106, x1, 0.11, z0 - 0.101)
   // Halfway up stands the frame of the shutter that parts the two floors.
@@ -52,9 +52,9 @@ function drawFlight(k: Kit, { x0, x1, z0, z1, walled, lower, higher, opensAt, is
   k.at(0, 0, 0)
   k.box(L.concreteDark, opensAt, ceiling + 0.02, z0, middle - 0.4, up - 0.001, z1)
   if (walled) {
-    k.box(L.cream, x0, up + 0.001, z0 - 0.1, x1, roof - skin, z0 - skin)
-    k.box(L.cream, x0 - 0.1, up + 0.001, z0 - 0.1, x0 - skin, roof - skin, z1 - skin)
-    k.box(L.cream, middle - 0.5, up + 0.001, z0 + skin, middle - 0.4, roof - skin, z1 - skin)
+    k.box(L.concrete, x0, up + 0.001, z0 - 0.1, x1, roof - skin, z0 - skin)
+    k.box(L.concrete, x0 - 0.1, up + 0.001, z0 - 0.1, x0 - skin, roof - skin, z1 - skin)
+    k.box(L.concrete, middle - 0.5, up + 0.001, z0 + skin, middle - 0.4, roof - skin, z1 - skin)
     k.box(L.frame, x0, up + 0.001, z0 - 0.106, x1, up + 0.11, z0 - 0.101)
     glow(k, x1 - 1.4, roof - 0.4, z1 - 0.12, amber, 5)
     return

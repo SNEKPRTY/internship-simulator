@@ -34,7 +34,7 @@ export const views = [
       id: 'beyond-boardroom', region: 'upper', kind: 'interior', walkable: false,
       loop: [[sameRoom.x0, 24], [sameRoom.x1, 24], [sameRoom.x1, 24 + sameRoom.length], [sameRoom.x0, 24 + sameRoom.length]],
       floor: sameRoom.floor, ceiling: sameRoom.floor + sameRoom.ceiling, material: 'fabric',
-      wallSurface: { material: 'plaster', tint: 0xcfccc2 }, ceilingSurface: { material: 'plaster', tint: 0xaaa698 },
+      wallSurface: { material: 'concrete', tint: 0xc4beb4 }, ceilingSurface: { material: 'plaster', tint: 0xaaa698 },
       floorSurface: { material: 'fabric', tint: 0x5f5a55 },
     },
     portal: {
