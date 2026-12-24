@@ -1,0 +1,19 @@
+/** Every number in a fight. These are first guesses for playtests. Seconds, metres and points of health or stamina. */
+export const combatRules = {
+  /** `landsAfter` is the wind-up. The attacker cannot do anything else until `seconds` have passed. */
+  light: { damage: 14, stamina: 0, reach: 1.6, landsAfter: 0.15, seconds: 0.5, staggers: 0.25 },
+  heavy: { damage: 34, stamina: 30, reach: 1.9, landsAfter: 0.55, seconds: 1.15, staggers: 0.5 },
+  evade: { stamina: 22, metres: 2.4, seconds: 0.4 },
+  /** Health is `wakesWith` from the moment of the knockout. */
+  knockout: { seconds: 20, wakesWith: 25 },
+  /** `heardWithin` applies when a finisher starts and again when it is done. */
+  finishers: {
+    reach: 1.5,
+    incapacitate: { seconds: 5, heardWithin: 2.5 },
+    kill: { seconds: 2, heardWithin: 16 },
+  },
+  /** How far away a blow that lands is heard. */
+  hitHeardWithin: 9,
+} as const
+
+export type FinisherKind = 'incapacitate' | 'kill'

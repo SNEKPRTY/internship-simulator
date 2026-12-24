@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { copierPosition, roomOf } from '../simulation/geometry.ts'
 import { canHear } from '../simulation/perception.ts'
-import { createSimulation } from '../simulation/simulation.ts'
+import { createStillRound } from '../lockout/still-round.ts'
 import { idleInput, tickSeconds, type Input, type InternId, type Point, type Simulation } from '../simulation/types.ts'
 import { copierRules, runCopier } from './copier.ts'
 
@@ -19,7 +19,7 @@ const runBy = ({ state, events }: Simulation, id: InternId) =>
 const beside = { x: copierPosition.x, z: copierPosition.z - 0.9 }
 
 function atCopier() {
-  const simulation = createSimulation(7, 'normal')
+  const simulation = createStillRound(7, 'normal')
   const sounds: Point[] = []
   simulation.events.on('diversion', ({ position }) => sounds.push(position))
   place(simulation, 'nia', beside)

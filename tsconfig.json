@@ -4,5 +4,5 @@
     "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "skipLibCheck": true, "types": ["node", "bun", "vite/client", "svelte"]
   },
-  "include": ["src", "scripts", "e2e", "*.ts"]
+  "include": ["src", "plans", "scripts", "tools", "e2e", "*.ts"]
 }

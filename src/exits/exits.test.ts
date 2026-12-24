@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { contractions } from '../lockout/schedule.ts'
 import { exitSockets, internRadius, barriersFor, roomOf, rooms } from '../simulation/geometry.ts'
 import { findPath } from '../simulation/navigation.ts'
-import { createSimulation } from '../simulation/simulation.ts'
+import { createStillRound } from '../lockout/still-round.ts'
 import { idleInput, tickSeconds, type HiddenExit, type Input, type InternId, type Point, type Simulation } from '../simulation/types.ts'
 import { roomIds, type RoomId } from '../office/office.ts'
 import { claimExit, exitRules } from './exits.ts'
@@ -23,14 +23,14 @@ const ground = roomIds.filter(room => room.startsWith('G'))
 
 /** Play until the first room has just sealed, with everybody in an open room. */
 function afterFirstLockout(seed = 7) {
-  const simulation = createSimulation(seed, 'before-warning')
-  while (!simulation.state.warning) run(simulation, tickSeconds)
-  const { retained } = simulation.state.warning
+  const simulation = createStillRound(seed, 'before-warning')
+  while (!simulation.state.warning && simulation.state.phase === 'playing') run(simulation, tickSeconds)
+  const { retained } = simulation.state.warning!
   for (const id of Object.keys(simulation.state.interns) as InternId[]) {
     const { bounds } = rooms.find(room => room.id === retained[0])!
     place(simulation, id, { x: bounds.minX + 1.2, z: bounds.minZ + 1.2 })
   }
-  while (simulation.state.warning) run(simulation, tickSeconds)
+  while (simulation.state.warning && simulation.state.phase === 'playing') run(simulation, tickSeconds)
   run(simulation, tickSeconds)
   return simulation
 }
@@ -54,7 +54,7 @@ test('every three rooms that can stay open hold two exits that anyone can walk t
 })
 
 test('no exit exists before the first room seals', () => {
-  const simulation = createSimulation(7, 'normal')
+  const simulation = createStillRound(7, 'normal')
   run(simulation, contractions[0].at + contractions[0].lead - 1)
   expect(simulation.state.exits).toBeUndefined()
 })

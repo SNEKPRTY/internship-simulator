@@ -1,18 +1,39 @@
 import { expect, test } from 'bun:test'
+import mitt from 'mitt'
+import { stepLockout } from '../lockout/schedule.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { findPath } from '../simulation/navigation.ts'
 import { add, direction, distance, scale } from '../simulation/points.ts'
-import { createSimulation } from '../simulation/simulation.ts'
-import { idleInput, tickSeconds, type Input, type InternId, type OfferChoice, type Point, type Simulation } from '../simulation/types.ts'
-import { missingFile } from './missing-file.ts'
-import { offerRules } from './offer.ts'
+import { seededRandom } from '../simulation/random.ts'
+import { startState } from '../simulation/starts.ts'
+import { idleInput, tickSeconds, type Input, type InternId, type OfferChoice, type GameEvents, type GameState, type Point, type StartKind } from '../simulation/types.ts'
+import type { World } from '../simulation/world.ts'
+import { isClockPaused, missingFile } from './missing-file.ts'
+import { offerRules, stepScene, stepStory } from './offer.ts'
 import { describeOffer } from './words.ts'
 
-const nearOffer = () => createSimulation(7, 'before-offer')
+type Simulation = { state: GameState; step(input: Input): void }
+
+/** The story and the round clock alone, so that what rivals and fights decide cannot change these tests. */
+function openStory(start: StartKind): Simulation {
+  const random = seededRandom(7)
+  const world: World = { state: startState(7, start, random), random, events: mitt<GameEvents>() }
+  return {
+    state: world.state,
+    step(input) {
+      stepScene(world, input, tickSeconds)
+      if (isClockPaused(world.state.scenes)) return
+      world.state.prompt = undefined
+      stepStory(world, input, tickSeconds)
+      stepLockout(world, input, tickSeconds)
+    },
+  }
+}
+const nearOffer = () => openStory('before-offer')
 const texts = ({ state }: Simulation) => state.notices.map(({ text }) => text)
 const put = ({ state }: Simulation, id: InternId, position: Point) => Object.assign(state.interns[id], { position, room: roomOf(position) })
 
-/** One tick, with rivals that do nothing but their errands. The real rivals have tests of their own. */
+/** One tick, with interns that do nothing but their errands. */
 function step(simulation: Simulation, input: Partial<Input> = {}) {
   simulation.step({ ...idleInput, ...input })
   const { state } = simulation
@@ -98,10 +119,18 @@ test('a memory waits while a rival is after Nia', () => {
   const simulation = throughMission()
   const { aaron } = simulation.state.interns
   aaron.mood = 'confirmed'
+  aaron.regards = { nia: 'blames' }
   wait(simulation, 6)
   expect(simulation.state.scenes.waiting).toEqual([missingFile])
   aaron.mood = 'unaware'
   wait(simulation, 1)
+  expect(isPlaying(simulation)()).toBe(true)
+})
+
+test('somebody who only watches does not hold the memory back', () => {
+  const simulation = throughMission()
+  simulation.state.interns.aaron.mood = 'confirmed'
+  wait(simulation, offerRules.sceneAfter + 0.5)
   expect(isPlaying(simulation)()).toBe(true)
 })
 
@@ -150,8 +179,10 @@ test('asking brings the real witness, and the honest account then wins the heal'
   expect(describeOffer(state)?.detail).toStartWith('Marisol says')
   choose(simulation, 'limited-account')
   expect(state.interns.nia.carrying).toEqual(['heal'])
-  expect(state.interns.celeste.regards?.nia).toBe('blames')
+  expect(state.interns.celeste.regards?.nia).toBeUndefined()
   expect(state.interns.marisol.regards?.nia).toBe('trusts')
+  wait(simulation, offerRules.headStart + 1)
+  expect(state.interns.celeste.regards?.nia).toBe('blames')
 })
 
 test('when nobody saw it, nobody comes and the offer runs out', () => {
@@ -199,7 +230,7 @@ test('Celeste stops asking after Nia keeps away', () => {
 })
 
 test('in an ordinary round Celeste goes for the heal, and only real witnesses are recorded', () => {
-  const simulation = createSimulation(7, 'normal')
+  const simulation = openStory('normal')
   const { state } = simulation
   const [heal] = state.pickups
   runUntil(simulation, () => state.interns.celeste.errand !== undefined)

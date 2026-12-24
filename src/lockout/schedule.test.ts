@@ -4,7 +4,7 @@ import { roomIds, routeTo, type RoomId } from '../office/office.ts'
 import { barriersFor, internRadius, rooms } from '../simulation/geometry.ts'
 import { findPath, pathLength } from '../simulation/navigation.ts'
 import { direction, distance } from '../simulation/points.ts'
-import { createSimulation } from '../simulation/simulation.ts'
+import { createStillRound } from './still-round.ts'
 import { idleInput, tickSeconds, type Point, type Simulation } from '../simulation/types.ts'
 import { contractions, warningRules } from './schedule.ts'
 
@@ -45,7 +45,7 @@ const closures = [ground, ...ground.map(gone => ground.filter(room => room !== g
 /** Seconds left when a severely injured, tired Nia enters the room that stays, after a slow start. */
 function reserveAfter(closure: (typeof closures)[number], lead: number, gait: Gait): number {
   const { open, closing, retained, route } = closure
-  const simulation = createSimulation(5, 'severely-injured')
+  const simulation = createStillRound(5, 'severely-injured')
   const { state } = simulation
   const goal = middleOf(route.at(-1)!)
   state.now = 1000
@@ -82,7 +82,7 @@ test('those cases close every room', () => {
 })
 
 test('the first warning comes on time and its rooms stay fixed while people move', () => {
-  const simulation = createSimulation(5, 'normal')
+  const simulation = createStillRound(5, 'normal')
   const { state } = simulation
   run(simulation, contractions[0].at - 0.5)
   expect(state.warning).toBeUndefined()
@@ -96,7 +96,7 @@ test('the first warning comes on time and its rooms stay fixed while people move
 })
 
 test('a final call comes once, and the seal is announced', () => {
-  const simulation = createSimulation(5, 'before-warning')
+  const simulation = createStillRound(5, 'before-warning')
   run(simulation, 3 + contractions[0].lead - warningRules.finalCall - 2)
   expect(texts(simulation)).toHaveLength(1)
   run(simulation, 2)

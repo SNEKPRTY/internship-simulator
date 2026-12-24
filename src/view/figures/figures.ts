@@ -1,39 +1,108 @@
 import * as THREE from 'three/webgpu'
+import { uv } from 'three/tsl'
 import type { GameState, InternId } from '../../simulation/types.ts'
+import { openHeldHeal } from '../story/held-heal.ts'
 import type { ViewPart } from '../view.ts'
+import { createMannequin, type Outfit } from './mannequin.ts'
+import { createMotionReader } from './motion.ts'
+import { openPack, type CharacterPack } from './pack.ts'
+import type { PoseInput } from './pose.ts'
+import { createSplatFigure, type Figure } from './splat-figure.ts'
 
-const jackets: Record<InternId, number> = { nia: 0x2f6f8f, celeste: 0xb0563f, aaron: 0x5f7f45, marisol: 0x8a5a9a }
+const outfits: Record<InternId, Outfit> = {
+  nia: { skin: 0x8f5434, hair: 0x211d20, jacket: 0x2f6466, trousers: 0x343136, shoes: 0x262122 },
+  celeste: { skin: 0xad6c43, hair: 0x231d20, jacket: 0x6d2a55, trousers: 0x322d33, shoes: 0x1f1b1e },
+  aaron: { skin: 0xd99a6c, hair: 0x28211f, jacket: 0xaab0ca, trousers: 0x403d3f, shoes: 0x1f1c1d },
+  marisol: { skin: 0xcf8558, hair: 0x35241f, jacket: 0xa24b49, trousers: 0x4a403e, shoes: 0x33251f },
+}
 
-/** Stand-in: capsules with a nose that shows the facing. The characters thread draws the finished figures here. */
+/** A soft spot under each intern, so they stand on the floor without a shadow map. */
+function createShadeMaterial() {
+  const material = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false })
+  material.opacityNode = uv().sub(0.5).length().mul(2).oneMinus().clamp().mul(0.5)
+  return material
+}
+
+let pack: Promise<CharacterPack | null> | undefined
+
+export type Actor = {
+  /** Stands on the floor at its own origin and faces +Z. */
+  readonly object: THREE.Group
+  update(seconds: number, input: PoseInput): void
+  /** Where a joint is, in the space the object stands in. */
+  jointAt(name: string, into: THREE.Vector3): THREE.Vector3
+  dispose(): void
+}
+
+/**
+ * One intern, for the round or for a scene. The finished interns are a private pack at `characters/`, which only
+ * protected previews serve. Everyone starts as a mannequin, and the finished figure takes over once it has loaded.
+ */
+export function openActor(id: InternId): Actor {
+  const object = new THREE.Group()
+  let figure: Figure = createMannequin(outfits[id])
+  object.add(figure.object)
+  let isOpen = true
+
+  async function finish(from: CharacterPack | null) {
+    const actor = from?.actors.get(id)
+    if (!from || !actor) return
+    const cloud = await from.load(id)
+    if (!isOpen) return
+    figure.dispose()
+    figure = createSplatFigure(actor.rig, cloud)
+    object.add(figure.object)
+  }
+  pack ??= openPack('characters/')
+  // Waiting here would hold up the round, and a missing or damaged pack must not stop it.
+  pack.then(finish).catch((error: unknown) => console.warn('Keeping the stand-in interns.', error))
+
+  return {
+    object,
+    update: (seconds, input) => figure.update(seconds, input),
+    jointAt(name, into) {
+      object.updateMatrix()
+      return into.fromArray(figure.pose.positions, figure.pose.joint(name) * 3).applyMatrix4(object.matrix)
+    },
+    dispose() {
+      isOpen = false
+      figure.dispose()
+    },
+  }
+}
+
 export async function openFigures(): Promise<ViewPart> {
   const group = new THREE.Group()
-  const body = new THREE.CapsuleGeometry(0.28, 1.1, 6, 16)
-  const nose = new THREE.BoxGeometry(0.12, 0.1, 0.2)
-  const figures = (Object.keys(jackets) as InternId[]).map(id => {
-    const material = new THREE.MeshStandardMaterial({ color: jackets[id], roughness: 0.8 })
-    const figure = new THREE.Group()
-    const [torso, face] = [new THREE.Mesh(body, material), new THREE.Mesh(nose, material)]
-    torso.position.y = 0.83
-    face.position.set(0, 1.45, 0.3)
-    figure.add(torso, face)
-    group.add(figure)
-    return { id, figure, material }
+  const shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24).rotateX(-Math.PI / 2), createShadeMaterial())
+  shade.position.y = 0.012
+  const figures = (Object.keys(outfits) as InternId[]).map(id => {
+    const actor = openActor(id)
+    actor.object.add(shade.clone())
+    group.add(actor.object)
+    return { id, actor, read: createMotionReader() }
   })
+  const heal = openHeldHeal()
+  group.add(heal.object)
+
   return {
     group,
-    update({ interns }: GameState) {
-      for (const { id, figure } of figures) {
-        const { position, facing, outcome, knockedOutUntil } = interns[id]
-        const isDown = knockedOutUntil !== undefined || outcome === 'dead' || outcome === 'incapacitated'
-        figure.visible = outcome !== 'escaped'
-        figure.position.set(position.x, isDown ? 0.3 : 0, position.z)
-        figure.rotation.set(isDown ? -Math.PI / 2 : 0, facing, 0, 'YXZ')
+    update({ interns, now }: GameState, seconds, { poses, healHeldBy }) {
+      heal.object.visible = false
+      for (const { id, actor, read } of figures) {
+        const intern = interns[id]
+        actor.object.visible = intern.outcome !== 'escaped'
+        actor.object.position.set(intern.position.x, 0, intern.position.z)
+        actor.object.rotation.y = intern.facing
+        const motion = read(intern, now, seconds)
+        actor.update(seconds, poses?.[id] ? { ...motion, pose: poses[id] } : motion)
+        if (id === healHeldBy) heal.holdBy(actor)
       }
     },
     dispose() {
-      body.dispose()
-      nose.dispose()
-      for (const { material } of figures) material.dispose()
+      for (const { actor } of figures) actor.dispose()
+      heal.dispose()
+      shade.geometry.dispose()
+      shade.material.dispose()
     },
   }
 }

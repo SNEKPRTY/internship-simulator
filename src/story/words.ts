@@ -33,7 +33,7 @@ export function describeOffer(state: GameState): OfferWords | undefined {
     'limited-account': {
       label: sawTheft(state, terms) ? `Say you saw ${offerer} take it`
         : terms.sawAccusedLeave ? `Say you only saw ${accused} leave` : `Say you did not see ${accused} take it`,
-      effect: terms.witnessHasSpoken ? `${offerer} gives in. You get the heal.` : `${offerer} keeps the heal. ${accused} may trust you.`,
+      effect: terms.witnessHasSpoken ? `You get the heal. ${offerer} will hold it against you.` : `${offerer} keeps the heal. ${accused} may trust you.`,
     },
     'ask-witness': { label: 'Ask who else saw it', effect: 'This takes time. Somebody may come.' },
     'walk-away': { label: 'Walk away', effect: `${offerer} keeps the heal.` },

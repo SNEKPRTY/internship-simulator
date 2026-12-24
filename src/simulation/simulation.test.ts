@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { barriersFor, internRadius } from './geometry.ts'
+import { barriersFor, internRadius, keepClear } from './geometry.ts'
 import { findPath } from './navigation.ts'
 import { direction, distance } from './points.ts'
 import { contractions } from '../lockout/schedule.ts'
@@ -7,8 +7,9 @@ import { routeTo, type RoomId } from '../office/office.ts'
 import { createSimulation } from './simulation.ts'
 import { idleInput, startKinds, tickSeconds, type Simulation } from './types.ts'
 
-function run({ step }: Simulation, seconds: number, input = idleInput) {
-  for (let tick = 0; tick < seconds / tickSeconds; tick++) step(input)
+/** Run on, and end every story scene at once so the clock never waits. */
+function run({ state, step }: Simulation, seconds: number, input = idleInput) {
+  for (let tick = 0; tick < seconds / tickSeconds; tick++) step({ ...input, sceneFinished: state.scenes.playing !== undefined })
 }
 
 /** Walk Nia along the public route until she is out of the closing room. */
@@ -57,9 +58,10 @@ test('a severely injured player with no stamina can leave any closing room in ti
         Object.assign(nia, { room, position: farCorners[room] })
         const route = routeTo(room, new Set([goal]), new Set(open))
         if (!route) throw new Error(`No way from ${room} to ${goal}.`)
-        // Everybody else is already there, so only this room closes.
+        // Everybody else is already there, so only this room closes. They are out cold, because this measures the way
+        // out and not a fight on it.
         for (const other of [state.interns.celeste, state.interns.aaron, state.interns.marisol])
-          Object.assign(other, { room: goal, position: { x: 7, z: 6 } })
+          Object.assign(other, { room: goal, position: { x: 7, z: 6 }, knockedOutUntil: Infinity })
         Object.assign(state, {
           open: [...open],
           warning: { closing: [room], retained: open.filter(each => each !== room), routes: { [room]: route }, issuedAt: 0, sealsAt: contractions[0].lead },
@@ -78,7 +80,9 @@ test('gas beats a wake-up on the same tick, for every whole second', () => {
     const simulation = createSimulation(5, 'before-warning')
     const { state } = simulation
     while (!state.warning) run(simulation, tickSeconds)
-    const { sealsAt } = state.warning
+    const { sealsAt, closing } = state.warning
+    const [room] = closing
+    Object.assign(state.interns.nia, { room, position: { ...farCorners[room as GroundRoom] } })
     while (sealsAt - state.now > seconds + tickSeconds / 2) run(simulation, tickSeconds)
     state.interns.nia.knockedOutUntil = state.now + seconds
     run(simulation, seconds + tickSeconds)
@@ -107,4 +111,17 @@ test('every start plays on without an error', () => {
     run(simulation, 5)
     expect(simulation.state.now).toBeGreaterThan(4.9)
   }
+})
+
+test('nobody and nothing starts inside the furniture', () => {
+  for (const start of startKinds)
+    for (let seed = 1; seed <= 12; seed++) {
+      const { state } = createSimulation(seed, start)
+      const places = [...Object.values(state.interns), ...state.pickups].map(each => each.position)
+      for (const place of places) {
+        const clear = keepClear(place, barriersFor(state.open))
+        expect(distance(place, clear)).toBeLessThan(0.001)
+        expect(findPath(state.interns.nia.position, place, state.open)).toBeDefined()
+      }
+    }
 })
