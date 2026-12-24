@@ -97,6 +97,8 @@ export type GameState = {
   pocket?: Pocket
   /** When the copier last ran, on the round clock. */
   copierRanAt?: number
+  /** Who ran it. Only the rules may use this; a clue or a message never names them. */
+  copierRanBy?: InternId
   offer: Offer
   scenes: SceneQueue
   notices: Notice[]
@@ -139,7 +141,8 @@ export type GameEvents = {
   wake: { intern: InternId }
   heal: { intern: InternId; stage: 'started' | 'stopped' | 'finished' }
   pickup: { intern: InternId; pickup: string }
-  diversion: { position: Point }
+  /** A loud noise that draws people: the copier, or somebody forcing an exit. */
+  diversion: { position: Point; by?: InternId }
   warning: { rooms: readonly RoomId[] }
   seal: { rooms: readonly RoomId[] }
   outcome: { intern: InternId; outcome: Outcome }

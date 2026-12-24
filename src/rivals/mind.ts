@@ -23,6 +23,8 @@ export type Lead = {
   until: number
   spot?: Point
   restsUntil?: number
+  /** Somebody is getting out there, so they run. */
+  isUrgent?: boolean
 }
 
 export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; open: string }
@@ -31,6 +33,9 @@ export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; 
 export type Mind = {
   contacts: Map<InternId, Contact>
   grudges: Map<InternId, number>
+  /** Whom they gave up chasing, and until when. */
+  spared: Map<InternId, number>
+  chase?: { id: InternId; since: number }
   lead?: Lead
   walk?: Walk
   retreat?: Point
@@ -46,6 +51,10 @@ export type Mind = {
   isFetching: boolean
   healthBefore: number
   nextStrikeAt: number
+  /** Whom they stand over, and when they make up their mind. */
+  standsOver?: { id: InternId; decidesAt: number }
+  /** Everybody they have knocked out themselves. */
+  beaten: Set<InternId>
   nextLineAt: Partial<Record<Line, number>>
   lastLine?: string
 }
@@ -57,7 +66,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
+    contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
@@ -69,6 +78,6 @@ export function mindOf(intern: Intern, now: number): Mind {
 /** A knockout wipes what they were doing. They keep grudges, rooms and the supplies they saw. */
 export function loseTrack(mind: Mind) {
   mind.contacts.clear()
-  for (const key of ['lead', 'walk', 'retreat', 'stroll', 'glance'] as const) mind[key] = undefined
+  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'retreat', 'stroll', 'glance'] as const) mind[key] = undefined
   mind.isFetching = false
 }
