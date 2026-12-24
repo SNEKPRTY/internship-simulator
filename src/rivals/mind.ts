@@ -93,6 +93,8 @@ export type Mind = {
   /** The last moment they were fighting Nia. */
   foughtNiaAt?: number
   hasMadeThePoint?: boolean
+  /** Where they look for Nia to ask her, when they next hear where she is, and when they give up. */
+  seeks?: { at: Point; asksAt: number; until: number }
   pressing?: { open: number; at: number; isDone?: boolean }
   isFetching: boolean
   healthBefore: number

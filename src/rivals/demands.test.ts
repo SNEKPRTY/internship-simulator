@@ -193,3 +193,57 @@ test('the screen knows when Nia has put the item down, although Celeste has not 
   run(world, 0.5)
   expect(world.state.demand).toMatchObject({ item: 'heal', isGiven: true })
 })
+
+/** The long shift after its quiet start, with every room still open and Celeste two rooms away from Nia. */
+function longOpening(now: number, seed = 5): World {
+  const random = seededRandom(seed)
+  const state = startState(seed, 'whole-office', random)
+  Object.assign(state, { pickups: [], shelves: [], now })
+  const { nia, celeste, ...others } = state.interns
+  for (const other of Object.values(others)) other.outcome = 'incapacitated'
+  Object.assign(nia, { position: { x: 6, z: 20.5 }, carrying: [] })
+  Object.assign(celeste, { position: { x: 23, z: 2 }, carrying: [] })
+  for (const intern of [nia, celeste]) intern.room = roomOf(intern.position)
+  return { state, random, events: mitt<GameEvents>() }
+}
+
+test('in a long opening Celeste comes looking for Nia after three minutes, and asks once', () => {
+  const world = longOpening(demandRules.seeksFrom - 40)
+  run(world, 39)
+  expect(said(world, /mine/i)).toBe(false)
+  Object.assign(world.state.interns.nia, { position: { x: 6, z: 20.5 }, room: 'G3' })
+  Object.assign(world.state.interns.celeste, { position: { x: 83, z: 2 }, room: roomOf({ x: 83, z: 2 }) })
+  mindOf(world.state.interns.celeste, world.state.now).contacts.clear()
+  run(world, 90, () => said(world, /this room is mine/i))
+  expect(said(world, /this room is mine/i)).toBe(true)
+  Object.assign(world.state.interns.nia, { position: { x: 23, z: 20 }, room: roomOf({ x: 23, z: 20 }) })
+  run(world, 5)
+  world.state.notices.length = 0
+  run(world, 90)
+  expect(said(world, /mine/i)).toBe(false)
+})
+
+test('Celeste does not come looking for somebody she trusts, or while the offer is open', () => {
+  const friends = longOpening(demandRules.seeksFrom)
+  friends.state.interns.celeste.regards = { nia: 'trusts' }
+  run(friends, 90)
+  expect(said(friends, /mine/i)).toBe(false)
+  const talking = longOpening(demandRules.seeksFrom)
+  talking.state.offer.state = 'open'
+  run(talking, 90)
+  expect(said(talking, /mine/i)).toBe(false)
+})
+
+test('ignoring the demand in the opening costs one blow, and then Celeste leaves Nia alone for minutes', () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const world = longOpening(demandRules.seeksFrom, seed)
+    run(world, 120, () => said(world, /that was your warning/i))
+    expect(said(world, /that was your warning/i)).toBe(true)
+    const { nia } = world.state.interns
+    const { health } = nia
+    expect(health).toBeLessThan(100)
+    expect(health).toBeGreaterThan(80)
+    run(world, 120)
+    expect(nia.health).toBe(health)
+  }
+})

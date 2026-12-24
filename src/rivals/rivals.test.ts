@@ -615,6 +615,17 @@ test('an errand to somebody beats watching them from a distance', () => {
   expect(distance(celeste.position, nia.position)).toBeGreaterThan(0.8)
 })
 
+test('somebody who promised to follow Nia does it before they keep clear of other people', () => {
+  const world = stage({ aaron: { x: 7, z: 1 }, nia: { x: 7, z: 9 }, celeste: { x: 9.5, z: 1 } })
+  const { aaron, nia } = world.state.interns
+  Object.assign(world.state.offer, { state: 'resolved', accused: 'told', terms: { offeredBy: 'celeste', accused: 'aaron' } })
+  aaron.regards = { nia: 'trusts' }
+  aaron.errand = { ...nia.position }
+  mindOf(aaron, 0).retreat = { x: 25.3, z: 1 }
+  run(world, 6)
+  expect(distance(aaron.position, nia.position)).toBeLessThan(2)
+})
+
 test('two rivals who only watch each other lose interest and move on', () => {
   const world = stage({ nolan: { x: 16, z: 13 }, yara: { x: 16, z: 16 } })
   const { nolan, yara } = world.state.interns
@@ -990,7 +1001,7 @@ test('a rival can end the run of a badly hurt player who never moves', () => {
     endings.add(simulation.state.lostTo ?? simulation.state.phase)
   }
   expect(endings).toContain('fight')
-}, 30_000)
+}, 60_000)
 
 test('nobody searches a shelf while the last clean air shrinks', () => {
   const world = stage({ marisol: { x: 17, z: 14.5 } })

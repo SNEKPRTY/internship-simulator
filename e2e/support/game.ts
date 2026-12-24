@@ -44,6 +44,16 @@ export function seedWhereNiaMustLeave(kind: StartKind): number {
   throw new Error(`Nia's room never closes first from ${kind}.`)
 }
 
+/** Now and then, a Nia who never moves outlasts everybody. Find the first round that she loses that way. */
+export function seedWhereStayingLoses(kind: StartKind): number {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { state, step } = createSimulation(seed, kind)
+    while (state.phase === 'playing') step({ ...idleInput, sceneFinished: true })
+    if (state.phase === 'lost') return seed
+  }
+  throw new Error(`Nia never loses by staying from ${kind}.`)
+}
+
 /** Evade every fifth of a second until she is too tired to. Returns whether somebody is still fighting her then. */
 function isFoughtUntilTired({ state, step }: ReturnType<typeof createSimulation>): boolean {
   for (let taps = 0; taps < 30; taps++) {

@@ -16,7 +16,7 @@ import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, notify, type System, type World } from '../simulation/world.ts'
 import { takeShot, wantsArm, weaponOf } from './arms.ts'
 import { stepDealings } from './dealings.ts'
-import { press, settleDemand, showDemand } from './demands.ts'
+import { isOpening, press, settleDemand, showDemand } from './demands.ts'
 import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
 import { correctReports, readStairs, sayStairs } from './reports.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
@@ -425,7 +425,9 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     mind.nextStrikeAt = Math.min(mind.nextStrikeAt, lastHit.at + least + world.random() * (most - least))
   }
   if (now < mind.nextStrikeAt) return true
-  const isHeavy = rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
+  // The one blow for a demand in the opening is a warning, so it is a light one.
+  const isWarning = id === 'nia' && mind.insists !== undefined && isOpening(world)
+  const isHeavy = !isWarning && rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
   if (strike(world, rival, isHeavy, { at: other, spares: sparedBy(world, rival, mind, id) })) {
     const { seconds: length } = blowOf(rival, isHeavy)
     mind.nextStrikeAt = now + length + temperament.secondsBetweenStrikes * (0.6 + world.random() * 0.8)
@@ -572,6 +574,9 @@ function runErrand({ world, rival, mind, seconds }: Turn): boolean {
 /** Whoever waits for Nia's answer does not wander off after a noise. */
 const isMakingOffer = ({ world: { state: { offer } }, rival }: Turn) => offer.state === 'open' && offer.terms?.offeredBy === rival.id
 
+/** Whoever said they would follow Nia does that before they keep clear of anybody else. */
+const isFollowingNia = ({ world: { state: { offer } }, rival }: Turn) => offer.accused === 'told' && offer.terms?.accused === rival.id
+
 /** How they move when nothing is urgent. */
 const unhurried = ({ temperament }: Turn) => (temperament.sneaks ? 'quiet' : 'walk')
 
@@ -673,6 +678,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (escape(turn)) return
   if (turn.mind.lead?.isUrgent && turn.mind.lead.stage === 'go' && checkLead(turn)) return
   if (focus?.stance === 'fight' && !isElsewhere(turn, focus) && fight(turn, focus)) return
+  if (isFollowingNia(turn) && runErrand(turn)) return
   if (avoid(turn, focus)) return
   if (isMakingOffer(turn) && runErrand(turn)) return
   if (press(world, rival, turn.mind, turn.temperament, focus, seconds)) return
