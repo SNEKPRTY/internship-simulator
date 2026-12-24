@@ -46,3 +46,11 @@ export function steerMenu(command: MenuCommand) {
 
 /** Give a new screen or step its starting focus. */
 export const takeFocus = (item: HTMLElement) => item.focus({ preventScroll: true })
+
+/** For a screen that comes up by itself, so that a key pressed for the moment before cannot press its button. */
+export const takeFocusSoon = (item: HTMLElement) => {
+  const timer = setTimeout(() => {
+    if (!document.activeElement || document.activeElement === document.body || document.activeElement.tagName === 'CANVAS') takeFocus(item)
+  }, 700)
+  return () => clearTimeout(timer)
+}

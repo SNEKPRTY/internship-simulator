@@ -4,7 +4,7 @@
   import FloorMap from './FloorMap.svelte'
   import { nameOfIntern } from '../story/words.ts'
   import { bearing, clock, sideOf } from './hud.ts'
-  import { isShown } from './moments.ts'
+  import { isShown, mostUseful } from './moments.ts'
   import OfferPanel from './OfferPanel.svelte'
   import type { Session } from './session.svelte.ts'
   import Slots from './Slots.svelte'
@@ -24,8 +24,9 @@
     return undefined
   })
   /** What the player has to know shows even when captions of sounds and voices are off. */
-  const captions = $derived(session.captions
-    .filter(caption => isShown(caption, session.settings.captions)).slice(-2))
+  const captions = $derived(mostUseful(
+    session.captions.filter(caption => isShown(caption, session.settings.captions)), hud?.prompt || hud?.offer || hint ? 1 : 2))
+  const watchWords = { attacks: 'is fighting you', watches: 'sees you', helps: 'is with you' }
   const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Press once') : hud?.prompt?.text)
   const hitTurn = $derived(hud?.hitBy && bearing(hud.player.position, hud.hitBy.from, yaw))
   const cueTurn = $derived(session.cue && hud && bearing(hud.player.position, session.cue.from, yaw))
@@ -53,17 +54,19 @@
         <span><b>{hud.placesLeft}</b> {hud.placesLeft === 1 ? 'offer' : 'offers'} open</span>
       </p>
       <Slots {session} slots={hud.slots} />
-      {#if hud.watcher && !hud.offer}
-        <p class="seen">
-          <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9C7 0 21 0 27 9C21 18 7 18 1 9Z" /><circle cx="14" cy="9" r="4.5" /></svg>
-          {nameOfIntern[hud.watcher.id]} sees you, {sideOf(bearing(hud.player.position, hud.watcher.position, yaw))}
-        </p>
-      {/if}
     </section>
 
     <div class="alerts">
       <Warning {hud} {yaw} />
       {#if hud.inGas}<p class="breathing" role="alert">{hud.isTrapped ? 'The doors are shut and the gas is in. There is no way out.' : 'You are breathing gas. Get out.'}</p>{/if}
+      {#if hud.hitBy && hitTurn !== undefined}<p class="word danger" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}</p>
+      {:else if hud.struck}<p class="word" role="status">You hit {nameOfIntern[hud.struck.id]}</p>
+      {:else if hud.watcher && !hud.offer && !hud.knockedOutFor}
+        <p class="word" class:danger={hud.watcher.manner === 'attacks'}>
+          <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9C7 0 21 0 27 9C21 18 7 18 1 9Z" /><circle cx="14" cy="9" r="4.5" /></svg>
+          {nameOfIntern[hud.watcher.id]} {watchWords[hud.watcher.manner]}, {sideOf(bearing(hud.player.position, hud.watcher.position, yaw))}
+        </p>
+      {/if}
     </div>
 
     <button class="map" aria-label="Open the floor plan" tabindex="-1" onclick={() => (session.isMapLarge = true)}>
@@ -88,8 +91,6 @@
     {/if}
 
     <div class="centre">
-      {#if hud.hitBy && hitTurn !== undefined}<p class="blow-by" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}</p>
-      {:else if hud.struck}<p class="struck" role="status">You hit {nameOfIntern[hud.struck.id]}</p>{/if}
       {#if hud.knockedOutFor}
         <p class="out" role="status">Knocked out. You wake in {Math.ceil(hud.knockedOutFor)}.</p>
       {:else if hud.healProgress !== undefined}
@@ -138,7 +139,7 @@
     padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
   }
   .play button { pointer-events: auto; }
-  .status { grid-area: status; grid-template-columns: minmax(0, 1fr); justify-self: start; width: 15rem; display: grid; gap: 0.6rem; padding: 0.7rem 0.8rem; background: var(--glass); }
+  .status { grid-area: status; grid-template-columns: minmax(0, 1fr); place-self: start; width: 15rem; display: grid; gap: 0.6rem; padding: 0.7rem 0.8rem; background: var(--glass); }
   .bar > span { display: flex; justify-content: space-between; line-height: 1.2; }
   .bar > i, .healing > i { display: block; margin-top: 0.2rem; background: rgb(10 14 12 / 0.75); box-shadow: 0 0 0 1px var(--line); }
   .bar > i { height: 0.85rem; }
@@ -152,12 +153,11 @@
   .touch .more { display: none; }
   .counts { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
   .counts b { font-size: 1.15rem; }
-  .seen {
-    justify-self: start; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.6rem; font-weight: 650;
-    background: var(--stop); text-shadow: none;
-  }
-  .seen svg { width: 1.6rem; fill: #fff; }
-  .seen circle { fill: var(--stop); }
+  /* Who looks at the player and who struck. It stays at the top, clear of Nia and of the thumbs. */
+  .word { justify-self: center; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.7rem; font-weight: 650; background: var(--glass); }
+  .word.danger { background: var(--stop); }
+  .word svg { width: 1.6rem; fill: currentColor; }
+  .word circle { fill: #17211d; }
   .alerts { grid-area: alerts; display: grid; gap: 0.5rem; align-content: start; }
   .breathing { padding: 0.5rem 0.9rem; background: var(--gas); color: #1c2204; font-weight: 700; text-align: center; }
   .map {
@@ -173,8 +173,6 @@
   /* Without movement the cues hold still until they go. */
   :global(.less-motion) .cue { animation: none !important; }
   @media (prefers-reduced-motion: reduce) { .cue { animation: none !important; } }
-  .blow-by, .struck { padding: 0.35rem 0.8rem; font-size: 1.15rem; font-weight: 700; background: var(--stop); }
-  .struck { background: var(--glass); }
   @keyframes cue { 70% { opacity: 1; } 100% { opacity: 0; } }
   .centre { grid-area: 1 / 2 / -1 / 3; display: grid; gap: 0.75rem; justify-items: center; align-content: end; text-align: center; }
   .prompt, .hint, .out, .healing { padding: 0.5rem 0.9rem; background: var(--glass); }
@@ -216,33 +214,52 @@
     .counts b { font-size: 1rem; }
     .map { width: 6.5rem; padding: 0.35rem; }
     .map span { font-size: 0.8rem; margin-top: 0.2rem; }
-    .captions { font-size: 0.95rem; }
+    .centre { gap: 0.35rem; }
+    .prompt, .hint, .healing { padding: 0.25rem 0.7rem; font-size: 0.95rem; }
+    .captions { gap: 0.2rem; font-size: 0.875rem; }
+    .word { font-size: 0.875rem; }
     .plan { padding: 0.75rem; gap: 0.4rem; width: min(94vw, 100dvh - 2rem); }
     .plan p:not(.closes) { display: none; }
   }
-  @media (max-width: 40rem) {
+  @media (max-width: 40rem) and (orientation: portrait) {
     .play { grid-template: 'status map' max-content 'alerts alerts' auto 'centre centre' 1fr / minmax(0, 1fr) auto; }
-    .status { width: auto; justify-self: stretch; }
+    .status { width: auto; place-self: stretch; }
     .map { width: 6.5rem; }
     /* The pause button sits under the map. */
     .touch:not(.offered) .map { margin-bottom: 3.4rem; }
     .status { align-content: start; }
     .centre { grid-area: centre; }
   }
+  @media (orientation: landscape) and (max-height: 30rem) and (max-width: 44rem) {
+    .play { column-gap: 0.6rem; grid-template-columns: 10.5rem minmax(0, 1fr) 5.5rem; }
+    .status { width: 10.5rem; padding: 0.4rem; }
+    .counts { gap: 0.5rem; font-size: 0.75rem; white-space: nowrap; }
+    .more { display: none; }
+    .map { width: 5.5rem; }
+    /* With the keyboard nothing else is down there, so the words get the whole width. */
+    .play:not(.touch, .offered) .centre { grid-area: 2 / 1 / -1 / -1; }
+    /* The answers need the room of the plan, and they say what the voice says. */
+    .offered .centre { grid-column: 2 / -1; }
+    .offered .map, .offered .captions { display: none; }
+  }
   /* Thumbs own the bottom corners, so words move to the middle or above them. */
   .touch .centre { padding-inline: 0; }
-  @media (max-width: 40rem) {
+  @media (max-width: 40rem) and (orientation: portrait) {
     .touch .centre { padding-bottom: 15.2rem; }
     /* The button already says it, and a blow matters more. */
-    .touch .blow-by ~ .prompt { display: none; }
+    .touch .alerts:has(.danger) ~ .centre .prompt { display: none; }
   }
+  /* The two people the offer is about stay in the picture. */
+  @media (min-width: 64rem) { .offered .centre { grid-column: 2 / -1; justify-self: end; width: 28rem; } }
   /* An offer needs reading, so the fighting buttons step aside for it and the words say it once. */
   .touch.offered .captions { display: none; }
-  @media (max-width: 40rem) { .touch.offered .centre { padding-bottom: 7.5rem; } .touch.offered .map { visibility: hidden; } }
-  @media (min-width: 40.01rem) and (max-height: 30rem) {
+  @media (max-width: 40rem) and (orientation: portrait) { .touch.offered .centre { padding-bottom: 7.5rem; } .touch.offered .map { visibility: hidden; } }
+  @media (orientation: landscape) and (max-height: 30rem) {
     .touch.play { grid-template-columns: 12rem minmax(0, 1fr) 11rem; }
     .touch .centre { margin-inline: 0 3.5rem; }
     .touch.offered .centre { grid-column: 2 / -1; margin: 0; z-index: 1; }
     .touch.offered .map { visibility: hidden; }
   }
+  @media (orientation: landscape) and (max-height: 30rem) and (max-width: 44rem) { .touch.play { grid-template-columns: 10.5rem minmax(0, 1fr) 10.3rem; } }
+  @media (orientation: landscape) and (max-height: 21rem) { .touch .alerts:has(.danger) ~ .centre .prompt { display: none; } }
 </style>

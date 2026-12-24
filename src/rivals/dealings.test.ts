@@ -263,7 +263,9 @@ test('somebody who wakes up tells the rival who blamed the wrong person', () => 
     Object.assign(aaron, { position: { x: 16, z: 18.5 }, facing: Math.PI })
   })
   expect(heard(world, /Aaron: It wasn’t Nia. Celeste did this to me/)).toBe(true)
-  expect(marisol.regards).toEqual({ celeste: 'blames' })
+  // The two may also agree a truce by now, which is another matter.
+  expect(marisol.regards?.nia).toBeUndefined()
+  expect(marisol.regards?.celeste).toBe('blames')
 })
 
 test('blame that the story set stays when an accusation about the same person fades', () => {

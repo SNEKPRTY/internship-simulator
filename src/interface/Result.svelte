@@ -1,7 +1,7 @@
 <script lang="ts">
   import { internNames, lossWords } from './words.ts'
   import Mark from './Mark.svelte'
-  import { takeFocus } from './menus.ts'
+  import { takeFocusSoon } from './menus.ts'
   import type { Session } from './session.svelte.ts'
 
   let { session }: { session: Session } = $props()
@@ -24,7 +24,7 @@
     {/if}
     <p class="soft">Your shift lasted {result.minutes}.</p>
     <div class="actions push">
-      <button class="button" {@attach takeFocus} onclick={() => session.restart()}>{result.won ? 'Start another shift' : 'Try again'}</button>
+      <button class="button" {@attach takeFocusSoon} onclick={() => session.restart()}>{result.won ? 'Start another shift' : 'Try again'}</button>
       <button class="button quiet" onclick={() => session.leave()}>Main menu</button>
     </div>
   </div>
@@ -32,6 +32,6 @@
 
 <style>
   /* A dismissal comes on the carbon copy. */
-  .lost { background: #d9c3bb; }
+  .lost { --paper: #d9c3bb; }
   .lost .soft { color: #5b3f37; }
 </style>

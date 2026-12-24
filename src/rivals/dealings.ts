@@ -116,7 +116,7 @@ function keepOrBreak(world: World, dealings: Dealings, blows: readonly Blow[]) {
       blame(world, dealings, interns[blow.victim], blow.by)
       continue
     }
-    say(world, celeste!, `Sorry, ${nameOf(partner.id)}. The deal is off.`)
+    say(world, celeste!, `You’re hurt and I’m not, ${nameOf(partner.id)}. The deal is off.`)
     if (canAct(partner) && canHear(partner, celeste!, dealRules.earshot, world.state)) blame(world, dealings, partner, 'celeste')
   }
 }
@@ -156,7 +156,7 @@ export function makeTruce(world: World, by: Intern, to: Intern) {
 
 function offerTruces(world: World, dealings: Dealings) {
   const { state, random } = world
-  const isUnderPressure = state.warning !== undefined || dealings.roomsOpen < 4
+  const isUnderPressure = state.warning !== undefined || dealings.roomsOpen < state.roundRooms.length
   if (!isUnderPressure || state.open.length < 2 || state.offer.state === 'open') return
   const rivals = activeInterns(world).filter(each => isRival(each) && canAct(each))
   for (const by of rivals.filter(({ id }) => id === 'celeste' || id === 'marisol'))

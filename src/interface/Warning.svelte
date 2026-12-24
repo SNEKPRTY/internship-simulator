@@ -68,11 +68,17 @@
   }
   .way svg { width: 1.9rem; height: 1.9rem; flex: none; }
   .way path { fill: currentColor; }
-  @media (max-height: 30rem), (max-width: 40rem) {
+  @media (max-height: 30rem), (max-width: 40rem) and (orientation: portrait) {
     .words { padding-block: 0.3rem; font-size: 0.875rem; }
     strong { font-size: 0.95rem; }
     .time { font-size: 1.9rem; }
     .way { padding-block: 0.3rem; font-size: 0.9rem; }
     .way svg { width: 1.5rem; height: 1.5rem; }
+  }
+  /* The smallest phones on their side. The lamp and the clock already say that it is closing. */
+  @media (orientation: landscape) and (max-height: 21rem) {
+    .inside .words span { display: none; }
+    .words { padding-left: 0.5rem; }
+    .way { gap: 0.4rem; padding-inline: 0.5rem; font-size: 0.8rem; }
   }
 </style>
