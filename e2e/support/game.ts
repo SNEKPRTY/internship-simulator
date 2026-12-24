@@ -80,6 +80,22 @@ export function roundWithAFight({ untilTired = false } = {}): { seed: number; at
   throw new Error('Nobody fights a Nia who stands still.')
 }
 
+/** Find a round in which Nia stands still, can offer somebody a deal, and is told yes. */
+export function roundWithADeal(): { seed: number; at: number } {
+  for (let seed = 1; seed <= 100; seed++) {
+    const { state, step } = createSimulation(seed, 'normal')
+    for (let shownFor = 0; state.phase === 'playing' && !state.scenes.playing && shownFor < 30;) {
+      step(idleInput)
+      shownFor = state.prompt?.label === 'Deal' ? shownFor + 1 : 0
+    }
+    if (state.prompt?.label !== 'Deal' || state.phase !== 'playing' || state.scenes.playing) continue
+    const at = state.now
+    for (let tick = 0; tick < 6; tick++) step({ ...idleInput, action: true })
+    if (state.notices.some(({ text }) => text.startsWith('You and ') && text.includes('have a truce'))) return { seed, at }
+  }
+  throw new Error('Nobody agrees to a deal with a Nia who stands still.')
+}
+
 /** Plays through the real keys and buttons. The hook only reads the state, steps time and picks a start. */
 export class Game {
   readonly page: Page

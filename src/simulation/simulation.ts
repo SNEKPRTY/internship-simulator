@@ -6,6 +6,7 @@ import { isInGas } from '../lockout/pocket.ts'
 import { stepItems } from '../items/items.ts'
 import { stepLockout } from '../lockout/schedule.ts'
 import { stepPlayer } from '../player/player.ts'
+import { stepNiasDeals } from '../rivals/nias-deals.ts'
 import { stepRivals } from '../rivals/rivals.ts'
 import { isClockPaused } from '../story/missing-file.ts'
 import { stepScene, stepStory } from '../story/offer.ts'
@@ -18,7 +19,7 @@ import { tickSeconds, type CreateSimulation, type GameEvents, type GameState } f
 import type { System, World } from './world.ts'
 
 /** The order is part of the rules. The clock comes after everyone has moved, and then Nia hears who is gone. */
-const systems: readonly System[] = [stepPlayer, stepItems, stepExits, stepRivals, stepCombat, stepTraces, stepStory, stepVault, stepDoors, stepYield, stepLockout, stepDepartures]
+const systems: readonly System[] = [stepPlayer, stepItems, stepExits, stepRivals, stepCombat, stepTraces, stepStory, stepVault, stepDoors, stepYield, stepNiasDeals, stepLockout, stepDepartures]
 
 export function decidePhase(state: GameState) {
   const { nia } = state.interns
