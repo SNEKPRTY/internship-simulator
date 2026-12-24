@@ -180,6 +180,9 @@ export function readHud(state: GameState): Hud {
   }
 }
 
+/** During a fight only what helps in the fight shows. */
+export const isInFight = (hud: Hud) => Boolean(hud.hitBy || hud.struck || hud.watcher?.manner === 'attacks')
+
 /** Degrees clockwise from where the camera looks. Zero is straight ahead. */
 export function bearing(from: Point, to: Point, yaw: number): number {
   // Somebody on another floor is above or below a place on this one.
