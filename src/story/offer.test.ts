@@ -188,6 +188,8 @@ test('asking brings the real witness, and the honest account then wins the heal'
   expect(state.offer.state).toBe('open')
   expect(state.offer.choices).not.toContain('ask-witness')
   expect(describeOffer(state)?.detail).toStartWith('Marisol says')
+  // The numbers stay the same, and the question that has been answered can no longer be asked.
+  expect(describeOffer(state)?.choices.map(({ isOver }) => isOver)).toEqual([false, false, true, false])
   choose(simulation, 'limited-account')
   expect(state.interns.nia.carrying).toEqual(['heal'])
   expect(state.interns.celeste.regards?.nia).toBeUndefined()
@@ -495,4 +497,20 @@ test('each developer start for a rare scene leads to that scene in the real roun
   expect(throughScenes(near, offerRules.learnsAfter + 3)).toContain(handoffScene)
   const slip = createSimulation(7, 'before-slip')
   expect(throughScenes(slip, 4, { quiet: true, move: { x: -0.13, z: 0.99 } })).toContain(coverScene)
+})
+
+test('the mission says what a lie was, and the panel says that Nia waits for a witness', () => {
+  const lie = throughMission()
+  choose(lie, 'back-accusation')
+  expect(texts(lie)).toContain('A Heal for Your Word: You said what Celeste wanted, not what you saw.')
+
+  const alone = throughMission()
+  alone.state.offer.terms!.witness = undefined
+  choose(alone, 'ask-witness')
+  expect(describeOffer(alone.state)!.detail).toStartWith('You asked who else saw it.')
+  const nobody = 'Celeste: See? Nobody. So, what do you say?'
+  throughScenes(alone, offerRules.nobodyCameAfter - 1)
+  expect(texts(alone)).not.toContain(nobody)
+  throughScenes(alone, 2)
+  expect(texts(alone)).toContain(nobody)
 })

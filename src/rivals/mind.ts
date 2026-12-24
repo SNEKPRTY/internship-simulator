@@ -1,5 +1,6 @@
 import { headingOf } from '../combat/combat.ts'
 import type { RoomId } from '../office/office.ts'
+import type { Demand } from './demands.ts'
 import type { Line } from './temperaments.ts'
 import type { Intern, InternId, Point, Shelf } from '../simulation/types.ts'
 
@@ -12,6 +13,11 @@ export type Contact = {
   position: Point
   room: RoomId
   seenAt: number
+  /** How they looked then. */
+  health: number
+  stamina: number
+  isDown: boolean
+  isLeaving: boolean
 }
 
 /** A place worth checking. */
@@ -55,9 +61,21 @@ export type Mind = {
   /** Hidden exits they noticed themselves. */
   exits: Map<RoomId, Point>
   isTempted: boolean
+  /** Whose surrender they accepted, and until when nothing but a new blow or the last stand makes them fight. */
+  peace: Map<InternId, number>
+  /** What they have asked Nia for, and when they next mean to, once for each number of open rooms. */
+  demand?: Demand
+  /** The demand that Nia ignored, while they still press it. */
+  insists?: Demand
+  /** The last moment they were fighting Nia. */
+  foughtNiaAt?: number
+  hasMadeThePoint?: boolean
+  pressing?: { open: number; at: number; isDone?: boolean }
   isFetching: boolean
   healthBefore: number
   nextStrikeAt: number
+  /** When the last blow landed that they mean to answer. */
+  answeredAt?: number
   /** Whom they stand over, and when they make up their mind. */
   standsOver?: { id: InternId; decidesAt: number }
   /** When they saw who hit whom, as `by>victim`. */
@@ -66,6 +84,15 @@ export type Mind = {
   aggressors: Set<InternId>
   /** Whoever did that to them. */
   attackedBy: Set<InternId>
+  /** Everybody they know let somebody go. */
+  merciful: Set<InternId>
+  /** What they will say to somebody who yields to them. */
+  answer?: { id: InternId; since: number; at: number; isYes: boolean }
+  /** One blow gives one chance to yield. */
+  lastBlowConsidered?: number
+  yieldsAgainAt?: number
+  /** Nobody yields twice to somebody who hit them with their hands up. */
+  refusedBy: Set<InternId>
   /** Everybody they have seen swing at somebody. */
   dangers: Set<InternId>
   /** Who knocked them out, and until when they keep clear of them. */
@@ -76,6 +103,9 @@ export type Mind = {
   lastLine?: string
 }
 
+/** Nobody strikes in the first moments of a round, or right after a scene. */
+export const startsCalmFor = 1.5
+
 const minds = new WeakMap<Intern, Mind>()
 
 /** Everybody comes to where they start, and looks ahead for a moment before they move. */
@@ -83,8 +113,8 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
-    isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: {},
+    contacts: new Map(), grudges: new Map(), spared: new Map(), peace: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
+    isFetching: false, healthBefore: intern.health, nextStrikeAt: now + startsCalmFor, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
   }
@@ -95,6 +125,6 @@ export function mindOf(intern: Intern, now: number): Mind {
 /** A knockout wipes what they were doing. They keep grudges, rooms and the supplies they saw. */
 export function loseTrack(mind: Mind) {
   mind.contacts.clear()
-  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'door', 'retreat', 'stroll', 'glance', 'shelf'] as const) mind[key] = undefined
+  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'door', 'retreat', 'stroll', 'glance', 'shelf', 'demand'] as const) mind[key] = undefined
   mind.isFetching = false
 }

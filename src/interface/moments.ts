@@ -11,6 +11,12 @@ export const isShown = ({ kind }: Pick<Caption, 'kind'>, hasCaptions: boolean) =
 export const addCaption = (before: readonly Caption[], caption: Caption, hasCaptions: boolean): Caption[] =>
   [...before.filter(({ text }) => text !== caption.text), caption].filter(each => isShown(each, hasCaptions)).slice(-3)
 
+/** The lines there is room for. Sounds give way first, because a direction cue shows them too. */
+export function mostUseful(captions: readonly Caption[], room: number): Caption[] {
+  const kept = new Set(captions.toReversed().toSorted((a, b) => Number(a.kind === 'sound') - Number(b.kind === 'sound')).slice(0, room))
+  return captions.filter(caption => kept.has(caption))
+}
+
 const memories = new Set<string | undefined>([missingFile, handoffScene, saturdayScene])
 
 /** What the music follows. A scene in the live rooms keeps the sound of the round. */

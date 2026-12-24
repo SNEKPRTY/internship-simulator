@@ -24,7 +24,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 ## Rules
 
-`src/simulation/simulation.ts` runs the systems in a fixed order: player, items, exits, rivals, combat, traces, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
+`src/simulation/simulation.ts` runs the systems in a fixed order: player, items, exits, rivals, combat, traces, story, vaults, doors, Nia's own surrender, lockout. She is offered a surrender only when nothing else wants the action button. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
 
 - Use `world.random` for every choice.
 - Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.
@@ -53,12 +53,19 @@ A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what tha
 
 `dealings.ts` is what they say to each other and to Nia: truces until the next room shuts, a warning about a closing room, blame for whoever stands over a body, and a witness, or the victim once awake, who puts it right. It writes `regards` through `setRegard`, which never lets a passing opinion replace one that the story marked as lasting.
 
+`surrenders.ts` decides when a rival yields, how they answer somebody who yields, and what everybody who saw it remembers. The rules of a surrender are in `src/combat/surrender.ts`.
+
+`demands.ts` is the threat in the middle of the round. After a room seals, Celeste walks up to a Nia she has been following and asks for what she holds, or for the room. Nia has a few seconds to put it down, to leave the room she was told to leave, or to stand her ground. Opening the offer, a truce or an accepted surrender ends the demand. Whoever accepts a surrender keeps `peace` in their mind, which only a new blow or the last stand ends early. If she ignores it, Celeste hurts her once or twice, stops there and does not ask again. A contact in `mind.ts` keeps how somebody looked when last seen, so `stance.ts` never reads a stranger's live health.
+
+Before the first blow of a new fight with Nia, a rival says why and waits a moment. Nobody strikes right after a scene.
+
 These limits are our own choices, not the design's:
 
 - Nobody hunts until the first room has sealed, so a new player gets a minute and a half to find their feet. Hitting a rival still starts a fight at any time. Whoever attacks first loses that peace: everybody who saw it or heard of it needs less of an advantage to attack them.
 - A rival gives up a chase after a few seconds, and leaves the first person they knock out time to wake and go.
 - Before the final stand nobody attacks an equal without a reason, so hiding and stepping aside stays worth it. In the final stand, somebody they saw swing comes before somebody who kept their hands down.
-- They hesitate over somebody who is down before a finisher starts. Only Celeste uses one before the final pocket shrinks.
+- They hesitate over somebody who is down before a finisher starts. Before the final pocket shrinks, Celeste uses one once two rooms are left. Celeste and Marisol also use one on somebody who attacked them for no reason, was knocked out and forgiven, and came back.
+- A rival in a fight answers a hit within about half a second. Light attacks cost a little stamina and cannot stagger the same person twice within a second, so tapping is a poor plan.
 
 ## View
 
@@ -84,7 +91,7 @@ A scene waits in `state.scenes` until the story starts it, and only a playing sc
 
 `bun tools/audio/build.ts` makes all the placeholders again and needs `ffmpeg`. Add a folder and part of a name to make only some of them. It overwrites files with the same names.
 
-The PA's lines are in `src/audio/announcements.ts`, by the exact words of each notice. Change a PA notice there too and record it again with the steps in `tools/audio/say.mjs`, or a test fails. The voice is `af_heart` from Kokoro 82M, an open model whose weights are under Apache 2.0.
+The PA's lines are in `src/audio/announcements.ts`, by the exact words of each notice. Change a PA notice there too and record it again with the steps in `tools/audio/voice.ts`, or a test fails. Listen to each new take, because the voice sometimes slurs a word and reads a line differently each time. It is Piper's `ljspeech` voice, which learned only from public-domain recordings and is in the public domain itself. Piper is under the GPL, which covers the program and not the sound files it makes.
 
 ## Floor plan
 

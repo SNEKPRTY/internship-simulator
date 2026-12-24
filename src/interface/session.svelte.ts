@@ -12,6 +12,7 @@ import { Sound } from '../audio/sound.ts'
 import type { Loss } from './words.ts'
 import { direction, facingOf } from '../simulation/points.ts'
 import { hasOffer } from '../story/offer.ts'
+import { guardBack } from './back-guard.ts'
 import { addCaption, soundSceneOf, type Caption } from './moments.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
 
@@ -58,9 +59,12 @@ export class Session {
   #before = 0
   #seenNotice = -1
   #sceneFinished = false
+  /** Whether a round has been started since the page opened. The one behind the title does not count. */
+  #hasPlayed = false
   /** Everyone who traded a blow with Nia this round. */
   #foughtNia = new Set<InternId>()
   #clock = 0
+  #guardBack = () => {}
   /** Set once the browser suite steps the time itself. */
   #isStepped = false
 
@@ -88,6 +92,7 @@ export class Session {
       this.sound.setHidden(document.hidden)
       if (document.hidden) this.pause()
     }, options)
+    this.#guardBack = guardBack(history, window, () => this.#goBack(), stop.signal)
     if (address.get('test') === '1') this.#exposeForTests()
     void this.#openView(startKinds.find(kind => kind === address.get('start')))
     const frame = (now: number) => {
@@ -107,8 +112,10 @@ export class Session {
   start(kind: StartKind) {
     if (this.view !== 'ready') return
     this.#prepare(kind)
+    this.#hasPlayed = true
     this.panel = undefined
     this.sound.start(this.settings.volume)
+    this.#guardBack()
     this.phase = 'opening'
   }
 
@@ -122,6 +129,7 @@ export class Session {
 
   play() {
     this.phase = 'playing'
+    this.#guardBack()
     this.controls.setMode('play')
     this.controls.lock(this.#canvas)
     this.#canvas.focus({ preventScroll: true })
@@ -201,8 +209,8 @@ export class Session {
 
   #prepare(kind: StartKind) {
     let seed = this.#fixedSeed ?? newSeed()
-    // The first round of a visit always has the offer. After that, some rounds go by without it.
-    while (this.#fixedSeed === undefined && this.round === 0 && !hasOffer(seed)) seed = newSeed()
+    // The first round somebody plays always has the offer. After that, some rounds go by without it.
+    while (this.#fixedSeed === undefined && !this.#hasPlayed && !hasOffer(seed)) seed = newSeed()
     this.#startKind = kind
     this.#simulation = createSimulation(seed, kind)
     this.sound.connect(this.#simulation)
@@ -225,6 +233,13 @@ export class Session {
     this.controls.yaw = this.#simulation.state.interns.nia.facing
     this.controls.pitch = 0
     this.#refresh()
+  }
+
+  /** Whether the player is in the middle of something that the page must not leave. */
+  #goBack(): boolean {
+    const isInScene = this.phase === 'opening' || this.phase === 'memory' || this.phase === 'ending'
+    this.pause()
+    return isInScene
   }
 
   #menu(command: MenuCommand) {
@@ -305,12 +320,15 @@ export class Session {
       return
     }
     const placesWentTo = Object.values(state.interns).filter(({ outcome }) => outcome === 'released' || outcome === 'escaped').map(({ id }) => id)
-    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo }, minutes }
+    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo, wasInLastRoom: state.open.includes(state.interns.nia.room) }, minutes }
     this.#stopFor('result')
   }
 
   #refresh() {
+    const hadOffer = this.hud?.offer !== undefined
     this.hud = readHud(this.#simulation!.state)
+    // The large plan would cover the answers.
+    if (this.hud.offer && !hadOffer) this.isMapLarge = false
     this.controls.isChoosing = this.hud.offer !== undefined
     this.captions = this.captions.filter(caption => caption.until > this.#clock)
     if (this.cue && this.cue.until <= this.#clock) this.cue = undefined

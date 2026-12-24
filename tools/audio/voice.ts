@@ -1,9 +1,13 @@
 /**
- * Prepares the PA's recordings. See say.mjs for the whole sequence.
- *   bun tools/audio/voice.ts lines            prints the words to read, by file name
- *   bun tools/audio/voice.ts finish <folder>  puts raw recordings through a ceiling speaker, into public/audio
+ * Records the PA's lines with Piper and its `ljspeech` voice. The voice learned only from LibriVox recordings in the
+ * public domain, and is in the public domain itself. Neither is part of the game, so keep both outside the repository:
+ *   python3 -m venv piper && piper/bin/pip install piper-tts==1.9.2
+ *   Download en_US-ljspeech-high.onnx and .onnx.json from huggingface.co/rhasspy/piper-voices (en/en_US/ljspeech/high)
+ *   bun tools/audio/voice.ts say <piper program> <model.onnx> <new folder>
+ *   bun tools/audio/voice.ts finish <folder>   puts raw recordings through a ceiling speaker, into public/audio
  */
 import { spawnSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { recordings } from '../../src/audio/announcements.ts'
 
@@ -17,16 +21,23 @@ const speaker = [
   'aresample=44100',
 ].join(',')
 
-const [command, folder] = process.argv.slice(2)
-if (command === 'lines')
+function runTool(program: string, options: readonly string[], input = '') {
+  const { status, error } = spawnSync(program, options, { input, stdio: ['pipe', 'inherit', 'inherit'] })
+  if (error) throw error
+  if (status !== 0) throw new Error(`${program} failed`)
+}
+
+const [command, ...places] = process.argv.slice(2)
+if (command === 'say' && places.length === 3) {
+  const [piper, model, folder] = places as [string, string, string]
+  mkdirSync(folder, { recursive: true })
   // Voices stumble over the ampersand in room names.
-  console.log(JSON.stringify(Object.fromEntries(Object.entries(recordings).map(([name, words]) => [name, words.replaceAll('&', 'and')])), null, 2))
-else if (command === 'finish' && folder)
-  for (const name of Object.keys(recordings)) {
-    const { status } = spawnSync('ffmpeg', [
-      '-y', '-loglevel', 'error', '-i', join(folder, `${name}.wav`), '-af', speaker, '-ac', '1', '-map_metadata', '-1',
+  for (const [name, words] of Object.entries(recordings))
+    runTool(piper, ['-m', model, '-f', join(folder, `${name}.wav`), '--sentence-silence', '0.35'], words.replaceAll('&', 'and'))
+} else if (command === 'finish' && places.length === 1)
+  for (const name of Object.keys(recordings))
+    runTool('ffmpeg', [
+      '-y', '-loglevel', 'error', '-i', join(places[0]!, `${name}.wav`), '-af', speaker, '-ac', '1', '-map_metadata', '-1',
       '-fflags', '+bitexact', '-flags:a', '+bitexact', '-c:a', 'libmp3lame', '-b:a', '64k', `public/audio/voice-${name}.mp3`,
-    ], { stdio: 'inherit' })
-    if (status !== 0) throw new Error(`ffmpeg could not finish ${name}`)
-  }
-else throw new Error('Usage: bun tools/audio/voice.ts lines | finish <folder>')
+    ])
+else throw new Error('Usage: bun tools/audio/voice.ts say <piper> <model.onnx> <folder> | finish <folder>')

@@ -76,3 +76,25 @@ test('a room is drawn from its own triangles, and only while somebody could see 
   // Glass joins the lobby and the meeting suite, so an open lobby still shows a sealed suite.
   expect([...roomsInView({ open: ['G1', 'G3'], interns: inRoom('G3') })].toSorted()).toEqual(['G1', 'G2', 'G3'])
 })
+
+test('each side of a shared wall belongs to the room it faces, so it stays when the room behind it is sealed', () => {
+  const { header, geometry } = readRooms(bytes)
+  const at = geometry.getAttribute('position'), facing = geometry.getAttribute('normal'), index = geometry.getIndex()!
+  const sides = new Set<string>()
+  const strays = new Set<string>()
+  for (const { room, start, count } of header.groups)
+    for (let corner = start; corner < start + count; corner += 3) {
+      const three = [0, 1, 2].map(each => index.getX(corner + each))
+      const middle = (axis: 'getX' | 'getZ') => three.reduce((sum, each) => sum + at[axis](each), 0) / 3
+      const [x, z] = [middle('getX'), middle('getZ')]
+      const [eastward, southward] = [facing.getX(three[0]!), facing.getZ(three[0]!)]
+      const isShared = (Math.abs(x - 14) < 0.01 && Math.abs(eastward) > 0.9) || (Math.abs(z - 12) < 0.01 && Math.abs(southward) > 0.9)
+      if (!isShared || z < 0) continue
+      const [seenX, seenZ] = [x + eastward * 0.05, z + southward * 0.05]
+      const seenFrom = seenX > 14 ? seenZ > 12 ? 'G4' : 'G2' : seenZ > 12 ? 'G3' : 'G1'
+      sides.add(`${seenFrom} ${Math.abs(x - 14) < 0.01 ? 'x' : 'z'}`)
+      if (room !== seenFrom) strays.add(`${room} holds a wall of ${seenFrom}`)
+    }
+  expect([...sides].toSorted()).toEqual(['G1 x', 'G1 z', 'G2 x', 'G2 z', 'G3 x', 'G3 z', 'G4 x', 'G4 z'])
+  expect([...strays]).toEqual([])
+})

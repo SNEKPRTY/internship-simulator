@@ -2,7 +2,7 @@ import { combatRules } from '../combat/combat.ts'
 import { rooms } from '../simulation/geometry.ts'
 import { distance } from '../simulation/points.ts'
 import type { Intern, InternId } from '../simulation/types.ts'
-import { isKnockedOut, type World } from '../simulation/world.ts'
+import type { World } from '../simulation/world.ts'
 import type { Contact, Mind } from './mind.ts'
 import { temperaments, type RivalId } from './temperaments.ts'
 
@@ -23,20 +23,20 @@ const stanceRules = {
 } as const
 
 /** Once the last safe area shrinks there is nowhere to step aside to, and the places are still to be won. */
-const isFinalStand = ({ state: { pocket, now } }: World) => pocket !== undefined && now >= pocket.shrinksAt
+export const isFinalStand = ({ state: { pocket, now } }: World) => pocket !== undefined && now >= pocket.shrinksAt
 
 const sealedRooms = ({ state }: World) => rooms.length - state.open.length
 
 /** What a glance at somebody says about the odds. The first seal opens the hunt, and each later one makes waiting worse. */
-function edgeOver(world: World, rival: Intern, other: Intern, isAggressor: boolean): number {
+function edgeOver(world: World, rival: Intern, other: Contact, isAggressor: boolean): number {
   return (rival.health - other.health) / 100
     + (1 - other.stamina / 100) * stanceRules.tiredWeight
     + Math.max(0, sealedRooms(world) - 1) * stanceRules.sealedRoomWeight
     + (isAggressor ? stanceRules.aggressorWeight : 0)
 }
 
-export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId): Stance {
-  const other = world.state.interns[id]
+/** It goes by how the other one looked when last seen. */
+function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId, other: Contact): Stance {
   const temperament = temperaments[rival.id as RivalId]
   const isLast = isFinalStand(world)
   const regard = rival.regards?.[id]
@@ -46,14 +46,20 @@ export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId):
   const isAggressor = mind.aggressors.has(id)
   const mayHunt = sealedRooms(world) > 0 || isAggressor
   const isSpared = (mind.spared.get(id) ?? -1) > world.state.now
-  if (isKnockedOut(other) && regard === 'trusts' && !isLast) return 'ignore'
-  if (isKnockedOut(other)) return isLast || (temperament.finishesEarly && world.state.open.length <= 2 && !isSpared) ? 'fight' : 'ignore'
+  if (!isLast && (mind.peace.get(id) ?? -1) > world.state.now) return 'ignore'
+  if (other.isDown && regard === 'trusts' && !isLast) return 'ignore'
+  if (other.isDown) {
+    // They let a first knockout go. Somebody who attacked them for no reason and comes back gets no second chance.
+    const isOwed = temperament.attitude !== 'avoider' && mind.attackedBy.has(id)
+    const isEarly = temperament.finishesEarly && world.state.open.length <= 2
+    return isLast || (!isSpared && (isOwed || isEarly)) ? 'fight' : 'ignore'
+  }
   if (isLast) return 'fight'
   // They never start it with somebody they trust, but a fresh blow still counts.
   if (regard === 'trusts' && !hasGrudge) return 'ignore'
   if (rival.health < temperament.retreatsBelow || (mind.beatenBy.get(id) ?? -1) > world.state.now) return 'avoid'
   // Whoever gets out takes a place from everyone else. Only an avoider would rather lose the place than fight for it.
-  if (other.exitProgress !== undefined && temperament.attitude !== 'avoider') return 'fight'
+  if (other.isLeaving && temperament.attitude !== 'avoider') return 'fight'
   if (isSpared) return temperament.attitude === 'avoider' ? 'avoid' : 'ignore'
   if (temperament.attitude === 'avoider')
     return hasGrudge && distance(rival.position, other.position) < stanceRules.defendsWithin ? 'fight' : 'avoid'
@@ -72,7 +78,7 @@ export function chooseFocus(world: World, rival: Intern, mind: Mind): Focus | un
     const metres = distance(rival.position, contact.position)
     const isCommitted = mind.chase?.id === id && metres > combatRules.light.reach && world.state.now - contact.seenAt < stanceRules.commitsFor
     if (!contact.isConfirmed && !isCommitted) continue
-    const stance = stanceTo(world, rival, mind, id)
+    const stance = stanceTo(world, rival, mind, id, contact)
     // Among several fights, somebody they blame comes first, then whoever hit them,
     // then anybody they saw swing, then the nearest. Somebody who keeps their hands down is the last to be attacked.
     const isBlamed = rival.regards?.[id] === 'blames'

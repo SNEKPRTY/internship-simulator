@@ -1,8 +1,12 @@
 /** Every number in a fight. These are first guesses for playtests. Seconds, metres and points of health or stamina. */
 export const combatRules = {
   /** `landsAfter` is the wind-up. The attacker cannot do anything else until `seconds` have passed. */
-  light: { damage: 14, stamina: 0, reach: 1.6, landsAfter: 0.2, seconds: 0.6, staggers: 0.25 },
+  light: { damage: 14, stamina: 9, reach: 1.6, landsAfter: 0.2, seconds: 0.6, staggers: 0.25 },
   heavy: { damage: 34, stamina: 30, reach: 1.9, landsAfter: 0.55, seconds: 1.15, staggers: 0.5 },
+  /** Without the stamina for a light attack, somebody still makes one, but it takes this many times as long. */
+  tiredPace: 1.8,
+  /** After any stagger, light hits hurt but do not stagger again for this long. So tapping cannot hold anybody still. */
+  steadyFor: 1,
   /** `recovery` follows the jump. Aaron's is shorter once he is out of the reach of somebody who was close. */
   evade: { stamina: 22, metres: 2.4, seconds: 0.4, recovery: 0.25, aaronsRecovery: 0.05 },
   /** Health is `wakesWith` from the moment of the knockout. */
@@ -12,6 +16,15 @@ export const combatRules = {
     reach: 1.5,
     incapacitate: { seconds: 5, heardWithin: 2.5 },
     kill: { seconds: 2, heardWithin: 16 },
+  },
+  surrender: {
+    /** How close the other person has to be and stay. */
+    within: 4,
+    /** How long somebody keeps their hands up without an answer. */
+    waits: 6,
+    /** Nia can surrender this long after a blow, and not again for a while. */
+    offeredFor: 10,
+    restsFor: 8,
   },
   /** How far away a blow that lands is heard. */
   hitHeardWithin: 9,

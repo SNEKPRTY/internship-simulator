@@ -40,15 +40,15 @@
 </section>
 
 <style>
-  .film { --bar: clamp(2.9rem, 9.5vh, 6rem); position: fixed; inset: 0; overflow: hidden; }
+  .film { --bar: clamp(2.9rem, 9.5vh, 6rem); position: fixed; inset: 0; overflow: hidden; touch-action: none; }
   .fade { position: absolute; inset: 0; background: #000; pointer-events: none; animation: fade 0.8s ease-out both; }
   @keyframes fade { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }
   .bar { position: absolute; inset: auto 0 0; height: var(--bar); background: #000; animation: close 0.7s ease-out both; }
   .bar.top { inset: 0 0 auto; }
   @keyframes close { from { height: 0; } }
-  .place { position: absolute; left: var(--edge-left); bottom: calc(var(--bar) + 1rem); font-size: 1.35rem; font-weight: 650; text-shadow: 0 1px 6px #000; animation: place 4.5s both; }
+  .place { position: absolute; left: var(--edge-left); bottom: calc(var(--bar) + 1rem); padding: 0.2rem 0.6rem 0.3rem; background: rgb(4 7 6 / 0.7); font-size: 1.35rem; font-weight: 650; animation: place 0.7s 0.5s both; }
   .place.raised { bottom: auto; top: calc(var(--bar) + 1rem); }
-  @keyframes place { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
+  @keyframes place { from { opacity: 0; } }
   :global(.less-motion) .place { animation: none !important; }
   @media (prefers-reduced-motion: reduce) { .place { animation: none !important; } }
   .live, .ways { position: absolute; top: 0; min-height: var(--bar); display: flex; align-items: center; }
@@ -57,7 +57,7 @@
   .ways { right: var(--edge-right); gap: 0.25rem; }
   .ways button {
     min-width: 2.75rem; min-height: 2.75rem; padding: 0 0.8rem; border: 0; background: none; color: var(--paper); cursor: pointer;
-    font: 600 1rem Archivo, system-ui, sans-serif; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    font: 600 1rem Archivo, system-ui, sans-serif; touch-action: none; -webkit-tap-highlight-color: transparent;
   }
   .ways button:hover { text-decoration: underline; text-underline-offset: 0.3em; }
   .ways button:focus-visible { outline-offset: -4px; }

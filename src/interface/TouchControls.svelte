@@ -110,7 +110,7 @@
     <button class="heavy" tabindex="-1" {@attach hold('heavy')}>Heavy</button>
     <button class="strike" tabindex="-1" {@attach hold('light')}>Strike</button>
     {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" {@attach hold('place')}>Radio</button>{/if}
-    {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal</button>{/if}
+    {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal<small>hold</small></button>{/if}
   {/if}
   {#if prompt && !session.hud?.offer && !isDown}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.label ?? words[prompt.action] ?? 'Hold'}</button>{/if}
 </div>
@@ -130,6 +130,7 @@
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
   }
   button:active, [aria-pressed='true'] { background: var(--paper); color: var(--ink); }
+  small { display: block; margin-top: 0.15rem; font-size: 0.75rem; font-weight: 500; }
   .strike { --x: 0rem; --y: 0rem; width: 5rem; height: 5rem; font-size: 1rem; }
   .heavy { --x: 5.5rem; --y: 0rem; }
   .evade { --x: 4.6rem; --y: 4.25rem; }
@@ -145,6 +146,8 @@
     /* The map is above the thumb here. */
     .radio { --x: 9.1rem; --y: 8.45rem; }
   }
+  /* The smallest phones on their side. */
+  @media (orientation: landscape) and (max-height: 21rem) { .pad button:not(.pause), .stick { zoom: 0.85; } }
   /* Below the small floor plan. */
-  @media (max-width: 40rem) { .pause { --x: 0rem; top: calc(var(--edge-top) + 7.75rem); width: 6.5rem; } .offered .pause { top: var(--edge-top); } }
+  @media (max-width: 40rem) and (orientation: portrait) { .pause { --x: 0rem; top: calc(var(--edge-top) + 7.75rem); width: 6.5rem; } .offered .pause { top: var(--edge-top); } }
 </style>

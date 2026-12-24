@@ -37,12 +37,14 @@ const minus = (to: Vector, from: Vector): Vector => [to[0] - from[0], to[1] - fr
 const cross = (u: Vector, v: Vector): Vector => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 const cornerOf = (list: Float32Array, index: number): Vector => [list[index * 3]!, list[index * 3 + 1]!, list[index * 3 + 2]!]
 
-/** The room a triangle belongs to, so the game can hide a room that nobody can see. */
-function roomAt(corners: Vector[]): string {
-  const [x, z] = [0, 2].map(axis => corners.reduce((sum, corner) => sum + corner[axis]!, 0) / 3) as [number, number]
+/** The room a triangle is seen from, so the game can hide a room that nobody can see. */
+function roomAt(corners: Vector[], normals: Vector[]): string {
+  // A little in front of its face, because two rooms share the plane of one wall.
+  const [x, z] = [0, 2].map(axis => corners.reduce((sum, corner, i) => sum + corner[axis]! + normals[i]![axis]! * 0.02, 0) / 3) as [number, number]
   if (z < 0) return beyond.room
+  // The backs of the outer walls lie just past the plan.
   const isInside = ({ loop }: (typeof floorPlan.sectors)[number]) =>
-    x <= Math.max(...loop.map(([at]) => at!)) && z <= Math.max(...loop.map(([, at]) => at!))
+    Math.min(x, 26) <= Math.max(...loop.map(([at]) => at!)) && Math.min(z, 24) <= Math.max(...loop.map(([, at]) => at!))
   return (floorPlan.sectors.find(isInside) ?? floorPlan.sectors.at(-1)!).id
 }
 
@@ -80,7 +82,7 @@ class Shape {
       this.add(look, [half, corners[b]!, corners[c]!], [between, normals[b]!, normals[c]!], tint, strength, edge)
       return
     }
-    const key = `${roomAt(corners)} ${look}`
+    const key = `${roomAt(corners, normals)} ${look}`
     const part = this.parts.get(key) ?? []
     this.parts.set(key, part)
     part.push(...corners.map((corner, i) => this.corner(corner, normals[i]!, tint, strength)))

@@ -146,7 +146,7 @@ test('Nia hears a rival forcing an exit close by', () => {
   place(simulation, 'celeste', exit.position)
   place(simulation, 'nia', { x: exit.position.x + (exit.room === 'G2' ? -4 : 4), z: exit.position.z })
   force(simulation, 'celeste', 1)
-  expect(simulation.state.notices.some(({ kind, text }) => kind === 'sound' && text.includes('forces'))).toBe(true)
+  expect(simulation.state.notices.some(({ kind, text }) => kind === 'sound' && text.includes('forcing a way out'))).toBe(true)
   expect(texts(simulation).some(text => text.includes('Celeste'))).toBe(false)
 })
 
@@ -232,4 +232,93 @@ test.each(['G2', 'G3', 'G4'] as RoomId[])('the exit in %s gives a clue only to s
   expect(heard()).toHaveLength(before + 1)
   run(simulation, exitRules.clueEvery)
   expect(heard()).toHaveLength(before + 2)
+})
+
+test('the exits open a while after the first seal, not with it', () => {
+  const simulation = createStillRound(7, 'normal')
+  const { state } = simulation
+  let sealedAt = 0
+  simulation.events.on('seal', () => (sealedAt ||= state.now))
+  while (!state.warning) run(simulation, tickSeconds)
+  const { bounds } = rooms.find(room => room.id === state.warning!.retained[0])!
+  for (const id of Object.keys(state.interns) as InternId[]) place(simulation, id, { x: bounds.minX + 1.2, z: bounds.minZ + 1.2 })
+  while (!state.exits && state.phase === 'playing') run(simulation, tickSeconds)
+  expect(state.now - sealedAt).toBeCloseTo(exitRules.opensAfter, 0)
+  expect(state.now).toBeLessThan(contractions[1]!.at)
+})
+
+test('pressing the button before standing still starts the work once Nia stops', () => {
+  const simulation = withExits()
+  const [exit] = exitsOf(simulation)
+  place(simulation, 'nia', exit.position)
+  run(simulation, 0.1)
+  run(simulation, 0.1, { ...hold, move: { x: 0.1, z: 0 } })
+  expect(simulation.state.interns.nia.exitProgress).toBeUndefined()
+  run(simulation, 2, hold)
+  expect(simulation.state.interns.nia.exitProgress).toBeGreaterThan(0.15)
+  expect(simulation.state.prompt?.text).toContain('Keep holding')
+})
+
+test('a hold that cannot start the work says to let go first', () => {
+  const simulation = withExits()
+  run(simulation, 0.2, hold)
+  place(simulation, 'nia', exitsOf(simulation)[0].position)
+  run(simulation, 0.5, hold)
+  expect(simulation.state.prompt?.text).toBe('Let go, then hold to force the hidden exit')
+})
+
+test('a hit says that the work starts again', () => {
+  const simulation = withExits()
+  const { nia } = simulation.state.interns
+  place(simulation, 'nia', exitsOf(simulation)[0].position)
+  run(simulation, 0.1)
+  run(simulation, 4, hold)
+  const lost = () => texts(simulation).filter(text => text === 'You were hurt. The way out slams shut, and you have to start again.')
+  expect(lost()).toHaveLength(0)
+  nia.health -= 5
+  run(simulation, 1, hold)
+  expect(lost()).toHaveLength(1)
+})
+
+test('a way out that does not work says why, and only to somebody beside it', () => {
+  const simulation = createStillRound(7, 'normal')
+  const { state } = simulation
+  const reads = (part: string) => texts(simulation).filter(text => text.includes(part)).length
+  place(simulation, 'nia', { x: 21, z: 2 })
+  run(simulation, 0.5)
+  expect(reads('way out')).toBe(0)
+  place(simulation, 'nia', exitSockets.G2!)
+  run(simulation, 0.5)
+  expect(reads('A hidden way out, bolted. Two of these unlock 45 seconds after the first room shuts.')).toBe(1)
+  state.exits = [{ room: 'G3', position: { ...exitSockets.G3! }, state: 'live' }]
+  run(simulation, 0.5)
+  expect(reads('This way out stays bolted. Look in another room.')).toBe(1)
+  state.exits.push({ room: 'G2', position: { ...exitSockets.G2! }, state: 'spent' })
+  run(simulation, 0.5)
+  expect(reads('already used')).toBe(1)
+})
+
+test('after the first room shuts, a bolted way out counts down without repeating itself', () => {
+  const simulation = createStillRound(7, 'normal')
+  const { state } = simulation
+  while (!state.warning) run(simulation, tickSeconds)
+  const { bounds } = rooms.find(room => room.id === state.warning!.retained[0])!
+  place(simulation, 'nia', { x: bounds.minX + 1.2, z: bounds.minZ + 1.2 })
+  while (state.open.length === rooms.length) run(simulation, tickSeconds)
+  const socket = Object.entries(exitSockets).find(([room]) => state.open.includes(room as RoomId))![1]
+  run(simulation, 5.5)
+  place(simulation, 'nia', socket)
+  run(simulation, 3)
+  const told = texts(simulation).filter(text => text.startsWith('A hidden way out, bolted. Two of these unlock in'))
+  expect(told).toEqual(['A hidden way out, bolted. Two of these unlock in 40 seconds.'])
+})
+
+test('nobody who stands at a live exit hears its clue, because the prompt already says what it is', () => {
+  const simulation = withExits()
+  const [exit] = exitsOf(simulation)
+  place(simulation, 'nia', exit.position)
+  const before = texts(simulation).length
+  run(simulation, exitRules.clueEvery * 1.5)
+  expect(simulation.state.prompt?.action).toBe('exit')
+  expect(texts(simulation).slice(before)).not.toContain(exitClues[exit.room]!.text)
 })
