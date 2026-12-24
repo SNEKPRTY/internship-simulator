@@ -61,6 +61,8 @@ Celeste's own ability is in `sellWayOut` in `dealings.ts`: she pays for a truce 
 
 Before the first blow of a new fight with Nia, a rival says why and waits a moment. Nobody strikes right after a scene.
 
+`reports.ts` is what two of them work out about the office. Nolan sees from a stair landing in a closing room whether the stairs still lead to a room that stays open, says so and goes at once. Ellis tells somebody beside him when a heal or a way out that they remember is gone, if he found that out himself.
+
 `arms.ts` is how they choose weapons and use the pistol. They find weapons as the player does, by seeing them. A rival takes aim in plain sight for more than a second before every shot, some shots go wide, and nobody shoots somebody dead whom they have not beaten before, until the final stand.
 
 These limits are our own choices, not the design's:

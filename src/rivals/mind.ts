@@ -37,6 +37,8 @@ export type Lead = {
 /** With `vaults`, the path ends beside a low obstacle, and that is the way over it. */
 export type Walk = { goal: Point; path: Point[] | undefined; plannedAt: number; open: string; vaults?: Point }
 
+export type Gone = { what: 'heal' | 'way out'; room: RoomId }
+
 /** What a rival remembers. It is separate from the shared state, so nobody can read what only they know. */
 export type Mind = {
   contacts: Map<InternId, Contact>
@@ -72,6 +74,8 @@ export type Mind = {
   arms: Map<string, Point>
   /** Whom they hold in their sights, the last moment they did, when they fire and how far beside them it goes. */
   aim?: { id: InternId; at: number; firesAt: number; stray: number }
+  /** What they remembered and then found gone, under its id. */
+  gone: Map<string, Gone>
   /** Hidden exits they noticed themselves. */
   exits: Map<RoomId, Point>
   isTempted: boolean
@@ -137,7 +141,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), spared: new Map(), pauses: new Map(), boredBy: new Map(), peace: new Map(), beaten: new Set(), caught: new Set(), unforgiven: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), arms: new Map(), exits: new Map(), ways: new Map(), isTempted: false,
+    contacts: new Map(), grudges: new Map(), spared: new Map(), pauses: new Map(), boredBy: new Map(), peace: new Map(), beaten: new Set(), caught: new Set(), unforgiven: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), arms: new Map(), gone: new Map(), exits: new Map(), ways: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: now + startsCalmFor, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
