@@ -73,7 +73,10 @@ export class Session {
     const stop = new AbortController()
     const options = { signal: stop.signal }
     window.addEventListener('resize', () => this.#view?.resize(), options)
-    document.addEventListener('visibilitychange', () => document.hidden && this.pause(), options)
+    document.addEventListener('visibilitychange', () => {
+      this.sound.setHidden(document.hidden)
+      if (document.hidden) this.pause()
+    }, options)
     if (address.get('test') === '1') this.#exposeForTests()
     void this.#openView(startKinds.find(kind => kind === address.get('start')))
     const frame = (now: number) => {
@@ -85,6 +88,7 @@ export class Session {
       cancelAnimationFrame(request)
       stop.abort()
       stopListening()
+      this.sound.dispose()
       this.#view?.dispose()
     }
   }
@@ -95,7 +99,6 @@ export class Session {
     this.panel = undefined
     this.sound.start(this.settings.volume)
     this.phase = 'opening'
-    this.sound.chime()
   }
 
   /** The opening plays once per visit to the title. A retry goes straight back in. */
@@ -110,7 +113,6 @@ export class Session {
     this.phase = 'playing'
     this.controls.setMode('play')
     this.controls.lock(this.#canvas)
-    this.sound.setPaused(false)
     this.#canvas.focus({ preventScroll: true })
   }
 
@@ -119,7 +121,6 @@ export class Session {
     if (this.phase !== 'playing') return
     this.phase = 'paused'
     this.controls.setMode('menu')
-    this.sound.setPaused(true)
   }
 
   resume() {
@@ -131,7 +132,6 @@ export class Session {
     this.panel = undefined
     this.#prepare('normal')
     this.phase = 'title'
-    this.sound.setPaused(true)
   }
 
   finishMemory() {
@@ -169,6 +169,7 @@ export class Session {
     const seed = this.#fixedSeed ?? Math.floor(Math.random() * 2 ** 31)
     this.#startKind = kind
     this.#simulation = createSimulation(seed, kind)
+    this.sound.connect(this.#simulation)
     this.#owed = 0
     this.#seenNotice = -1
     this.#sceneFinished = false
@@ -204,6 +205,7 @@ export class Session {
     if (this.phase === 'playing' && !this.#isStepped) this.#advance(seconds)
     else if (this.phase === 'title' && !this.settings.lessMotion) this.controls.yaw += seconds * 0.04
     this.yaw = this.controls.yaw
+    this.sound.update(this.phase, this.yaw, seconds)
     if (this.phase === 'memory' || this.phase === 'ending') return
     const { yaw, pitch } = this.controls
     this.#view?.draw(this.#simulation.state, this.phase === 'paused' ? 0 : seconds, {
@@ -219,9 +221,7 @@ export class Session {
     }
     this.playedFor += seconds
     this.#clock += seconds
-    if (this.phase !== 'playing') return
-    this.#refresh()
-    this.sound.update(this.hud!, this.#simulation!.state.interns.nia.gait, seconds)
+    if (this.phase === 'playing') this.#refresh()
   }
 
   #tick(input: Input) {
@@ -271,12 +271,11 @@ export class Session {
       const [, named, line] = speakers.exec(notice.text) ?? []
       let text = line ?? notice.text
       const until = this.#clock + Math.min(9, 2.4 + text.length * 0.06)
+      if (notice.position) this.cue = { id: notice.id, from: { ...notice.position }, until: this.#clock + 2.6 }
       if (notice.position && notice.kind === 'sound') {
         const degrees = bearing(state.interns.nia.position, notice.position, this.controls.yaw)
-        this.cue = { id: notice.id, from: { ...notice.position }, until: this.#clock + 2.6 }
-        this.sound.notice(notice, Math.sin((degrees * Math.PI) / 180))
         text = `${text.replace(/\.$/, '')}, ${sideOf(degrees)}`
-      } else this.sound.notice(notice)
+      }
       const speaker = named ?? (notice.kind === 'pa' ? 'PA' : undefined)
       this.captions = [...this.captions.filter(old => old.text !== text), { id: notice.id, kind: notice.kind, speaker, text, until }]
         .slice(-3)
@@ -289,12 +288,16 @@ export class Session {
       state: () => this.#simulation!.state,
       run: ticks => {
         this.#isStepped = true
-        for (let tick = 0; tick < ticks && this.phase === 'playing'; tick++) this.#tick(this.controls.take())
-        this.playedFor += ticks * tickSeconds
-        this.#clock += ticks * tickSeconds
+        for (let tick = 0; tick < ticks && this.phase === 'playing'; tick++) {
+          this.#tick(this.controls.take())
+          this.playedFor += tickSeconds
+          this.#clock += tickSeconds
+        }
         if (this.phase === 'playing') this.#refresh()
       },
       start: kind => {
+        if (this.view !== 'ready') throw new Error('The 3D view is not ready yet. Wait for the start button.')
+        this.#isStepped = true
         this.start(kind)
         this.play()
       },

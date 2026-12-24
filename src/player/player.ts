@@ -1,3 +1,4 @@
+import { isBusy } from '../combat/fighters.ts'
 import { walk } from '../interns/walk.ts'
 import { distance } from '../simulation/points.ts'
 import type { Pickup } from '../simulation/types.ts'
@@ -14,10 +15,12 @@ export const stepPlayer: System = (world, input, seconds) => {
   const { nia } = world.state.interns
   world.state.prompt = undefined
   if (!canAct(nia)) {
+    if (nia.healProgress !== undefined) world.events.emit('heal', { intern: 'nia', stage: 'stopped' })
     nia.healProgress = undefined
+    nia.gait = 'still'
     return
   }
-  const isHealing = input.heal && nia.carrying.includes('heal') && nia.health < 100
+  const isHealing = input.heal && !isBusy(world, nia) && nia.carrying.includes('heal') && nia.health < 100
   walk(world, nia, isHealing ? { x: 0, z: 0 } : input.move, input.quiet ? 'quiet' : input.sprint ? 'sprint' : 'walk', seconds)
 
   // Letting go early keeps the heal.

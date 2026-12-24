@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { GameState } from '../simulation/types.ts'
-import { followCamera, type Look } from './camera.ts'
+import { openFollowCamera, type Look } from './camera.ts'
 import { openFigures } from './figures/figures.ts'
 import { openOffice } from './office/office-view.ts'
 
@@ -23,6 +23,7 @@ export async function openView(canvas: HTMLCanvasElement): Promise<View> {
   await renderer.init()
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 80)
+  const follow = openFollowCamera(camera)
   const parts: ViewPart[] = await Promise.all([openOffice(), openFigures()])
   for (const part of parts) scene.add(part.group)
   scene.background = new THREE.Color(0x070a09)
@@ -31,7 +32,7 @@ export async function openView(canvas: HTMLCanvasElement): Promise<View> {
     backend: 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2',
     draw(state, seconds, look) {
       for (const part of parts) part.update(state, seconds, look)
-      followCamera(camera, state, look)
+      follow(state, look, seconds)
       renderer.render(scene, camera)
     },
     resize() {
