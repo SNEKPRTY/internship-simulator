@@ -129,6 +129,7 @@ export function feelBlows(world: World, rival: Intern, mind: Mind, blows: readon
     const caresForOthers = temperaments[rival.id as RivalId].attitude === 'neighbour'
     if (!isMe && !(caresForOthers && mind.contacts.get(by)?.isConfirmed)) continue
     mind.spared.delete(by)
+    mind.pauses.delete(by)
     if (isMe) mind.peace.delete(by)
     mind.grudges.set(by, state.now + senseRules.grudgeSeconds)
     if (isMe)

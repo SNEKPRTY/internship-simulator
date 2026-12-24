@@ -85,7 +85,7 @@ function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId, other: 
   if ((rival.health < temperament.retreatsBelow && rival.health < other.health) || (mind.beatenBy.get(id) ?? -1) > world.state.now) return 'avoid'
   // Whoever gets out takes a place from everyone else. Only an avoider would rather lose the place than fight for it.
   if (other.isLeaving && temperament.attitude !== 'avoider') return 'fight'
-  if (isSpared) return temperament.attitude === 'avoider' ? 'avoid' : 'ignore'
+  if (isSpared || (!mind.unforgiven.has(id) && (mind.pauses.get(id) ?? -1) > world.state.now)) return temperament.attitude === 'avoider' ? 'avoid' : 'ignore'
   if (temperament.attitude === 'avoider')
     return hasGrudge && distance(rival.position, other.position) < stanceRules.defendsWithin ? 'fight' : 'avoid'
   if (hasGrudge) return 'fight'
