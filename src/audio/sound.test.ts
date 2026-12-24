@@ -198,12 +198,12 @@ test('the music only knows what Nia knows', () => {
   Object.assign(celeste, { mood: 'confirmed', facing: 0 })
   frame()
   expect(levels.danger ?? 0).toBe(0)
-  expect(readHud(state).isWatched).toBe(false)
+  expect(Boolean(readHud(state).watcher)).toBe(false)
   celeste.facing = Math.PI
   frame()
   frame()
   expect(levels.danger).toBe(1)
-  expect(readHud(state).isWatched).toBe(true)
+  expect(Boolean(readHud(state).watcher)).toBe(true)
   expect(names().filter(name => name === 'spotted')).toHaveLength(1)
 })
 

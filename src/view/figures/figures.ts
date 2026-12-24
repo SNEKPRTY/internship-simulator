@@ -24,9 +24,10 @@ function createShadeMaterial() {
   return material
 }
 
-type Pack = Promise<CharacterPack | null>
-let shared: Pack | undefined
-const sharedPack = () => shared ??= openPack('characters/')
+type LoadPack = () => Promise<CharacterPack | null>
+let sharedPack: ReturnType<LoadPack> | undefined
+/** The round and every scene read the pack once between them. */
+const loadOnce: LoadPack = () => (sharedPack ??= openPack('characters/'))
 
 export type Actor = {
   /** Stands on the floor at its own origin and faces +Z. */
@@ -40,24 +41,26 @@ export type Actor = {
 /**
  * One intern, for the round or for a scene. The finished interns are a private pack at `characters/`, which only
  * protected previews serve. Everyone starts as a mannequin, and the finished figure takes over once it has loaded.
+ * Only somebody who stands in the real rooms may hide behind their walls.
  */
-export function openActor(id: InternId, pack: Pack = sharedPack()): Actor {
+export function openActor(id: InternId, isInRound = false, load = loadOnce): Actor {
   const object = new THREE.Group()
   let figure: Figure = createMannequin(outfits[id])
   object.add(figure.object)
   let isOpen = true
 
-  async function finish(from: CharacterPack | null) {
-    const actor = from?.actors.get(id)
-    if (!from || !actor) return
-    const cloud = await from.load(id)
+  async function finish(pack: CharacterPack) {
+    const actor = pack.actors.get(id)
+    if (!actor) return
+    const cloud = await pack.load(id)
     if (!isOpen) return
+    const finished = createSplatFigure(actor.rig, cloud, isInRound ? isBehindWall : undefined)
     figure.dispose()
-    figure = createSplatFigure(actor.rig, cloud, isBehindWall)
+    figure = finished
     object.add(figure.object)
   }
   // Waiting here would hold up the round, and a missing or damaged pack must not stop it.
-  pack.then(finish).catch((error: unknown) => console.warn('Keeping the stand-in interns.', error))
+  load().then(pack => pack && finish(pack)).catch((error: unknown) => console.warn(`Keeping the stand-in for ${id}.`, error))
 
   return {
     object,
@@ -73,12 +76,12 @@ export function openActor(id: InternId, pack: Pack = sharedPack()): Actor {
   }
 }
 
-export async function openFigures(pack?: Pack): Promise<ViewPart> {
+export async function openFigures(load?: LoadPack): Promise<ViewPart> {
   const group = new THREE.Group()
   const shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24).rotateX(-Math.PI / 2), createShadeMaterial())
   shade.position.y = 0.012
   const figures = (Object.keys(outfits) as InternId[]).map(id => {
-    const actor = openActor(id, pack)
+    const actor = openActor(id, true, load)
     actor.object.add(shade.clone())
     group.add(actor.object)
     return { id, actor, read: createMotionReader() }

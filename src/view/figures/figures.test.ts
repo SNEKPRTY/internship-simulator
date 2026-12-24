@@ -18,7 +18,7 @@ const look = { yaw: 0, pitch: 0, lessMotion: false }
 test('an intern whose finished figure cannot be built keeps their mannequin', async () => {
   const warn = spyOn(console, 'warn').mockImplementation(() => {})
   const broken = { ...mannequinRig, joints: mannequinRig.joints.filter(({ name }) => name !== 'ball_l') }
-  const figures = await openFigures(Promise.resolve(packWith(broken)))
+  const figures = await openFigures(async () => packWith(broken))
   await settle()
   const [nia, , aaron] = figures.group.children
   expect(nia!.children.some(child => child instanceof THREE.Group && child.children.length > 0)).toBe(true)
