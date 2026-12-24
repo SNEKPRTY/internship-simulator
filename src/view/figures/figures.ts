@@ -4,11 +4,12 @@ import type { GameState, InternId } from '../../simulation/types.ts'
 import { liftAt } from '../../vault/vault.ts'
 import { openHeldHeal } from '../story/held-heal.ts'
 import type { ViewPart } from '../view.ts'
-import { createMannequin, type Outfit } from './mannequin.ts'
+import { createHeldWeapon } from './held.ts'
+import { createMannequin, mannequinRig, type Outfit } from './mannequin.ts'
 import { isBehindWall } from './hidden.ts'
 import { createMotionReader } from './motion.ts'
-import { openPack, type CharacterPack } from './pack.ts'
-import type { PoseInput } from './pose.ts'
+import { openPack, type CharacterPack, type Rig } from './pack.ts'
+import type { PoseInput, PoseSolver } from './pose.ts'
 import { createSplatFigure, type Figure } from './splat-figure.ts'
 
 const outfits: Record<InternId, Outfit> = {
@@ -34,6 +35,8 @@ const loadOnce: LoadPack = () => (sharedPack ??= openPack('characters/'))
 export type Actor = {
   /** Stands on the floor at its own origin and faces +Z. */
   readonly object: THREE.Group
+  /** The body as it stands now, for something in a hand. Read it afresh, because a finished figure can take over. */
+  body(): { rig: Rig; pose: PoseSolver }
   update(seconds: number, input: PoseInput): void
   /** Where a joint is, in the space the object stands in. */
   jointAt(name: string, into: THREE.Vector3): THREE.Vector3
@@ -48,6 +51,7 @@ export type Actor = {
 export function openActor(id: InternId, isInRound = false, load = loadOnce): Actor {
   const object = new THREE.Group()
   let figure: Figure = createMannequin(outfits[id])
+  let rig: Rig = mannequinRig
   object.add(figure.object)
   let isOpen = true
 
@@ -59,6 +63,7 @@ export function openActor(id: InternId, isInRound = false, load = loadOnce): Act
     const finished = createSplatFigure(actor.rig, cloud, isInRound ? isBehindWall : undefined)
     figure.dispose()
     figure = finished
+    rig = actor.rig
     object.add(figure.object)
   }
   // Waiting here would hold up the round, and a missing or damaged pack must not stop it.
@@ -66,6 +71,7 @@ export function openActor(id: InternId, isInRound = false, load = loadOnce): Act
 
   return {
     object,
+    body: () => ({ rig, pose: figure.pose }),
     update: (seconds, input) => figure.update(seconds, input),
     jointAt(name, into) {
       object.updateMatrix()
@@ -85,9 +91,10 @@ export async function openFigures(load?: LoadPack): Promise<ViewPart> {
   const figures = (Object.keys(outfits) as InternId[]).map(id => {
     const actor = openActor(id, true, load)
     const shade = spot.clone()
-    actor.object.add(shade)
+    const held = createHeldWeapon()
+    actor.object.add(shade, held.object)
     group.add(actor.object)
-    return { id, actor, shade, read: createMotionReader() }
+    return { id, actor, shade, held, read: createMotionReader() }
   })
   const heal = openHeldHeal()
   group.add(heal.object)
@@ -96,7 +103,7 @@ export async function openFigures(load?: LoadPack): Promise<ViewPart> {
     group,
     update({ interns, now }: GameState, seconds, { poses, healHeldBy }) {
       heal.object.visible = false
-      for (const { id, actor, shade, read } of figures) {
+      for (const { id, actor, shade, held, read } of figures) {
         const intern = interns[id]
         actor.object.visible = intern.outcome !== 'escaped'
         const lift = liftAt(intern.vault, now)
@@ -105,11 +112,16 @@ export async function openFigures(load?: LoadPack): Promise<ViewPart> {
         actor.object.rotation.y = intern.facing
         const motion = read(intern, now, seconds, intern.lastHit && interns[intern.lastHit.by].position)
         actor.update(seconds, poses?.[id] ? { ...motion, pose: poses[id] } : motion)
+        const { rig, pose } = actor.body()
+        held.update(intern, rig, pose, seconds)
         if (id === healHeldBy) heal.holdBy(actor)
       }
     },
     dispose() {
-      for (const { actor } of figures) actor.dispose()
+      for (const { actor, held } of figures) {
+        actor.dispose()
+        held.dispose()
+      }
       heal.dispose()
       spot.geometry.dispose()
       spot.material.dispose()

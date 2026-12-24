@@ -8,7 +8,7 @@ import type { SceneQueue } from '../story/missing-file.ts'
 
 export type Point = { x: number; z: number }
 export type InternId = 'nia' | 'celeste' | 'aaron' | 'marisol'
-export type Item = 'heal' | 'radio'
+export type Item = 'heal' | 'radio' | 'stapler' | 'umbrella' | 'pistol' | 'ammo'
 export type Mood = 'unaware' | 'attention' | 'investigating' | 'confirmed' | 'searching'
 
 export type Intern = {
@@ -24,6 +24,12 @@ export type Intern = {
   carrying: Item[]
   /** The carried item that a drop, a swap or a fight uses. Read it with `handOf`, which copes with a lost item. */
   inHand?: Item
+  /** Rounds in the pistol they carry, and rounds in their ammo. */
+  loaded?: number
+  reserve?: number
+  isAiming?: boolean
+  /** Present while reloading. The rounds move when it ends. */
+  reloadingUntil?: number
   /** From 0 to 1 while searching a shelf. */
   searchProgress?: number
   /** The end time of the current state on the round clock. */
@@ -60,6 +66,8 @@ export type Pickup = {
   takenBy?: InternId
   /** Everyone who saw it being taken first hand. */
   seenTakenBy?: InternId[]
+  /** How many rounds are in a pistol or in a box of ammo. */
+  rounds?: number
 }
 /** A place to search. Nobody can tell what it `holds` from outside. */
 export type Shelf = { id: string; name: string; room: RoomId; position: Point; holds?: Item; checkedBy: InternId[] }
@@ -152,6 +160,9 @@ export type Input = {
   evade: boolean
   heal: boolean
   action: boolean
+  /** Where the camera looks while the player holds aim. It only matters with a pistol in the hand. */
+  aim?: Point
+  reload?: boolean
   /** One tick each: change what is in the hand, put it down, or send a carried radio off. */
   next?: boolean
   drop?: boolean
@@ -173,6 +184,11 @@ export type GameEvents = {
   hit: { intern: InternId; by: InternId; damage: number }
   /** An attack reached its end without touching anybody. */
   miss: { intern: InternId; heavy: boolean }
+  /** A pistol fired. `to` is where the round stopped. */
+  shot: { intern: InternId; from: Point; to: Point; hit?: InternId }
+  /** Somebody pulled the trigger of an empty pistol. */
+  empty: { intern: InternId }
+  reload: { intern: InternId; stage: 'started' | 'stopped' | 'finished' }
   evade: { intern: InternId }
   finisher: { intern: InternId; by: InternId; kind: 'incapacitate' | 'kill'; done: boolean }
   mood: { intern: InternId; from: Mood; to: Mood }

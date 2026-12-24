@@ -1,4 +1,5 @@
 import type { PerspectiveCamera } from 'three/webgpu'
+import { combatRules } from '../combat/rules.ts'
 import { barriersFor, sightBlockingHeight } from '../simulation/geometry.ts'
 import { segmentTouches } from '../simulation/points.ts'
 import type { GameState, InternId, Point } from '../simulation/types.ts'
@@ -20,7 +21,11 @@ export type Look = {
 
 const eyeHeight = 1.55
 const followMetres = 2.9
-const overShoulder = 0.45
+const aimMetres = 1.5
+/** Shots leave from here too, so the middle of the picture is where they go. */
+const overShoulder = combatRules.pistol.shoulder
+/** How fast the camera moves in and out for aiming. */
+const aimRate = 9
 const steps = 24
 const margin = 0.15
 /** The shoulder keeps more room than the way back, so a small turn cannot close the way back. */
@@ -35,7 +40,8 @@ function furthest(most: number, isFree: (metres: number) => boolean): number {
   return reached
 }
 
-type Reach = { aside: number; metres: number }
+/** `wanted` is how far back it would go with nothing in the way. */
+type Reach = { aside: number; metres: number; wanted: number }
 const easeOut = (from: number, to: number, seconds: number) =>
   to <= from ? to : from + (to - from) * (1 - Math.exp(-returnRate * seconds))
 
@@ -54,9 +60,9 @@ export function openFollowCamera(camera: PerspectiveCamera) {
 }
 
 function followCamera(
-  camera: PerspectiveCamera, state: GameState, { yaw, pitch }: Look, seconds: number, before?: Reach,
+  camera: PerspectiveCamera, state: GameState, { yaw, pitch, lessMotion }: Look, seconds: number, before?: Reach,
 ): Reach {
-  const { position } = state.interns.nia
+  const { position, isAiming } = state.interns.nia
   const ahead = { x: Math.sin(yaw), z: Math.cos(yaw) }
   const at = (metres: number, aside: number): Point => ({
     x: position.x - ahead.x * metres - ahead.z * aside,
@@ -72,11 +78,13 @@ function followCamera(
   // Sideways first, then back, so both stay on Nia's side of a wall.
   const freeAside = furthest(overShoulder, share => isClear(0, share, shoulderMargin))
   const aside = before ? easeOut(before.aside, freeAside, seconds) : freeAside
-  const freeMetres = furthest(followMetres, share => isClear(share, aside, margin))
+  const goal = isAiming && !lessMotion ? aimMetres : followMetres
+  const wanted = before ? goal + (before.wanted - goal) * Math.exp(-aimRate * seconds) : goal
+  const freeMetres = furthest(wanted, share => isClear(share, aside, margin))
   const metres = before ? easeOut(before.metres, freeMetres, seconds) : freeMetres
   const place = at(metres * Math.cos(pitch), aside)
   const height = heightAt(metres)
   camera.position.set(place.x, height, place.z)
   camera.lookAt(place.x + ahead.x * 5 * Math.cos(pitch), height - 0.35 + 5 * Math.sin(pitch), place.z + ahead.z * 5 * Math.cos(pitch))
-  return { aside, metres }
+  return { aside, metres, wanted }
 }

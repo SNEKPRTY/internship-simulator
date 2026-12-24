@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { combatRules } from '../combat/combat.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput } from '../simulation/types.ts'
 import { bearing, clock, readHud, sideOf } from './hud.ts'
@@ -87,4 +88,16 @@ test('a shut room is a trap, and a finished round has no wake-up time', () => {
   const hud = readHud(state)
   expect(hud.isTrapped).toBe(true)
   expect(hud.knockedOutFor).toBeUndefined()
+})
+
+test('the pistol shows its rounds only while it is in the hand', () => {
+  const state = roundAt(1)
+  const { nia } = state.interns
+  expect(readHud(state).pistol).toBeUndefined()
+  Object.assign(nia, { carrying: ['pistol', 'ammo'], inHand: 'pistol', loaded: 2, reserve: 3, isAiming: true })
+  expect(readHud(state).pistol).toEqual({ loaded: 2, reserve: 3, isAiming: true, reloading: undefined })
+  nia.reloadingUntil = state.now + combatRules.pistol.reloadSeconds / 2
+  expect(readHud(state).pistol!.reloading).toBeCloseTo(0.5)
+  nia.inHand = 'ammo'
+  expect(readHud(state).pistol).toBeUndefined()
 })

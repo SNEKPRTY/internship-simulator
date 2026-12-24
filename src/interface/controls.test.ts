@@ -92,3 +92,21 @@ test('clicks strike once the browser has refused to lock the pointer', async () 
   close()
   expect(controls.take().attack).toBe(true)
 })
+
+test('holding heavy attack aims where the camera looks, and letting go stops', () => {
+  const controls = playing()
+  expect(controls.take().aim).toBeUndefined()
+  controls.yaw = Math.PI / 2
+  controls.press('heavy', 'mouse-2')
+  controls.take()
+  expect(controls.take().aim!.x).toBeCloseTo(1)
+  controls.release('heavy', 'mouse-2')
+  expect(controls.take().aim).toBeUndefined()
+})
+
+test('reload reaches the rules once for each press', () => {
+  const controls = playing()
+  controls.press('reload', 'KeyR')
+  expect(controls.take().reload).toBe(true)
+  expect(controls.take().reload).toBe(false)
+})

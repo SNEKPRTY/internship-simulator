@@ -6,7 +6,9 @@ export const itemRules = {
   reach: 1.4,
   searchSeconds: 1,
   /** How many of each lie in the shelves, on top of the heal in the open. */
-  supplies: ['heal', 'radio', 'radio'] as readonly Item[],
+  supplies: ['heal', 'radio', 'radio', 'pistol', 'ammo'] as readonly Item[],
+  /** How many rounds lie with each when somebody finds it. */
+  rounds: { pistol: 2, ammo: 3 },
   radio: {
     /** How far it slides over open floor. */
     metres: 7,
@@ -19,8 +21,13 @@ export const itemRules = {
   },
 } as const
 
-export const itemNames: Record<Item, string> = { heal: 'heal', radio: 'radio' }
-export const withArticle = (item: Item) => `${/^[aeiou]/.test(itemNames[item]) ? 'an' : 'a'} ${itemNames[item]}`
+export const itemNames: Record<Item, string> = {
+  heal: 'heal', radio: 'radio', stapler: 'stapler', umbrella: 'umbrella', pistol: 'pistol', ammo: 'ammo',
+}
+export const withArticle = (item: Item) => item === 'ammo' ? 'some ammo' : `${/^[aeiou]/.test(itemNames[item]) ? 'an' : 'a'} ${itemNames[item]}`
+
+/** One spot in each room for something heavy in the open. */
+export const weaponPlaces: readonly Point[] = [{ x: 12.3, z: 3 }, { x: 22.8, z: 3.2 }, { x: 8.5, z: 20.5 }, { x: 24.6, z: 16.4 }]
 
 /** Where people stand to search each one. The furniture itself is in the floor plan. */
 export const shelfPlaces: readonly { id: string; name: string; position: Point }[] = [

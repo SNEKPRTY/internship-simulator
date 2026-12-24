@@ -137,11 +137,11 @@ function watch(world: World, memory: Memory) {
 
 /** What one rival sees now. A place that turns out to be empty is forgotten. */
 function look(world: World, memory: Memory, watcher: Intern) {
-  const { interns, pickups, open } = world.state
+  const { interns, pickups } = world.state
   const known = (memory.lastSaw[watcher.id] ??= new Map())
   const heading = headingOf(watcher.facing)
   const note = (name: string, position: Point, isThere: boolean, isQuiet = false) => {
-    if (isThere && canSee(watcher.position, heading, { position, isQuiet }, open)) known.set(name, { ...position })
+    if (isThere && canSee(watcher.position, heading, { position, isQuiet }, world.state)) known.set(name, { ...position })
     else {
       const last = known.get(name)
       if (last && distance(watcher.position, last) < offerRules.looksAround) known.delete(name)

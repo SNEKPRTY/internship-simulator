@@ -63,6 +63,7 @@ export function listen(world: World): Heard {
     makeAt(intern, senseRules.knockoutHeardWithin)
     heard.knockouts.push({ victim: intern, by })
   })
+  events.on('shot', ({ intern }) => makeAt(intern, combatRules.pistol.heardWithin))
   events.on('finisher', ({ intern, kind }) => makeAt(intern, combatRules.finishers[kind].heardWithin))
   return now
 }

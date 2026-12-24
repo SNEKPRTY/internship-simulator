@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { beforeEach, expect, test } from 'bun:test'
+import { combatRules } from '../combat/combat.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput, tickSeconds, type Simulation } from '../simulation/types.ts'
 import { readHud } from '../interface/hud.ts'
@@ -244,6 +245,33 @@ test('letting go of a heal cuts its sound', () => {
   simulation.events.emit('heal', { intern: 'nia', stage: 'stopped' })
   expect(names()).toEqual(['healUse'])
   expect(stopped).toEqual(['healUse by nia'])
+})
+
+test('a gunshot carries as far as the caption says, and a reload stops when it is broken off', () => {
+  const { simulation } = follow()
+  const { state, events } = simulation
+  Object.assign(state.interns.nia, { room: 'G1', position: { x: 2, z: 7 } })
+  Object.assign(state.interns.aaron, { room: 'G1', position: { x: 13, z: 7 } })
+  const at = { x: 13, z: 7 }
+  events.emit('empty', { intern: 'aaron' })
+  expect(played).toEqual([])
+  events.emit('shot', { intern: 'aaron', from: at, to: at })
+  events.emit('reload', { intern: 'nia', stage: 'started' })
+  expect(names()).toEqual(['gunshot', 'gunReload'])
+  expect(CUES.gunshot.heardWithin).toBe(combatRules.pistol.heardWithin)
+  events.emit('reload', { intern: 'nia', stage: 'finished' })
+  expect(stopped).toEqual([])
+  events.emit('reload', { intern: 'nia', stage: 'stopped' })
+  expect(stopped).toEqual(['gunReload by nia'])
+})
+
+test('a hit sounds like the weapon that made it', () => {
+  const { simulation } = follow()
+  for (const inHand of [undefined, 'stapler', 'umbrella'] as const) {
+    Object.assign(simulation.state.interns.aaron, { inHand, carrying: inHand ? [inHand] : [] })
+    simulation.events.emit('hit', { intern: 'nia', by: 'aaron', damage: 10 })
+  }
+  expect(names()).toEqual(['hitLight', 'hitStapler', 'hitUmbrella'])
 })
 
 test('scenes play their stingers once', () => {
