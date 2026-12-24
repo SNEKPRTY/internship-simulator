@@ -515,6 +515,9 @@ function runErrand({ world, rival, mind, seconds }: Turn): boolean {
 /** Whoever waits for Nia's answer does not wander off after a noise. */
 const isMakingOffer = ({ world: { state: { offer } }, rival }: Turn) => offer.state === 'open' && offer.terms?.offeredBy === rival.id
 
+/** Whoever said they would follow Nia does that before they keep clear of anybody else. */
+const isFollowingNia = ({ world: { state: { offer } }, rival }: Turn) => offer.accused === 'told' && offer.terms?.accused === rival.id
+
 /** How they move when nothing is urgent. */
 const unhurried = ({ temperament }: Turn) => (temperament.sneaks ? 'quiet' : 'walk')
 
@@ -606,6 +609,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (escape(turn)) return
   if (turn.mind.lead?.isUrgent && turn.mind.lead.stage === 'go' && checkLead(turn)) return
   if (focus?.stance === 'fight' && !isElsewhere(turn, focus) && fight(turn, focus)) return
+  if (isFollowingNia(turn) && runErrand(turn)) return
   if (avoid(turn, focus)) return
   if (isMakingOffer(turn) && runErrand(turn)) return
   if (press(world, rival, turn.mind, turn.temperament, focus, seconds)) return

@@ -615,6 +615,17 @@ test('an errand to somebody beats watching them from a distance', () => {
   expect(distance(celeste.position, nia.position)).toBeGreaterThan(0.8)
 })
 
+test('somebody who promised to follow Nia does it before they keep clear of other people', () => {
+  const world = stage({ aaron: { x: 7, z: 1 }, nia: { x: 7, z: 9 }, celeste: { x: 9.5, z: 1 } })
+  const { aaron, nia } = world.state.interns
+  Object.assign(world.state.offer, { state: 'resolved', accused: 'told', terms: { offeredBy: 'celeste', accused: 'aaron' } })
+  aaron.regards = { nia: 'trusts' }
+  aaron.errand = { ...nia.position }
+  mindOf(aaron, 0).retreat = { x: 25.3, z: 1 }
+  run(world, 6)
+  expect(distance(aaron.position, nia.position)).toBeLessThan(2)
+})
+
 test('an errand does not keep anybody in a closing room', () => {
   const world = stage({ celeste: { x: 20, z: 3 } })
   const { celeste } = world.state.interns

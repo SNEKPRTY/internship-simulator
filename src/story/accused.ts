@@ -13,10 +13,12 @@ export const accusedRules = {
   /** Close enough to speak to somebody without shouting. */
   talkWithin: 6,
   /** How long the accused stays with Nia to look for a partner. */
-  followsFor: 60,
+  followsFor: 120,
+  /** This near, they notice where she goes without looking at her. */
+  noticesWithin: 8,
 } as const
 
-type Following = { until: number; lastSawNia?: Point }
+type Following = { until: number; lastSawNia: Point }
 const followings = new WeakMap<World, Following>()
 
 const say = (world: World, speaker: Intern, line: string) =>
@@ -56,7 +58,7 @@ export function stepAccused(world: World, play: (scene: string) => void): void {
     if (!canTalk(world, nia, accused) || accused.regards?.nia === 'blames') return
     if (!offerAction(world, { action: 'talk', text: `Tell ${name} what ${nameOfIntern[terms.offeredBy]} says`, label: 'Talk' })) return
     offer.accused = 'told'
-    followings.set(world, { until: now + accusedRules.followsFor })
+    followings.set(world, { until: now + accusedRules.followsFor, lastSawNia: { ...nia.position } })
     setRegard(accused, 'nia', 'trusts', true)
     const words = accusedWords(terms, sawTheft(state, terms))
     say(world, nia, words.news)
@@ -73,10 +75,12 @@ export function stepAccused(world: World, play: (scene: string) => void): void {
   const partner = findPartner(world, accused)
   if (!following || !partner || now >= following.until) {
     accused.errand = undefined
+    if (following) notify(world, { kind: 'status', text: `${name} stops following you.` })
     followings.delete(world)
     return
   }
-  if (canSee(accused.position, headingOf(accused.facing), { position: nia.position, isQuiet: nia.gait === 'quiet' }, state))
+  if (canHear(accused, nia, accusedRules.noticesWithin, state) ||
+    canSee(accused.position, headingOf(accused.facing), { position: nia.position, isQuiet: nia.gait === 'quiet' }, state))
     following.lastSawNia = { ...nia.position }
   accused.errand = following.lastSawNia
   if (!canTalk(world, nia, partner) || !canTalk(world, accused, partner)) return

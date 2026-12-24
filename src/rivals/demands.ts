@@ -14,6 +14,11 @@ import { goTo, stand } from './travel.ts'
 export const demandRules = {
   /** The least and most seconds after a room seals. Later would run into the next warning. */
   comesAfterSeal: [6, 24],
+  /** A long opening gets one demand too. Without it nothing threatens Nia until the first room shuts at seven minutes. */
+  seeksFrom: 180,
+  /** They hear where Nia is only from time to time, and they give up after a while. */
+  asksAroundEvery: 20,
+  seeksFor: 90,
   speaksWithin: 3.2,
   /** How long Nia has to answer with what she does. */
   waits: 6,
@@ -47,9 +52,11 @@ export function press(world: World, rival: Intern, mind: Mind, temperament: Temp
     const [least, most] = demandRules.comesAfterSeal
     mind.pressing = { open: open.length, at: now + least + world.random() * (most - least) }
   }
+  const isOpening = open.length === state.roundRooms.length
   // Everybody has the first stretch to find their feet, and a closing room or the last one is threat enough.
-  const isQuietTime = !state.warning && !state.pocket && open.length < state.roundRooms.length && state.offer.state !== 'open'
+  const isQuietTime = !state.warning && !state.pocket && (!isOpening || now >= demandRules.seeksFrom) && state.offer.state !== 'open'
   if (!isQuietTime || mind.hasMadeThePoint || mind.pressing.isDone || now < mind.pressing.at) return false
+  if (isOpening && focus?.id !== 'nia') return seek(world, rival, mind, focus, seconds)
   if (focus?.id !== 'nia' || focus.stance !== 'follow' || !focus.contact.isVisible || !canAct(nia)) return false
   if (distance(rival.position, focus.contact.position) > demandRules.speaksWithin)
     return goTo(world, rival, mind, focus.contact.position, 'walk', seconds, demandRules.speaksWithin * 0.9) !== 'blocked'
@@ -58,6 +65,21 @@ export function press(world: World, rival: Intern, mind: Mind, temperament: Temp
   mind.demand = { held: countOf(nia, item), room: nia.room, until: now + demandRules.waits, healthThen: nia.health, ...(item && { item }) }
   speak(world, rival, item ? `Put that ${itemNames[item]} down and step away, Nia. I won’t ask twice.` : 'This room is mine, Nia. Walk out, or I walk you out.')
   return true
+}
+
+/** Walk to where somebody last told them Nia was. */
+function seek(world: World, rival: Intern, mind: Mind, focus: Focus | undefined, seconds: number): boolean {
+  const { now, interns: { nia } } = world.state
+  const isOff = isMadeUp(world, rival, mind) || (mind.spared.get('nia') ?? -1) > now || (mind.beatenBy.get('nia') ?? -1) > now
+  if (isOff || !canAct(nia) || focus?.stance === 'avoid') return false
+  mind.seeks ??= { until: now + demandRules.seeksFor, asksAt: now, at: rival.position }
+  if (now >= mind.seeks.until) {
+    mind.pressing!.isDone = true
+    mind.seeks = undefined
+    return false
+  }
+  if (now >= mind.seeks.asksAt) Object.assign(mind.seeks, { asksAt: now + demandRules.asksAroundEvery, at: { ...nia.position } })
+  return goTo(world, rival, mind, mind.seeks.at, 'walk', seconds, demandRules.speaksWithin) === 'moving'
 }
 
 function speak(world: World, rival: Intern, words: string) {
@@ -107,7 +129,8 @@ export function settleDemand(world: World, rival: Intern, mind: Mind): void {
   const contact = mind.contacts.get('nia')
   const hasMadeThePoint = contact?.isVisible && !contact.isDown && insists.healthThen - contact.health >= demandRules.hurtsUpTo
   if (hasMadeThePoint) {
-    mind.hasMadeThePoint = true
+    // A demand in the opening is a first taste, so they may come back once rooms have shut.
+    mind.hasMadeThePoint = world.state.open.length < world.state.roundRooms.length
     speak(world, rival, 'That was your warning. Stay out of my way.')
   } else if (!isPutDown(world, mind, insists) && !hasLeft(world, rival, mind, insists)) return
   mind.insists = undefined

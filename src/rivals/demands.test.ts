@@ -193,3 +193,43 @@ test('the screen knows when Nia has put the item down, although Celeste has not 
   run(world, 0.5)
   expect(world.state.demand).toMatchObject({ item: 'heal', isGiven: true })
 })
+
+/** The long shift after its quiet start, with every room still open and Celeste two rooms away from Nia. */
+function longOpening(now: number): World {
+  const random = seededRandom(5)
+  const state = startState(5, 'whole-office', random)
+  Object.assign(state, { pickups: [], shelves: [], now })
+  const { nia, celeste, ...others } = state.interns
+  for (const other of Object.values(others)) other.outcome = 'incapacitated'
+  Object.assign(nia, { position: { x: 6, z: 20.5 }, carrying: [] })
+  Object.assign(celeste, { position: { x: 23, z: 2 }, carrying: [] })
+  for (const intern of [nia, celeste]) intern.room = roomOf(intern.position)
+  return { state, random, events: mitt<GameEvents>() }
+}
+
+test('in a long opening Celeste comes looking for Nia after three minutes, and asks once', () => {
+  const world = longOpening(demandRules.seeksFrom - 40)
+  run(world, 39)
+  expect(said(world, /mine/i)).toBe(false)
+  Object.assign(world.state.interns.nia, { position: { x: 6, z: 20.5 }, room: 'G3' })
+  Object.assign(world.state.interns.celeste, { position: { x: 83, z: 2 }, room: roomOf({ x: 83, z: 2 }) })
+  mindOf(world.state.interns.celeste, world.state.now).contacts.clear()
+  run(world, 90, () => said(world, /this room is mine/i))
+  expect(said(world, /this room is mine/i)).toBe(true)
+  Object.assign(world.state.interns.nia, { position: { x: 23, z: 20 }, room: roomOf({ x: 23, z: 20 }) })
+  run(world, 5)
+  world.state.notices.length = 0
+  run(world, 90)
+  expect(said(world, /mine/i)).toBe(false)
+})
+
+test('Celeste does not come looking for somebody she trusts, or while the offer is open', () => {
+  const friends = longOpening(demandRules.seeksFrom)
+  friends.state.interns.celeste.regards = { nia: 'trusts' }
+  run(friends, 90)
+  expect(said(friends, /mine/i)).toBe(false)
+  const talking = longOpening(demandRules.seeksFrom)
+  talking.state.offer.state = 'open'
+  run(talking, 90)
+  expect(said(talking, /mine/i)).toBe(false)
+})
