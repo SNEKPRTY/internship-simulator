@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { roomNames, type RoomId } from '../../office/office.ts'
-import { doors, roomOf } from '../../simulation/geometry.ts'
+import { doors, headroomOf, roomOf } from '../../simulation/geometry.ts'
 import type { GameState } from '../../simulation/types.ts'
 import { standAt } from '../place.ts'
 import type { ViewPart } from '../view.ts'
@@ -97,7 +97,10 @@ export function openDoors(): ViewPart {
       const ahead = between.find(room => room !== roomOf(reader))!
       const name = new THREE.Mesh(namePlate, makeNamePlate(roomNames[ahead]))
       names.push(name.material)
-      name.position.set(0, doorHeight + 0.42, side * 0.03)
+      // Upstairs the ceiling is lower, so a smaller plate fits between it and the sign.
+      const room = Math.min(...between.map(headroomOf)) - doorHeight, size = Math.min(1, (room - 0.2) / 0.2625)
+      name.scale.setScalar(size)
+      name.position.set(0, doorHeight + Math.min(0.42, room - 0.13 * size - 0.01), side * 0.03)
       name.rotation.y = side > 0 ? 0 : Math.PI
       door.add(sign, light, name)
     }

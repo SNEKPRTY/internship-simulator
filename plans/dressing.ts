@@ -3,7 +3,7 @@ import { lockerRoom, records, stockroom, utility } from './basement.ts'
 import { L } from './fittings.ts'
 import { admin, lobby, mailroom, meeting } from './ground.ts'
 import * as prop from './props.ts'
-import { flights, gapsOn, outlineOf, void_ } from './shell.ts'
+import { flights, gapsOn, outlineOf, overLobby } from './shell.ts'
 import { drawStairs } from './stairs.ts'
 import { boardroom, breakRoom, copyRoom, openOffice } from './upper.ts'
 
@@ -34,7 +34,7 @@ const accents: Record<string, string> = {
 /** Stretches of wall that a stair runs along, and the open side of the gallery. */
 const bare = [
   ...flights.flatMap(({ x0, x1, z1, lower, higher }) => [lower, higher].map(({ id }) => ({ id, a: [x0, z1], b: [x1, z1] }))),
-  { id: 'U1', a: [0.01, void_.z1], b: [void_.x1 - 0.01, void_.z1] },
+  { id: 'U1', a: [0.01, overLobby.z1], b: [overLobby.x1 - 0.01, overLobby.z1] },
 ]
 for (const sector of plan.sectors) {
   const { id, region } = sector

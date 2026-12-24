@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PerspectiveCamera, Vector3 } from 'three/webgpu'
-import { barriersFor, keepClear, solids, walls } from '../simulation/geometry.ts'
+import { barriersFor, crossSeam, keepClear, placeInBuilding, solids, walls } from '../simulation/geometry.ts'
 import { pick, seededRandom } from '../simulation/random.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { openFollowCamera } from './camera.ts'
@@ -35,7 +35,8 @@ function film(path: Iterable<Pose>) {
     if (boxes.some(({ bounds, height }) =>
       y < height && cameraX > bounds.minX && cameraX < bounds.maxX && cameraZ > bounds.minZ && cameraZ < bounds.maxZ)) report.inside++
     const isSeen = [0.9, 1.3, 1.6].some(height => {
-      const seen = new Vector3(x, height, z).project(camera)
+      const nowAt = placeInBuilding({ x, z })
+      const seen = new Vector3(nowAt.x, nowAt.y + height, z).project(camera)
       return Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1 && seen.z < 1
     })
     if (!isSeen) report.lost++
@@ -77,7 +78,7 @@ test('Nia stays in the picture on long walks through every room, and the camera 
     for (let frame = 0; frame < 900; frame++) {
       if (frame % 45 === 0) turn = (random() - 0.5) * 3
       yaw += turn / 60
-      const next = keepClear({ x: place.x + Math.sin(yaw) * 0.05, z: place.z + Math.cos(yaw) * 0.05 }, barriers)
+      const next = keepClear(crossSeam(place, { x: place.x + Math.sin(yaw) * 0.05, z: place.z + Math.cos(yaw) * 0.05 }, state.open), barriers)
       if (Math.hypot(next.x - place.x, next.z - place.z) < 0.02) yaw += 0.05
       place = next
       yield { ...place, yaw, pitch }

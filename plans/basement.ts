@@ -1,4 +1,4 @@
-import { footprint, glow, L, partition, put, seats, tube, warm, amber } from './fittings.ts'
+import { footprint, glow, L, put, tube, warm, amber } from './fittings.ts'
 import { Kit } from './kit.ts'
 import * as prop from './props.ts'
 import { sectorOf } from './shell.ts'

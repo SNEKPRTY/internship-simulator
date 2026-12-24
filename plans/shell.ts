@@ -15,32 +15,30 @@ export const outlineOf = ({ region, loop }: { region: string, loop: Corner[] }) 
 /** Doors and windows, where they really are and on their floor. */
 export const gapsOn = (region: string) => [...plan.portals, ...plan.windows]
   .filter(({ from }) => sectorOf(from).region === region)
-  .map(gap => ({
-    ...gap, sill: 'sill' in gap ? Number(gap.sill) : 0, a: stacked(region, gap.a), b: stacked(region, gap.b),
-  }))
+  .map(gap => Object.assign({}, gap, { sill: 'sill' in gap ? Number(gap.sill) : 0, a: stacked(region, gap.a), b: stacked(region, gap.b) }))
 
 /** How high somebody on a stair, and the camera behind them, need the ceiling to be. */
 const headroom = 2.6
 /** Where the slab over a floor has to open, so that nobody on the steps meets it. */
-const opening = ({ x0, x1 }: { x0: number, x1: number }, lower: typeof plan.sectors[number], higher: typeof plan.sectors[number]) =>
+const opensFrom = ({ x0, x1 }: { x0: number, x1: number }, lower: typeof plan.sectors[number], higher: typeof plan.sectors[number]) =>
   Math.round((x0 + (x1 - x0) * (lower.ceiling - headroom - lower.floor) / (higher.floor - lower.floor)) * 100) / 100
 export const flights = plan.stairs.flatMap(stair => stair.rooms.slice(1).map((upper, index) => {
   const lower = sectorOf(stair.rooms[index]!), higher = sectorOf(upper)
-  return {
-    ...stair, lower, higher, isFirst: index === 0, isLast: index === stair.rooms.length - 2, opensAt: opening(stair, lower, higher),
+  return Object.assign({}, stair, {
+    lower, higher, isFirst: index === 0, isLast: index === stair.rooms.length - 2, opensAt: opensFrom(stair, lower, higher),
     /** The lower floor is whole up to here. Then the flight from below comes up through it. */
-    floorEndsAt: index ? opening(stair, sectorOf(stair.rooms[index - 1]!), lower) : stair.x1,
-  }
+    floorEndsAt: index ? opensFrom(stair, sectorOf(stair.rooms[index - 1]!), lower) : stair.x1,
+  })
 }))
 
 const lobby = sectorOf('G1'), gallery = sectorOf('U1')
 /** The lobby is open to the gallery's ceiling in front of its balustrade. */
-export const void_ = { x0: 0, x1: 14, z0: 0, z1: gallery.loop[0]![1]!, ceiling: gallery.ceiling }
+export const overLobby = { x0: 0, x1: 14, z0: 0, z1: gallery.loop[0]![1]!, ceiling: gallery.ceiling }
 
 /** Boxes with nothing in them. The builder makes whole floors, ceilings and walls, and the bake cuts these out. */
 export const openings: Box[] = [
-  { low: [void_.x0 - 1, lobby.ceiling - 0.1, void_.z0 - 1], high: [void_.x1 + 1, lobby.ceiling + 0.05, void_.z1] },
-  { low: [void_.x0 - 0.1, gallery.floor, void_.z1 - 0.1], high: [void_.x1 + 0.1, void_.ceiling + 0.1, void_.z1 + 0.1] },
+  { low: [overLobby.x0 - 1, lobby.ceiling - 0.1, overLobby.z0 - 1], high: [overLobby.x1 + 1, lobby.ceiling + 0.05, overLobby.z1] },
+  { low: [overLobby.x0 - 0.1, gallery.floor, overLobby.z1 - 0.1], high: [overLobby.x1 + 0.1, overLobby.ceiling + 0.1, overLobby.z1 + 0.1] },
   ...flights.map(({ opensAt, x1, z0, z1, lower, higher }): Box => ({
     low: [opensAt, lower.ceiling - 0.1, z0], high: [x1, higher.floor + 0.1, z1],
   })),
@@ -83,6 +81,24 @@ export function cutOpenings(shape: Vector[]): Vector[][] {
   return pieces
 }
 
+/** Under a wall beside a stair, the light changes sharply from one side to the other. */
+const besideStairs = flights.filter(({ walled, isFirst }) => walled || isFirst).flatMap(({ z0 }) => [z0 - 0.11, z0 + 0.01])
+/** Cuts a flat face into even tiles. Light blends between corners, so long thin triangles would smear it. */
+export function tiles(shape: Vector[], normal: Vector, size: number): Vector[][] {
+  if (!normal.some(value => Math.abs(value) > 0.999)) return [shape]
+  let pieces = [shape]
+  for (const axis of [0, 1, 2]) {
+    const values = shape.map(corner => corner[axis]!), low = Math.min(...values), high = Math.max(...values)
+    const even = Array.from({ length: Math.max(0, Math.ceil(high / size) - Math.floor(low / size)) }, (_, index) => (Math.floor(low / size) + index) * size)
+    const lines = axis === 2 && Math.abs(normal[1]) > 0.999 ? [...even, ...besideStairs] : even
+    for (const at of lines) {
+      if (at < low + 0.01 || at > high - 0.01) continue
+      pieces = pieces.flatMap(piece => [trim(piece, axis, at, -1), trim(piece, axis, at, 1)].filter(part => part.length > 2 && spread(part) > 1e-6))
+    }
+  }
+  return pieces
+}
+
 /** Twice the area, to drop slivers. */
 function spread(shape: Vector[]): number {
   const [a] = shape as [Vector]
@@ -98,8 +114,8 @@ function spread(shape: Vector[]): number {
 export function builderPlan() {
   const { levels: _levels, stairs: _stairs, copiers: _copiers, exits: _exits, windows: _windows, ...rest } = plan
   const upperLobby = {
-    ...lobby, id: 'void', walkable: false, floor: lobby.ceiling, ceiling: void_.ceiling,
-    loop: [[void_.x0, void_.z0], [void_.x1, void_.z0], [void_.x1, void_.z1], [void_.x0, void_.z1]],
+    ...lobby, id: 'void', walkable: false, floor: lobby.ceiling, ceiling: overLobby.ceiling,
+    loop: [[overLobby.x0, overLobby.z0], [overLobby.x1, overLobby.z0], [overLobby.x1, overLobby.z1], [overLobby.x0, overLobby.z1]],
   }
   return {
     ...rest, pieces: [],

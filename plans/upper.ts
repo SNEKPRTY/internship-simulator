@@ -2,14 +2,14 @@ import { sameRoom } from './beyond.ts'
 import { atCopier, column, daylight, footprint, glow, L, lamps, partition, put, seats, tube, warm } from './fittings.ts'
 import { Kit } from './kit.ts'
 import * as prop from './props.ts'
-import { sectorOf, void_ } from './shell.ts'
+import { sectorOf, overLobby } from './shell.ts'
 import { fence } from './stairs.ts'
 
 const floor = sectorOf('U1').floor
 
 /** The open office is a gallery. Its south side looks down into the lobby. */
 export function openOffice() {
-  const k = new Kit('U1', floor), top = void_.ceiling - floor, edge = void_.z1
+  const k = new Kit('U1', floor), top = overLobby.ceiling - floor, edge = overLobby.z1
   for (let x = 2; x < 14; x += 2) k.at(x, top, 0).box(L.concreteDark, -0.13, -0.5, edge + 0.002, 0.13, -0.002, 11.998)
   for (const x of [3, 7, 11]) tube(k, x, 7.4, top, 0, 0.95, 0.75)
   tube(k, 3, 10.6, top, 0, 0.75, 0.75); tube(k, 11, 10.9, top, 0, 0.8, 0.75)

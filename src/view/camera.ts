@@ -106,15 +106,15 @@ function followCamera(
 
   const near = Math.max(0, 1 - metres / closeUp)
   const place = at(metres, aside * (1 - near))
-  const height = mix(heightAt(metres), highest, near)
+  // Going down, the steps behind her rise. Going up, following them all the way down would hide what is ahead.
+  const climb = stepsBetween(position, place)
+  const height = mix(heightAt(metres), highest, near) + Math.max(climb, climb / 2)
   // The look tilts down further than asked when Nia's head would leave the bottom of the picture.
   const downToHead = Math.atan2(height - chinHeight, Math.max(metres * flat, 0.05))
   const down = Math.max(restingTilt - pitch, downToHead - headroom)
   // The rules lay the floors side by side, so everything moves with Nia to where she is in the building.
   const nia = placeInBuilding(position)
-  const steps = stepsBetween(position, place)
-  // Going down, the steps behind her rise. Going up, following them all the way down would hide what is ahead.
-  const [x, y] = [place.x - position.x + nia.x, nia.y + height + Math.max(steps, steps / 2)]
+  const [x, y] = [place.x - position.x + nia.x, nia.y + height]
   camera.position.set(x, y, place.z)
   camera.lookAt(x + ahead.x * Math.cos(down), y - Math.sin(down), place.z + ahead.z * Math.cos(down))
   return { aside, metres }

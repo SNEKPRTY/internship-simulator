@@ -96,6 +96,11 @@ export const doorBetween = (from: RoomId, to: RoomId) =>
   doors.find(({ between }) => between.includes(from) && between.includes(to))
 
 export const levels = plan.levels.toSorted((lower, higher) => lower.floor - higher.floor)
+/** From the floor of a room to its ceiling. */
+export const headroomOf = (room: RoomId) => {
+  const { floor, ceiling } = plan.sectors.find(({ id }) => id === room)!
+  return ceiling - floor
+}
 const mapWidth = Math.max(...plan.levels.map(({ x }) => x)) / 2
 /** The rules lay the floors side by side in x, so people above each other are never near each other. */
 export const levelAt = ({ x }: Point) => levels.findIndex(level => x >= level.x - 1 && x < level.x + mapWidth - 1)

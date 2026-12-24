@@ -4,10 +4,10 @@ import {
 } from './fittings.ts'
 import { Kit } from './kit.ts'
 import * as prop from './props.ts'
-import { void_ } from './shell.ts'
+import { overLobby } from './shell.ts'
 
 export function lobby() {
-  const k = new Kit('G1'), top = 4, high = void_.ceiling, edge = void_.z1
+  const k = new Kit('G1'), top = 4, high = overLobby.ceiling, edge = overLobby.z1
   // Deep beams cross the open space, with the lights hanging between them.
   for (let x = 2; x < 14; x += 2) k.at(x, high, 0).box(L.concreteDark, -0.13, -0.5, 0.002, 0.13, -0.002, edge - 0.002)
   k.at(0, high, 2.5).box(L.concreteDark, 0.002, -0.38, -0.11, 13.998, -0.002, 0.11)

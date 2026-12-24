@@ -48,6 +48,27 @@ test('every piece that blocks people has something drawn in it', () => {
   }
 })
 
+test('a wall beside a stair belongs to the room it faces, so it stays when the floor above is out of sight', () => {
+  const upperFloors = new Set(plan.sectors.filter(({ region }) => region !== 'basement').map(({ id }) => id))
+  const strays = new Set<string>()
+  for (const { header, geometry } of files) {
+    const at = geometry.getAttribute('position').array, facing = geometry.getAttribute('normal').array, index = geometry.getIndex()!.array
+    for (const { room, start, count } of header.groups) {
+      if (!upperFloors.has(room)) continue
+      const floor = plan.sectors.find(({ id }) => id === room)!.floor
+      for (let corner = start; corner < start + count; corner += 3) {
+        const three = [0, 1, 2].map(each => index[corner + each]! * 3)
+        const [x, y, z] = [0, 1, 2].map(axis => three.reduce((sum, from) => sum + at[from + axis]!, 0) / 3) as [number, number, number]
+        if (y > floor - 0.7) continue
+        const inside = plan.stairs.some(({ x0, x1, z0, z1 }) => x > x0 - 0.12 && x < x1 + 0.12 && z > z0 - 0.12 && z < z1 + 0.12
+          && !(z >= z1 - 0.01 && facing[three[0]! / 3 * 4 + 2]! > 0) && !(z <= z0 && facing[three[0]! / 3 * 4 + 2]! < 0))
+        if (!inside) strays.add(`${room}: ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`)
+      }
+    }
+  }
+  expect([...strays].slice(0, 5)).toEqual([])
+})
+
 test('a damaged rooms file is refused', () => {
   expect(() => readRooms(bytes.slice(0, bytes.byteLength - 4))).toThrow('incomplete')
 })

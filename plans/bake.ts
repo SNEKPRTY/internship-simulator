@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { corridor, sameRoom } from './beyond.ts'
 import { catalogue, lamps } from './dressing.ts'
-import { builderPlan, cutOpenings, flights, openings, sectorOf, void_ } from './shell.ts'
+import { builderPlan, cutOpenings, flights, openings, overLobby, sectorOf, tiles } from './shell.ts'
 import { findCovered, gather, lightDirectly, makeTracer, spreadLight, type Mesh } from './trace.ts'
 
 type Vector = [number, number, number]
@@ -25,6 +25,7 @@ const finestFloor = 0.25
 /** Light barely changes across a thin strip, so strips are split less. */
 const thinEdge = 1.8
 const thin = 0.16
+const wide = 1.2
 const [folder] = process.argv.slice(2)
 
 /** Which procedural texture each finish uses in the game. */
@@ -37,20 +38,20 @@ const minus = (to: Vector, from: Vector): Vector => [to[0] - from[0], to[1] - fr
 const cross = (u: Vector, v: Vector): Vector => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 const cornerOf = (list: Float32Array, index: number): Vector => [list[index * 3]!, list[index * 3 + 1]!, list[index * 3 + 2]!]
 
-const slabUnder = (room: string) => (sectorOf(room).floor + sectorOf(room).floor - 0.5) / 2
-/** The room a triangle belongs to, so the game can hide a room that nobody can see. */
-function roomAt(corners: Vector[]): string {
-  const [x, y, z] = [0, 1, 2].map(axis => corners.reduce((sum, corner) => sum + corner[axis]!, 0) / 3) as Vector
-  if (z < 0) return corridor.room
+/** The room a triangle is seen from, so the game can hide a room that nobody can see. */
+function roomAt(corners: Vector[], normals: Vector[]): string {
+  // A little in front of its face, because two rooms can share the plane of one wall.
+  const [x, y, z] = [0, 1, 2].map(axis => corners.reduce((sum, corner, i) => sum + corner[axis]! + normals[i]![axis]! * 0.02, 0) / 3) as Vector
+  const isEast = x > 14, isSouth = z > 12
+  if (z < 0 && y > 0 && y < corridor.ceiling + 0.3 && isEast) return corridor.room
   if (z > 24.2) return sameRoom.room
   // The upper half of a flight is seen from the room above, and stays when the floor below is not even loaded.
-  const flight = flights.find(({ x0, x1, z0, z1, lower, higher }) => x > (x0 + x1) / 2 - 0.1 && x < x1 + 0.12 && z > z0 - 0.12 && z < z1 + 0.12
-    && y > (lower.floor + higher.floor) / 2 - 0.35 && y < higher.floor + 0.01)
+  const flight = flights.find(({ x0, x1, z0, z1, lower, higher }) => x > (x0 + x1) / 2 - 0.1 && x < x1 && z > z0 && z < z1
+    && y > (lower.floor + higher.floor) / 2 - 0.35 && y < higher.floor + 0.03)
   if (flight) return flight.higher.id
-  const isEast = x > 14, isSouth = z > 12
-  // The space over the lobby is part of it.
   if (y < sectorOf('B1').ceiling + 0.6) return isEast ? isSouth ? 'B4' : 'B2' : isSouth ? 'B3' : 'B1'
-  if (y < slabUnder('U1') || (!isEast && z < void_.z1 - 0.1)) return isEast ? isSouth ? 'G4' : 'G2' : isSouth ? 'G3' : 'G1'
+  // The space over the lobby is part of it.
+  if (y < sectorOf('U1').floor - 0.25 || (!isEast && z < overLobby.z1 - 0.1)) return isEast ? isSouth ? 'G4' : 'G2' : isSouth ? 'G3' : 'G1'
   return isEast ? isSouth ? 'U3' : 'U2' : isSouth ? 'U4' : 'U1'
 }
 
@@ -88,7 +89,7 @@ class Shape {
       this.add(look, [half, corners[b]!, corners[c]!], [between, normals[b]!, normals[c]!], tint, strength, edge)
       return
     }
-    const key = `${roomAt(corners)} ${look}`
+    const key = `${roomAt(corners, normals)} ${look}`
     const part = this.parts.get(key) ?? []
     this.parts.set(key, part)
     part.push(...corners.map((corner, i) => this.corner(corner, normals[i]!, tint, strength)))
@@ -101,13 +102,14 @@ async function readBuild(build: string): Promise<Shape> {
   for (const { role, verts, normal, material, tint } of [...quads, ...tris]) {
     // The dressing draws its own panes and frames.
     if (role === 'portal-mid' || material === 'glass') continue
-    for (const piece of cutOpenings(verts)) for (let next = 1; next + 1 < piece.length; next++) {
+    const size = role === 'floor' ? finestFloor : longestEdge
+    for (const piece of cutOpenings(verts).flatMap(part => tiles(part, normal, size))) for (let next = 1; next + 1 < piece.length; next++) {
       const corners = [piece[0]!, piece[next]!, piece[next + 1]!]
       const [a, b, c] = corners as [Vector, Vector, Vector]
       const facing = cross(minus(b, a), minus(c, a)).reduce((sum, value, axis) => sum + value * normal[axis]!, 0)
       if (facing < 0) corners.reverse()
       const look = role === 'floor' && material === 'concrete' ? 'screed' : role === 'wall' && material === 'plaster' ? 'painted' : looks[material]!
-      shape.add(look, corners, [normal, normal, normal], tint, 0, role === 'floor' ? finestFloor : longestEdge)
+      shape.add(look, corners, [normal, normal, normal], tint, 0, size * 1.5)
     }
   }
   const codec = await import(pathToFileURL(join(resolve(folder!), 'src/anatomy/mesh-codec.ts')).href) as
@@ -116,7 +118,17 @@ async function readBuild(build: string): Promise<Shape> {
   for (const { finish, tint, opacity, emissive, triOffset, triCount } of pack.groups)
     for (let tri = triOffset; tri < triOffset + triCount; tri++) {
       const face = [0, 1, 2].map(i => pack.indices[tri * 3 + i]!)
-      shape.add(looks[finish]!, face.map(i => cornerOf(pack.positions, i)), face.map(i => cornerOf(pack.normals, i)), tint, finish === 'glass' ? opacity : emissive)
+      const corners = face.map(i => cornerOf(pack.positions, i)), normals = face.map(i => cornerOf(pack.normals, i))
+      const strength = finish === 'glass' ? opacity : emissive
+      const spans = [0, 1, 2].map(axis => Math.max(...corners.map(corner => corner[axis]!)) - Math.min(...corners.map(corner => corner[axis]!)))
+      // Only large faces, such as a painted band or a long table top.
+      if (spans.filter(span => span > wide / 2).length < 2 || Math.max(...spans) < wide) {
+        shape.add(looks[finish]!, corners, normals, tint, strength)
+        continue
+      }
+      const normal = normals[0]!
+      for (const piece of tiles(corners, normal, wide / 3)) for (let next = 1; next + 1 < piece.length; next++)
+        shape.add(looks[finish]!, [piece[0]!, piece[next]!, piece[next + 1]!], [normal, normal, normal], tint, strength)
     }
   return shape
 }
@@ -179,7 +191,7 @@ async function main() {
   const light = plus(direct, await share(mesh, 1, once))
   spreadLight(mesh, covered, light)
 
-  for (const [name, holds] of Object.entries(files)) pack(name, mesh, light, groups.filter(({ room }) => holds.includes(room)))
+  for (const [name, holds] of Object.entries(files)) save(name, mesh, light, groups.filter(({ room }) => holds.includes(room)))
 }
 
 /**
@@ -191,7 +203,7 @@ const files: Record<string, string[]> = {
 }
 
 type Part = { room: string, look: string, start: number, count: number }
-function pack(name: string, mesh: Mesh, light: Float32Array, parts: Part[]) {
+function save(name: string, mesh: Mesh, light: Float32Array, parts: Part[]) {
   // Keep only the corners that this file's triangles use.
   const numbers = new Map<number, number>()
   const indices = new Uint32Array(parts.reduce((sum, { count }) => sum + count, 0))
