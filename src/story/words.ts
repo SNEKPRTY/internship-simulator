@@ -67,7 +67,7 @@ export function describeOffer(state: GameState): OfferWords | undefined {
   return {
     title: `${offerer} wants your word`,
     detail: terms.witnessHasSpoken && witness
-      ? `${witness} says ${offerer} took the heal. ${offerer} now gives it up for any answer, a lie or the truth.`
+      ? `${witness} says ${offerer} took the heal. ${offerer} now gives it up whether you lie or tell the truth.`
       : hasAsked ? `You asked who else saw it. Stay close to see if somebody comes. ${offerer} is still waiting for your word.`
       : `${offerer} will give you a heal if you say you saw ${accused} take one. You did not see that.`,
     choices: offerChoices.map(id => ({ id, label: words[id].label, effect: words[id].effect, isOver: !offer.choices.includes(id) })),

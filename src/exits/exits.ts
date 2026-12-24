@@ -147,7 +147,9 @@ function readBolts(world: World) {
   const exit = state.exits?.find(({ room }) => room === nia.room)
   if (exit?.state === 'live') return
   const sealedAt = firstSeals.get(state)
-  const why = state.exits ? exit?.state ?? 'not chosen' : sealedAt === undefined ? 'no seal yet' : 'waiting'
+  const why = state.exits ? exit?.state ?? 'not chosen'
+    // Only rooms that are still open are chosen.
+    : !state.open.includes(nia.room) ? 'not chosen' : sealedAt === undefined ? 'no seal yet' : 'waiting'
   const last = lastRead.get(state)
   if (last?.why === why && state.now - last.at < exitRules.clueEvery) return
   lastRead.set(state, { why, at: state.now })

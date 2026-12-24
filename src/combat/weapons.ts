@@ -5,7 +5,7 @@ import { hasClearView, hasOpenWay } from '../simulation/perception.ts'
 import { add, dot, facingOf, scale, segmentTouches, subtract } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
-import { fighterOf, headingOf, interrupt, isBusy, stagger } from './fighters.ts'
+import { fighterOf, headingOf, interrupt, isBusy, stagger, type Aim } from './fighters.ts'
 import { reportShot } from './reports.ts'
 import { combatRules } from './rules.ts'
 import { refuseSurrender } from './surrender.ts'
@@ -42,17 +42,15 @@ function endOfLine(from: Point, heading: Point, world: World): Point {
 
 /**
  * Fire along the facing. Returns false unless the pistol is raised, ready and loaded. `aside` moves the line to the
- * shoulder that the player's camera looks over.
+ * shoulder that the player's camera looks over. A round stops at the first person, so whoever has somebody they spare
+ * first in the line holds their fire.
  */
-export function shoot(world: World, shooter: Intern, aside = 0): boolean {
+export function shoot(world: World, shooter: Intern, aside = 0, { spares }: Aim = {}): boolean {
   if (!shooter.isAiming || !canAct(shooter) || isBusy(world, shooter)) return false
   if (!shooter.loaded) {
     world.events.emit('empty', { intern: shooter.id })
     return false
   }
-  stopReload(world, shooter)
-  shooter.loaded -= 1
-  fighterOf(shooter).staggeredUntil = world.state.now + pistol.secondsBetweenShots
   const heading = headingOf(shooter.facing)
   const from = add(shooter.position, { x: -heading.z * aside, z: heading.x * aside })
   const reached = internsOf(world).flatMap(other => {
@@ -64,6 +62,10 @@ export function shoot(world: World, shooter: Intern, aside = 0): boolean {
     return isInLine && hasClearView(shooter.position, target, world.state) && hasOpenWay(shooter.position, other.position, world.state) ? [{ other, ahead }] : []
   })
   const target = reached.toSorted((left, right) => left.ahead - right.ahead)[0]?.other
+  if (target && spares?.includes(target.id)) return false
+  stopReload(world, shooter)
+  shooter.loaded -= 1
+  fighterOf(shooter).staggeredUntil = world.state.now + pistol.secondsBetweenShots
   const to = target ? { ...target.position } : endOfLine(from, heading, world)
   world.events.emit('shot', { intern: shooter.id, from, to, ...(target && { hit: target.id }) })
   if (target) wound(world, shooter, target)

@@ -335,6 +335,15 @@ test('after the first room shuts, a bolted way out counts down without repeating
   expect(told).toEqual(['A hidden way out, bolted. Two of these unlock in 40 seconds.'])
 })
 
+test('a bolted way out in a sealed room promises nothing', () => {
+  const simulation = createStillRound(7, 'normal')
+  simulation.state.open = ['G1', 'G2', 'G3']
+  place(simulation, 'nia', exitSockets.G4!)
+  run(simulation, 0.5)
+  expect(texts(simulation).filter(text => text.includes('unlock in'))).toEqual([])
+  expect(texts(simulation)).toContain('This way out stays bolted. Look in another room.')
+})
+
 test('nobody who stands at a live exit hears its clue, because the prompt already says what it is', () => {
   const simulation = withExits()
   const [exit] = exitsOf(simulation)

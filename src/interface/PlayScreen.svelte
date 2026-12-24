@@ -69,6 +69,7 @@
       <Warning {hud} {yaw} />
       {#if hud.inGas}<p class="breathing" role="alert">{hud.isTrapped ? 'The doors are shut and the gas is in. There is no way out.' : 'You are breathing gas. Get out.'}</p>{/if}
       {#if hud.hitBy && hitTurn !== undefined}<p class="word danger" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}{#if hud.struck}. You hit {hud.struck.id === hud.hitBy.id ? 'them too' : nameOfIntern[hud.struck.id]}{/if}</p>
+      {:else if hud.missed}<p class="word">{hud.missed === 'missed' ? 'You missed' : 'Out of reach'}</p>
       {:else if hud.struck}<p class="word" role="status">You hit {nameOfIntern[hud.struck.id]}</p>
       {:else if hud.watcher && !hud.offer && !hud.knockedOutFor}
         <p class="word" class:danger={hud.watcher.manner === 'attacks'}>
@@ -172,17 +173,17 @@
   .touch .more { display: none; }
   .counts { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
   .counts b { font-size: 1.15rem; }
-  /* Who looks at the player and who struck. It stays at the top, clear of Nia and of the thumbs. */
-  .word { justify-self: center; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.7rem; font-weight: 650; background: var(--glass); }
-  .word.danger { background: var(--stop); }
-  .word svg { width: 1.6rem; fill: currentColor; }
-  .word circle { fill: #17211d; }
   .rounds { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.95rem; }
   .rounds b { font-size: 1.15rem; }
   .rounds small { flex-basis: 100%; color: var(--muted); }
   .sight { position: fixed; inset: 0; margin: auto; width: 2.5rem; fill: #fff; stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
   .sight circle { stroke: none; }
   .sight.empty { fill: var(--stop-light); stroke: var(--stop-light); }
+  /* Who looks at the player and who struck. It stays at the top, clear of Nia and of the thumbs. */
+  .word { justify-self: center; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.7rem; font-weight: 650; background: var(--glass); }
+  .word.danger { background: var(--stop); }
+  .word svg { width: 1.6rem; fill: currentColor; }
+  .word circle { fill: #17211d; }
   .alerts { grid-area: alerts; display: grid; gap: 0.5rem; align-content: start; }
   .breathing { padding: 0.5rem 0.9rem; background: var(--gas); color: #1c2204; font-weight: 700; text-align: center; }
   .map {

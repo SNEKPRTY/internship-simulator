@@ -18,7 +18,7 @@ import { stepDealings } from './dealings.ts'
 import { press, settleDemand } from './demands.ts'
 import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
-import { chooseFocus, finisherFor, isFinalStand, type Focus } from './stance.ts'
+import { chooseFocus, finisherFor, isFinalStand, sparedBy, type Focus } from './stance.ts'
 import { answerSurrender, listenForSurrenders, rememberSurrenders, yieldTo } from './surrenders.ts'
 import { temperaments, type Line, type RivalId, type Temperament } from './temperaments.ts'
 import { goTo, isExposed, secondsTo, spotIn, spotNear, stand, walkable } from './travel.ts'
@@ -314,7 +314,7 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
   }
   if (now < mind.nextStrikeAt) return true
   const isHeavy = rival.stamina >= blowOf(rival, true).stamina && world.random() < temperament.heavyShare
-  if (strike(world, rival, isHeavy)) {
+  if (strike(world, rival, isHeavy, { at: other, spares: sparedBy(world, rival, mind, id) })) {
     const { seconds: length } = blowOf(rival, isHeavy)
     mind.nextStrikeAt = now + length + temperament.secondsBetweenStrikes * (0.6 + world.random() * 0.8)
   }

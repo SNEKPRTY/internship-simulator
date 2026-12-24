@@ -5,7 +5,7 @@ import { direction, distance } from '../simulation/points.ts'
 import type { Intern, Item } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
 import type { Mind } from './mind.ts'
-import { isFinalStand, type Focus } from './stance.ts'
+import { isFinalStand, sparedBy, type Focus } from './stance.ts'
 import type { Temperament } from './temperaments.ts'
 
 export const armRules = {
@@ -54,6 +54,6 @@ export function takeShot(world: World, rival: Intern, mind: Mind, { id, contact 
   const { stray } = mind.aim
   const target = { x: contact.position.x - ahead.z * stray, z: contact.position.z + ahead.x * stray }
   if (!aim(world, rival, direction(rival.position, target))) return false
-  if (now >= mind.aim.firesAt && shoot(world, rival)) mind.aim = undefined
+  if (now >= mind.aim.firesAt && shoot(world, rival, 0, { spares: sparedBy(world, rival, mind, id) })) mind.aim = undefined
   return true
 }

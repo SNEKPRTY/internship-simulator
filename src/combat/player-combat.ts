@@ -1,7 +1,7 @@
 import { handOf } from '../items/inventory.ts'
 import { length } from '../simulation/points.ts'
 import type { Input, Intern } from '../simulation/types.ts'
-import { canAct, isKnockedOut, notify, type World } from '../simulation/world.ts'
+import { canAct, internsOf, isKnockedOut, notify, type World } from '../simulation/world.ts'
 import { blowOf, downedInReach, isBusy, nameOf, opponentInReach } from './fighters.ts'
 import { beginFinisher, finishingOf, stopFinisher } from './finishers.ts'
 import { combatRules } from './rules.ts'
@@ -19,7 +19,7 @@ type Memory = {
 }
 const memories = new WeakMap<Intern, Memory>()
 /** A press just before the last move ends still counts. */
-const pressLasts = 0.25
+const pressLasts = 0.4
 
 function memoryOf(nia: Intern): Memory {
   const memory = memories.get(nia) ?? { wasOut: false, wasHeld: false, wasOffered: false }
@@ -122,7 +122,10 @@ export function stepPlayerCombat(world: World, input: Input): void {
     return
   }
   if (!input.aim || !aim(world, nia, input.aim)) lower(nia)
-  const move = pressedIn(input)
+  const { stopsBlowsFor } = combatRules.surrender
+  const isSurprised = internsOf(world).some(({ surrender }) => surrender?.to === 'nia' && state.now - surrender.since < stopsBlowsFor)
+  if (isSurprised && memory.pressed?.move !== 'evade') memory.pressed = undefined
+  const move = pressedIn(isSurprised ? { ...input, attack: false, heavy: false } : input)
   if (move) memory.pressed = { move, until: state.now + pressLasts }
   if (isBusy(world, nia)) return
   const { pressed } = memory

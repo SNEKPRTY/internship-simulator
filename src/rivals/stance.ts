@@ -2,7 +2,7 @@ import { combatRules } from '../combat/combat.ts'
 import { handOf, isWeapon } from '../items/inventory.ts'
 import { distance } from '../simulation/points.ts'
 import type { Intern, InternId } from '../simulation/types.ts'
-import { activeInterns, type World } from '../simulation/world.ts'
+import { activeInterns, internsOf, type World } from '../simulation/world.ts'
 import type { Contact, Mind } from './mind.ts'
 import { temperaments, type RivalId } from './temperaments.ts'
 
@@ -38,6 +38,17 @@ function edgeOver(world: World, rival: Intern, other: Contact, isAggressor: bool
     + (isAggressor ? stanceRules.aggressorWeight : 0)
     + Math.max(0, activeInterns(world).length - stanceRules.crowdOver) * stanceRules.crowdWeight
 }
+
+/** Whether a promise or trust holds between them, and no fresh blow has ended it. In the final stand nothing does. */
+export function isAtPeace(world: World, rival: Intern, mind: Mind, id: InternId): boolean {
+  const { now } = world.state
+  if (isFinalStand(world)) return false
+  return (mind.peace.get(id) ?? -1) > now || (rival.regards?.[id] === 'trusts' && (mind.grudges.get(id) ?? -1) <= now)
+}
+
+/** Whom a blow or a shot meant for somebody else must not hit. */
+export const sparedBy = (world: World, rival: Intern, mind: Mind, target: InternId): InternId[] =>
+  internsOf(world).filter(({ id }) => id !== target && isAtPeace(world, rival, mind, id)).map(({ id }) => id)
 
 /** It goes by how the other one looked when last seen. */
 function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId, other: Contact): Stance {

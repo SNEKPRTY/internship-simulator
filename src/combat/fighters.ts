@@ -6,10 +6,15 @@ import type { Intern, InternId, Point } from '../simulation/types.ts'
 import { canAct, isKnockedOut, type World } from '../simulation/world.ts'
 import { combatRules } from './rules.ts'
 
+/** Whom an attack is meant for, and who must not be hurt by it. */
+export type Aim = { at?: Intern; spares?: readonly InternId[] }
+
 /** What the rules keep about one fighter beside the shared state. */
 export type Fighter = {
   /** Whether the blow of the current attack is still to come. */
   isBlowDue?: boolean
+  /** Whom that attack is for. */
+  aim?: Aim
   dash?: Point
   /** Who stood close when the evade began. */
   evadedFrom?: Intern
@@ -17,6 +22,8 @@ export type Fighter = {
   staggeredUntil?: number
   /** Until then a light hit does not stagger them again. */
   steadyUntil?: number
+  /** Light attacks in a row, and when the last one ends. */
+  chain?: { length: number; endsAt: number }
 }
 const fighters = new WeakMap<Intern, Fighter>()
 
@@ -84,13 +91,14 @@ export const canReach = ({ state }: World, from: Intern, to: Intern, metres: num
 const nearest = (from: Intern, choices: Intern[]): Intern | undefined =>
   choices.toSorted((left, right) => distance(from.position, left.position) - distance(from.position, right.position))[0]
 
-/** The nearest standing opponent in reach. `cone` is the cosine of the widest angle from the facing. */
-export function opponentInReach(world: World, attacker: Intern, metres: number, cone: number): Intern | undefined {
+/** Whoever the attack is meant for, or the nearest other opponent in reach. `cone` is the cosine of the widest angle from the facing. */
+export function opponentInReach(world: World, attacker: Intern, metres: number, cone: number, { at, spares }: Aim = {}): Intern | undefined {
   const heading = headingOf(attacker.facing)
-  return nearest(attacker, Object.values(world.state.interns).filter(other =>
-    other !== attacker && canAct(other) && canReach(world, attacker, other, metres)
+  const inReach = Object.values(world.state.interns).filter(other =>
+    other !== attacker && !spares?.includes(other.id) && canAct(other) && canReach(world, attacker, other, metres)
     && (distance(attacker.position, other.position) < 0.2
-      || dot(heading, direction(attacker.position, other.position)) >= cone)))
+      || dot(heading, direction(attacker.position, other.position)) >= cone))
+  return at && inReach.includes(at) ? at : nearest(attacker, inReach)
 }
 
 /** The nearest knocked-out intern in reach, on any side. */

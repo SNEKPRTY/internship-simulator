@@ -266,10 +266,25 @@ test('the window between the lobby and the meeting suite stops a shot', () => {
 })
 
 test('a shot at somebody with their hands up refuses the surrender', () => {
-  const { world, nia, celeste, tap, log } = armed('pistol', 3)
+  const { world, nia, celeste, tap, run, log } = armed('pistol', 3)
   surrender(world, celeste, nia, 'leave')
   expect(celeste.surrender).toBeDefined()
+  run(combatRules.surrender.stopsBlowsFor + 0.1, { aim: north })
   tap({ aim: north, attack: true })
   expect(celeste.surrender).toBeUndefined()
   expect(log.filter(([kind]) => kind === 'surrender').map(([, event]) => (event as GameEvents['surrender']).stage)).toEqual(['offered', 'refused'])
+})
+
+test('nobody fires through somebody they spare, and the round stays in the pistol', () => {
+  const { world, celeste, aaron, nia, count } = armed(undefined)
+  put(celeste, { x: 18, z: 2 })
+  put(nia, { x: 20, z: 2 })
+  put(aaron, { x: 23, z: 2 })
+  Object.assign(celeste, { carrying: ['pistol'], inHand: 'pistol', loaded: 1 })
+  aim(world, celeste, { x: 1, z: 0 })
+  expect(shoot(world, celeste, 0, { at: aaron, spares: ['nia'] })).toBe(false)
+  expect([celeste.loaded, count('shot'), nia.health, aaron.health]).toEqual([1, 0, 100, 100])
+  put(nia, { x: 25, z: 2 })
+  expect(shoot(world, celeste, 0, { at: aaron, spares: ['nia'] })).toBe(true)
+  expect([nia.health, aaron.health]).toEqual([100, 100 - pistol.damage])
 })

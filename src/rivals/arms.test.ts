@@ -141,3 +141,16 @@ test('a rival with an empty pistol loads it from the rounds they carry', () => {
   expect(celeste.loaded).toBeGreaterThan(0)
   expect(armRules.aimsFor[0]).toBeGreaterThanOrEqual(1)
 })
+
+test('nobody shoots while somebody they trust stands first in the line', () => {
+  const { world, celeste, nia } = standoff()
+  const { aaron } = world.state.interns
+  aaron.outcome = undefined
+  let shots = 0
+  world.events.on('shot', () => shots++)
+  const between = () => Object.assign(aaron, { position: { x: (celeste.position.x + nia.position.x) / 2, z: (celeste.position.z + nia.position.z) / 2 }, room: 'G1' })
+  celeste.regards = { nia: 'blames', aaron: 'trusts' }
+  between()
+  run(world, 6, between)
+  expect([shots, aaron.health]).toEqual([0, 100])
+})
