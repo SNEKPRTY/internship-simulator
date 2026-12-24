@@ -1,4 +1,4 @@
-import type { Intern, Notice } from '../simulation/types.ts'
+import type { Notice } from '../simulation/types.ts'
 import { handoffScene, missingFile, saturdayScene } from '../story/missing-file.ts'
 import type { Phase } from './session.svelte.ts'
 
@@ -16,10 +16,6 @@ export function mostUseful(captions: readonly Caption[], room: number): Caption[
   const kept = new Set(captions.toReversed().toSorted((a, b) => Number(a.kind === 'sound') - Number(b.kind === 'sound')).slice(0, room))
   return captions.filter(caption => kept.has(caption))
 }
-
-/** Whether a blow has just undone Nia's work on a hidden exit. */
-export const hasLostGrip = (before: number | undefined, { exitProgress = 0, lastHit }: Intern, now: number) =>
-  before !== undefined && exitProgress < before && lastHit !== undefined && now - lastHit.at < 0.1
 
 const memories = new Set<string | undefined>([missingFile, handoffScene, saturdayScene])
 

@@ -13,7 +13,7 @@ import type { Loss } from './words.ts'
 import { direction, facingOf } from '../simulation/points.ts'
 import { hasOffer } from '../story/offer.ts'
 import { guardBack } from './back-guard.ts'
-import { addCaption, hasLostGrip, soundSceneOf, type Caption } from './moments.ts'
+import { addCaption, soundSceneOf, type Caption } from './moments.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31)
@@ -286,7 +286,6 @@ export class Session {
     const simulation = this.#simulation!
     // One press starts the way out for players who tap. The rules stop it when Nia moves.
     const isForcing = this.settings.gaitButtons === 'tap' && simulation.state.interns.nia.exitProgress !== undefined
-    const grip = simulation.state.interns.nia.exitProgress
     simulation.step({ ...input, action: input.action || isForcing, sceneFinished: this.#sceneFinished })
     this.#sceneFinished = false
     const { state } = simulation
@@ -294,10 +293,6 @@ export class Session {
     if (input.quiet) this.learned.quiet = true
     if (input.place) this.learned.radio = true
     this.#readNotices(state)
-    if (hasLostGrip(grip, state.interns.nia, state.now))
-      this.captions = addCaption(this.captions, {
-        id: -state.now, kind: 'status', text: 'The hit made you let go. The exit has to be forced from the start.', until: this.#clock + 5,
-      }, this.settings.captions)
     if (state.phase !== 'playing') this.#finish(state)
     else if (state.scenes.playing) {
       this.scene = state.scenes.playing
