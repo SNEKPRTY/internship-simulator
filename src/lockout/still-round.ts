@@ -1,4 +1,5 @@
 import mitt from 'mitt'
+import { stepDoors } from '../doors/doors.ts'
 import { stepExits } from '../exits/exits.ts'
 import { stepItems } from '../items/items.ts'
 import { stepPlayer } from '../player/player.ts'
@@ -18,7 +19,7 @@ export const createStillRound: CreateSimulation = (seed, start) => {
     events: world.events,
     step(input) {
       if (world.state.phase !== 'playing') return
-      for (const step of [stepPlayer, stepItems, stepExits, stepLockout]) step(world, input, tickSeconds)
+      for (const step of [stepPlayer, stepItems, stepExits, stepDoors, stepLockout]) step(world, input, tickSeconds)
       decidePhase(world.state)
     },
   }

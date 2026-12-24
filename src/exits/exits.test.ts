@@ -247,8 +247,75 @@ test('a full round uses the six places from the design, and every one of them co
     const { state } = simulation
     Object.assign(state, { roundRooms: roomIds, open: roomIds.filter(room => room !== 'B3' && room !== 'U1') })
     simulation.step(idleInput)
+    expect(state.exits).toBeUndefined()
+    state.now += exitRules.opensAfter
+    simulation.step(idleInput)
     expect(new Set(exitsOf(simulation).map(({ room }) => room)).size).toBe(2)
     for (const { room } of exitsOf(simulation)) used.add(room)
   }
   expect([...used].toSorted()).toEqual(['B2', 'B4', 'G2', 'G4', 'U2', 'U4'])
+})
+
+test('the exits open a while after the first seal, not with it', () => {
+  const simulation = createStillRound(7, 'normal')
+  const { state } = simulation
+  let sealedAt = 0
+  simulation.events.on('seal', () => (sealedAt ||= state.now))
+  while (!state.warning) run(simulation, tickSeconds)
+  const { bounds } = rooms.find(room => room.id === state.warning!.retained[0])!
+  for (const id of Object.keys(state.interns) as InternId[]) place(simulation, id, { x: bounds.minX + 1.2, z: bounds.minZ + 1.2 })
+  while (!state.exits && state.phase === 'playing') run(simulation, tickSeconds)
+  expect(state.now - sealedAt).toBeCloseTo(exitRules.opensAfter, 0)
+  expect(state.now).toBeLessThan(oneFloor.contractions[1]!.at)
+})
+
+test('pressing the button before standing still starts the work once Nia stops', () => {
+  const simulation = withExits()
+  const [exit] = exitsOf(simulation)
+  place(simulation, 'nia', exit.position)
+  run(simulation, 0.1)
+  run(simulation, 0.1, { ...hold, move: { x: 0.1, z: 0 } })
+  expect(simulation.state.interns.nia.exitProgress).toBeUndefined()
+  run(simulation, 2, hold)
+  expect(simulation.state.interns.nia.exitProgress).toBeGreaterThan(0.15)
+  expect(simulation.state.prompt?.text).toContain('Keep holding')
+})
+
+test('a hold that cannot start the work says to let go first', () => {
+  const simulation = withExits()
+  run(simulation, 0.2, hold)
+  place(simulation, 'nia', exitsOf(simulation)[0].position)
+  run(simulation, 0.5, hold)
+  expect(simulation.state.prompt?.text).toBe('Let go, then hold to force the hidden exit')
+})
+
+test('a hit says that the work starts again', () => {
+  const simulation = withExits()
+  const { nia } = simulation.state.interns
+  place(simulation, 'nia', exitsOf(simulation)[0].position)
+  run(simulation, 0.1)
+  run(simulation, 4, hold)
+  const lost = () => texts(simulation).filter(text => text === 'You were hurt. The panel slams shut, and you have to start again.')
+  expect(lost()).toHaveLength(0)
+  nia.health -= 5
+  run(simulation, 1, hold)
+  expect(lost()).toHaveLength(1)
+})
+
+test('a panel that is no way out says why, and only to somebody beside it', () => {
+  const simulation = createStillRound(7, 'normal')
+  const { state } = simulation
+  const reads = (part: string) => texts(simulation).filter(text => text.includes(part)).length
+  place(simulation, 'nia', { x: 21, z: 2 })
+  run(simulation, 0.5)
+  expect(reads('panel')).toBe(0)
+  place(simulation, 'nia', exitSockets.G2!)
+  run(simulation, 0.5)
+  expect(reads('bolted for now')).toBe(1)
+  state.exits = [{ room: 'G3', position: { ...exitSockets.G3! }, state: 'live' }]
+  run(simulation, 0.5)
+  expect(reads('No way out here')).toBe(1)
+  state.exits.push({ room: 'G2', position: { ...exitSockets.G2! }, state: 'spent' })
+  run(simulation, 0.5)
+  expect(reads('already used')).toBe(1)
 })

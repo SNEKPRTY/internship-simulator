@@ -87,6 +87,8 @@ test('some rooms in the full office have to be left through two others', () => {
 test.each(full.contractions.map(({ keep, lead }, index) => ({ keep, lead, index })))(
   'before the office shrinks to $keep rooms, a severely injured and tired player gets out along the longest routes', ({ lead, index }) => {
     for (const { from, warning } of escapes[index]!.slice(0, 3)) {
+      expect(reserveAfter(warning, from, lead, 'walk', true)).toBeGreaterThan(warningRules.reserve.walk)
+      expect(reserveAfter(warning, from, lead, 'quiet', true)).toBeGreaterThan(warningRules.reserve.quiet)
       expect(reserveAfter(warning, from, lead, 'walk')).toBeGreaterThan(warningRules.reserve.walk)
       expect(reserveAfter(warning, from, lead, 'quiet')).toBeGreaterThan(warningRules.reserve.quiet)
     }

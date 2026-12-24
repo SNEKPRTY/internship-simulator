@@ -10,6 +10,8 @@ import { canRunCopier, copierRules, runCopier } from './copier.ts'
 
 export const exitRules = {
   count: 2,
+  /** Seconds between the first seal and the exits. The office has to feel smaller before anybody can leave it. */
+  opensAfter: 45,
   /** Seconds of work to get one open. Letting go or being hurt starts it again. Long enough for rivals to come. */
   holdSeconds: 10,
   /** The work makes a loud noise at the start and this often after that. */
@@ -119,8 +121,9 @@ function stopIdleWork({ state }: World, seconds: number) {
 }
 
 type Offered = Extract<Prompt['action'], 'exit' | 'diversion'>
-/** What the button did and offered one tick ago, so that a hold meant for something else never uses an exit. */
-const buttons = new WeakMap<World['state'], { isHeld: boolean; offered?: Offered; isWorking: boolean }>()
+/** What the button was held for and offered one tick ago, so that a hold meant for something else never uses an exit. */
+const buttons = new WeakMap<World['state'], { isHeld: boolean; offered?: Offered; isForExit: boolean }>()
+const firstSeals = new WeakMap<World['state'], number>()
 const lastClues = new WeakMap<HiddenExit, number>()
 
 function giveClues(world: World) {
@@ -134,27 +137,58 @@ function giveClues(world: World) {
   }
 }
 
+/** Tell Nia why a panel beside her is no way out. A live one gives its own clue. */
+const lastRead = new WeakMap<World['state'], { text: string; at: number }>()
+function readPanel(world: World) {
+  const { state } = world
+  const { nia } = state.interns
+  const socket = exitSockets[nia.room]
+  if (!socket || !canAct(nia) || distance(socket, nia.position) > exitRules.reach) return
+  const exit = state.exits?.find(({ room }) => room === nia.room)
+  if (exit?.state === 'live') return
+  const text = !state.exits ? 'This panel is bolted for now.'
+    : exit?.state === 'spent' ? 'Somebody has already used this way out.' : 'This panel is bolted. No way out here.'
+  const last = lastRead.get(state)
+  if (last?.text === text && state.now - last.at < exitRules.clueEvery) return
+  lastRead.set(state, { text, at: state.now })
+  notify(world, { kind: 'status', text, position: { ...socket } })
+}
+
 /** Hidden exits and the copier. It runs after the player, who clears the prompt, and before rivals react. */
 export const stepExits: System = (world, input, seconds) => {
   const { state } = world
   const { nia } = state.interns
   stopIdleWork(world, seconds)
-  if (!state.exits && state.open.length < state.roundRooms.length) openExits(world)
+  if (!state.exits && state.open.length < state.roundRooms.length) {
+    const sealedAt = firstSeals.get(state) ?? state.now
+    firstSeals.set(state, sealedAt)
+    if (state.now >= sealedAt + exitRules.opensAfter) openExits(world)
+  }
   for (const exit of state.exits ?? [])
     if (exit.state === 'live' && !state.open.includes(exit.room)) exit.state = 'sealed'
   giveClues(world)
+  readPanel(world)
 
   const isFree = !state.prompt && !nia.finishing && nia.healProgress === undefined
   const offered: Offered | undefined = !isFree ? undefined
     : exitInReach(world, nia) ? 'exit' : canRunCopier(world, nia) ? 'diversion' : undefined
   const before = buttons.get(state)
   const isFresh = input.action && before?.isHeld === false && before.offered === offered
-  const isWorking = offered === 'exit' && input.action && length(input.move) < 0.05 && (isFresh || before?.isWorking === true)
-  buttons.set(state, { isHeld: input.action, offered, isWorking: isWorking && workExit(world, nia, seconds) === 'working' })
+  const isForExit = offered === 'exit' && input.action && (isFresh || before?.isForExit === true)
+  buttons.set(state, { isHeld: input.action, offered, isForExit })
+  const done = nia.exitProgress ?? 0
+  const isWorking = isForExit && length(input.move) < 0.05 && workExit(world, nia, seconds) !== 'impossible'
+  if (isWorking && !nia.outcome && (nia.exitProgress ?? 0) < done)
+    notify(world, { kind: 'status', text: 'You were hurt. The panel slams shut, and you have to start again.' })
   if (!offered || nia.outcome) return
   if (offered === 'exit') {
     const left = Math.ceil(exitRules.holdSeconds * (1 - (nia.exitProgress ?? 0)))
-    state.prompt = { action: 'exit', text: isWorking ? `Keep holding, ${left} seconds` : 'Hold to force the hidden exit. It is slow and loud' }
+    state.prompt = {
+      action: 'exit',
+      text: isWorking ? `Keep holding, ${left} seconds`
+        : input.action && !isForExit ? 'Let go, then hold to force the hidden exit'
+          : 'Hold to force the hidden exit. It is slow and loud',
+    }
   } else if (!isFresh || !runCopier(world, nia))
     state.prompt = { action: 'diversion', text: 'Run the copier to make a loud noise' }
 }

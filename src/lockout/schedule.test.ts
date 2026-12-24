@@ -33,6 +33,8 @@ test.each(closures)('from the furthest corner of $closing, $open.length rooms op
     expect(walking).toBeGreaterThan(warningRules.reserve.walk)
     expect(quiet).toBeGreaterThan(warningRules.reserve.quiet)
     expect(quiet).toBeLessThan(walking)
+    expect(reserveAfter(warning, closing, lead, 'walk', true)).toBeGreaterThan(warningRules.reserve.walk)
+    expect(reserveAfter(warning, closing, lead, 'quiet', true)).toBeGreaterThan(warningRules.reserve.quiet)
   }
 })
 

@@ -1,6 +1,7 @@
+import { gapTo, isShut } from '../doors/doors.ts'
 import type { Gait } from '../interns/movement.ts'
 import { roomIds, type RoomId } from '../office/office.ts'
-import { barriersFor, crossingBetween, internRadius, onMapOf, rooms } from '../simulation/geometry.ts'
+import { barriersFor, crossingBetween, doors, internRadius, onMapOf, rooms } from '../simulation/geometry.ts'
 import { findPath, pathLength } from '../simulation/navigation.ts'
 import { direction, distance } from '../simulation/points.ts'
 import { idleInput, type InternId, type Point } from '../simulation/types.ts'
@@ -68,8 +69,11 @@ export function wayOut(route: readonly RoomId[], open: readonly RoomId[]) {
   return { start, path, metres }
 }
 
+/** A moment to see that a door is shut and press the button. */
+const secondsPerDoor = 1
+
 /** Walk one closing room's route in the real rules. Returns the seconds left before the seal on reaching safety. */
-export function reserveAfter({ closing, retained, routes }: Pick<Warning, 'closing' | 'retained' | 'routes'>, from: RoomId, lead: number, gait: Gait): number {
+export function reserveAfter({ closing, retained, routes }: Pick<Warning, 'closing' | 'retained' | 'routes'>, from: RoomId, lead: number, gait: Gait, areDoorsShut = false): number {
   const route = routes[from]!
   const open = roomIds.filter(room => closing.includes(room) || retained.includes(room))
   const { state, step } = createStillRound(5, 'severely-injured')
@@ -84,8 +88,20 @@ export function reserveAfter({ closing, retained, routes }: Pick<Warning, 'closi
   for (const id of ['celeste', 'aaron', 'marisol'] as InternId[])
     Object.assign(state.interns[id], { position: { ...placesIn(refuge, open)[0]! }, room: refuge })
   while (state.now < 10_000 + warningRules.secondsToNotice) step(idleInput)
+  if (areDoorsShut) state.shutDoors = doors.map(({ id }) => id).toSorted()
+  let shutSince: number | undefined
   while (nia.room !== route.at(-1) && state.now < 10_000 + lead) {
     while (path.length > 1 && distance(nia.position, onMapOf(nia.position, path[0]!)) < 0.06) path.shift()
+    const isAtShutDoor = doors.some(door => isShut(state, door) && door.between.includes(nia.room) &&
+      door.between.some(room => room !== nia.room && route.includes(room)) && gapTo(door, nia.position) < 0.9)
+    if (isAtShutDoor) {
+      shutSince ??= state.now
+      const isPressing = state.now - shutSince >= secondsPerDoor
+      step({ ...idleInput, quiet: gait === 'quiet', action: isPressing })
+      if (isPressing) shutSince = undefined
+      continue
+    }
+    shutSince = undefined
     step({ ...idleInput, move: direction(nia.position, onMapOf(nia.position, path[0]!)), quiet: gait === 'quiet' })
   }
   if (nia.room !== route.at(-1)) throw new Error(`Still in ${nia.room} at the seal, on the way ${route.join(' ')}.`)
