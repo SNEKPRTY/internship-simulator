@@ -1,10 +1,12 @@
 import { readdirSync } from 'node:fs'
 import { beforeEach, expect, test } from 'bun:test'
+import { threeFloors } from '../lockout/pacing.ts'
+import { roomIds, roomNames, type RoomId } from '../office/office.ts'
 import { combatRules } from '../combat/combat.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput, tickSeconds, type Simulation } from '../simulation/types.ts'
 import { readHud } from '../interface/hud.ts'
-import { announcements, recordings } from './announcements.ts'
+import { announcements, parts, recordings, recordingsFor } from './announcements.ts'
 import type { AudioEngine, PlayOptions } from './engine.ts'
 import { CUES, LOOPS, type CueName, type LoopName } from './manifest.ts'
 import { loopLevels, type Moment, type Scene } from './mix.ts'
@@ -22,7 +24,7 @@ const engine: AudioEngine = {
   isRunning: () => isRunning,
   isReady: () => isReady,
   play: (name, options) => void played.push({ name, options }),
-  say: file => void said.push(file),
+  say: files => void said.push(...files),
   stop: (name, by) => void stopped.push(`${name} by ${by}`),
   setLoop: (name, level) => void (levels[name] = level),
   setListener: () => {},
@@ -117,7 +119,8 @@ test('the PA speaks every line that a real round can show', () => {
         if (id <= seen) continue
         seen = id
         if (kind !== 'pa') continue
-        if (announcements[text]) kinds.add(announcements[text].replace(/-.*/, ''))
+        const [first] = recordingsFor(text) ?? []
+        if (first) kinds.add(first.replace(/-.*/, ''))
         else unspoken.add(text)
       }
     }
@@ -125,6 +128,45 @@ test('the PA speaks every line that a real round can show', () => {
   expect([...unspoken]).toEqual([])
   expect([...kinds].toSorted()).toEqual(['accepted', 'closed', 'final', 'pocket', 'warning'])
 }, 30_000)
+
+const plain = (text: string) => text.replaceAll(/[,.:!]/g, '')
+const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })
+
+test('the PA has the parts for any rooms that a full office can close together', () => {
+  const wordsOf = Object.fromEntries(Object.entries(parts).map(([words, name]) => [name, words]))
+  const read = (text: string) => plain((recordingsFor(text) ?? []).map(name => wordsOf[name]).join(' '))
+  const texts = roomIds.flatMap((first, at) => {
+    const pairs = roomIds.slice(at + 1).map(second => [first, second])
+    const trios = roomIds.slice(at + 1).flatMap((second, gap) => roomIds.slice(at + gap + 2).map(third => [first, second, third]))
+    return [...pairs, ...trios].flatMap(rooms => {
+      const closing = listed.format(rooms.map(room => roomNames[room as RoomId]))
+      const warnings = threeFloors.contractions.map(({ lead }) =>
+        `Great work, team! ${closing} will close in ${lead} seconds. Please move along.`)
+      return warnings.concat(`Final call! ${closing} will close in 10 seconds.`, `Now closed: ${closing}. Thank you for being a team player.`)
+    })
+  })
+  for (const room of roomIds)
+    texts.push(`Too many interns are still here. In ${threeFloors.pocket.waitSeconds} seconds, the safe area in ${roomNames[room]} will shrink. Please follow the clean air.`)
+  expect(texts.filter(text => read(text) !== plain(text))).toEqual([])
+  expect(recordingsFor('Final call! The roof will close in 10 seconds.')).toBeUndefined()
+})
+
+test('a lockout of the full office is read aloud from start to end', () => {
+  const world = createSimulation(1, 'whole-office')
+  const heard: string[] = []
+  const step = (time: number) => {
+    world.state.now = time - 0.001
+    world.step({ ...idleInput, sceneFinished: true })
+    heard.push(...world.state.notices.filter(({ kind }) => kind === 'pa').map(({ text }) => text))
+  }
+  step(threeFloors.contractions[0].at)
+  const { sealsAt } = world.state.warning!
+  step(sealsAt - 10)
+  step(sealsAt)
+  const lines = [...new Set(heard)]
+  expect(lines.map(text => text.slice(0, 10))).toEqual(['Great work', 'Final call', 'Now closed'])
+  expect(lines.filter(text => !recordingsFor(text))).toEqual([])
+})
 
 test('the voice follows the chime, with the words on the screen', () => {
   const { simulation, frame } = follow()

@@ -93,7 +93,7 @@ A scene waits in `state.scenes` until the story starts it, and only a playing sc
 
 `bun tools/audio/build.ts` makes all the placeholders again and needs `ffmpeg`. Add a folder and part of a name to make only some of them. It overwrites files with the same names.
 
-The PA's lines are in `src/audio/announcements.ts`, by the exact words of each notice. Change a PA notice there too and record it again with the steps in `tools/audio/voice.ts`, or a test fails. Listen to each new take, because the voice sometimes slurs a word and reads a line differently each time. It is Piper's `ljspeech` voice, which learned only from public-domain recordings and is in the public domain itself. Piper is under the GPL, which covers the program and not the sound files it makes.
+The PA's lines are in `src/audio/announcements.ts`, by the exact words of each notice. Change a PA notice there too and record it again with the steps in `tools/audio/voice.ts`, or a test fails. The full office closes several rooms at once, so its lines are joined from the short recordings listed as `parts` there. Listen to each new take, because the voice sometimes slurs a word and reads a line differently each time. It is Piper's `ljspeech` voice, which learned only from public-domain recordings and is in the public domain itself. Piper is under the GPL, which covers the program and not the sound files it makes.
 
 ## Floor plan
 
