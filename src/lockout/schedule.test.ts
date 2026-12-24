@@ -3,16 +3,15 @@ import { movementRules, type Gait } from '../interns/movement.ts'
 import { roomIds, routeTo, type RoomId } from '../office/office.ts'
 import { barriersFor, internRadius, rooms } from '../simulation/geometry.ts'
 import { findPath, pathLength } from '../simulation/navigation.ts'
-import { direction } from '../simulation/points.ts'
+import { direction, distance } from '../simulation/points.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput, tickSeconds, type Point, type Simulation } from '../simulation/types.ts'
 import { contractions, warningRules } from './schedule.ts'
 
 const ground: RoomId[] = ['G1', 'G2', 'G3', 'G4']
-const centreOf = (id: RoomId): Point => {
-  const { bounds } = rooms.find(room => room.id === id)!
-  return { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 }
-}
+/** A clear place near the middle of each room. */
+const middles: Partial<Record<RoomId, Point>> = { G1: { x: 7, z: 7 }, G2: { x: 20, z: 7.7 }, G3: { x: 7, z: 19 }, G4: { x: 19, z: 17 } }
+const middleOf = (id: RoomId) => ({ ...middles[id]! })
 const run = ({ step }: Simulation, seconds: number) => {
   for (let tick = 0; tick < seconds / tickSeconds; tick++) step(idleInput)
 }
@@ -22,7 +21,7 @@ const texts = ({ state }: Simulation) => state.notices.filter(({ kind }) => kind
 function furthestPlace(id: RoomId, goal: Point, open: readonly RoomId[]): Point {
   const { bounds } = rooms.find(room => room.id === id)!
   const barriers = barriersFor(open)
-  let furthest = { metres: 0, place: centreOf(id) }
+  let furthest = { metres: 0, place: middleOf(id) }
   for (let x = bounds.minX + 0.5; x < bounds.maxX; x++)
     for (let z = bounds.minZ + 0.5; z < bounds.maxZ; z++) {
       const place = { x, z }
@@ -48,20 +47,22 @@ function reserveAfter(closure: (typeof closures)[number], lead: number, gait: Ga
   const { open, closing, retained, route } = closure
   const simulation = createSimulation(5, 'severely-injured')
   const { state } = simulation
-  const goal = centreOf(route.at(-1)!)
+  const goal = middleOf(route.at(-1)!)
   state.now = 1000
   state.open = [...open]
   Object.assign(state.interns.nia, { position: furthestPlace(closing, goal, open), room: closing, stamina: 0 })
   for (const rival of [state.interns.celeste, state.interns.aaron, state.interns.marisol])
-    Object.assign(rival, { position: centreOf(retained[0]!), room: retained[0]! })
+    Object.assign(rival, { position: middleOf(retained[0]!), room: retained[0]! })
   state.warning = { closing: [closing], retained, routes: { [closing]: route }, issuedAt: state.now, sealsAt: state.now + lead }
   const { sealsAt } = state.warning
   run(simulation, warningRules.secondsToNotice)
-  for (let tick = 0, move = idleInput.move; state.interns.nia.room === closing && state.now < sealsAt; tick++) {
+  const path = findPath(state.interns.nia.position, goal, state.open)!
+  while (state.interns.nia.room === closing && state.now < sealsAt) {
     const { position } = state.interns.nia
-    if (tick % 10 === 0) move = direction(position, findPath(position, goal, state.open)![0]!)
-    simulation.step({ ...idleInput, move, quiet: gait === 'quiet' })
+    if (path.length > 1 && distance(position, path[0]!) < 0.06) path.shift()
+    simulation.step({ ...idleInput, move: direction(position, path[0]!), quiet: gait === 'quiet' })
   }
+  expect(state.interns.nia.room).not.toBe(closing)
   expect(state.interns.nia.health).toBeLessThan(movementRules.severeBelow)
   return sealsAt - state.now
 }
@@ -88,7 +89,7 @@ test('the first warning comes on time and its rooms stay fixed while people move
   run(simulation, 1)
   const issued = state.warning!
   expect(issued.sealsAt - issued.issuedAt).toBeCloseTo(contractions[0].lead)
-  Object.assign(state.interns.nia, { position: centreOf(issued.closing[0]!), room: issued.closing[0]! })
+  Object.assign(state.interns.nia, { position: middleOf(issued.closing[0]!), room: issued.closing[0]! })
   run(simulation, 5)
   expect(state.warning).toBe(issued)
   expect(state.nextRoom).toBe(issued.routes[issued.closing[0]!]![1])

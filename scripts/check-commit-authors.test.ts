@@ -271,6 +271,22 @@ describe('identities', () => {
   })
 })
 
+describe('other identities', () => {
+  test.each<[string, Person]>([
+    ['Codex', { ...sam, name: 'Codex', email: 'codex@openai.com' }],
+    ['the Copilot bot', { ...sam, name: 'copilot-swe-agent[bot]' }],
+    ['Cursor', { ...sam, name: 'Cursor Agent', email: 'cursoragent@cursor.com' }],
+  ])('%s fails as author and committer', (_, person) => expect(by(person)).toHaveLength(2))
+
+  test.each(['the.quiet.heron@example.com', 'thequietheron@example.com'])('a private name in %s fails', (email) => {
+    expect(by({ ...sam, name: 'root', email })).toHaveLength(2)
+  })
+
+  test('a person who shares one word with a tool passes', () => {
+    expect(by({ ...sam, name: 'Gemini Ortiz' })).toEqual([])
+  })
+})
+
 describe('Checked trailer', () => {
   test.each(['Add it', 'Add it\n\nChecked:', 'Checked: x', 'Add it\n\nChecked: pnpm test\n\nMore words.'])(
     '%j fails',

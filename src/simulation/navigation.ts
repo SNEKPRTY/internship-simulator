@@ -3,7 +3,8 @@ import { distance, segmentTouches } from './points.ts'
 import type { Point } from './types.ts'
 import type { RoomId } from '../office/office.ts'
 
-const cellSize = 0.5
+/** Fine enough to find every gap that a body fits through. */
+const cellSize = 0.25
 const columns = Math.round(Math.max(...rooms.map(room => room.bounds.maxX)) / cellSize)
 const rows = Math.round(Math.max(...rooms.map(room => room.bounds.maxZ)) / cellSize)
 const clearance = internRadius + 0.02
@@ -42,8 +43,8 @@ function nearestFreeCell(point: Point, grid: Uint8Array): number | undefined {
   const column = Math.floor(point.x / cellSize)
   const row = Math.floor(point.z / cellSize)
   let best: { cell: number; metres: number } | undefined
-  for (let z = Math.max(0, row - 2); z <= Math.min(rows - 1, row + 2); z++)
-    for (let x = Math.max(0, column - 2); x <= Math.min(columns - 1, column + 2); x++) {
+  for (let z = Math.max(0, row - 4); z <= Math.min(rows - 1, row + 4); z++)
+    for (let x = Math.max(0, column - 4); x <= Math.min(columns - 1, column + 4); x++) {
       const cell = z * columns + x
       if (!grid[cell]) continue
       const metres = distance(point, centreOf(cell))
