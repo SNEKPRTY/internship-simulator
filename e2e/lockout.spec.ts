@@ -1,10 +1,11 @@
 import { clock } from '../src/interface/hud.ts'
 import { contractions } from '../src/lockout/schedule.ts'
 import { roomNames } from '../src/office/office.ts'
-import { expect, test } from './support/game.ts'
+import { expect, seedWhereNiaMustLeave, test, words } from './support/game.ts'
+import { closingIfChosenNow, farthestFromSafety, seedWhereMovingMatters } from './support/walking.ts'
 
 test('J2 the screen names the closing room, the time left and the way out', async ({ game }) => {
-  await game.startFrom('before-warning')
+  await game.startFrom('before-warning', seedWhereNiaMustLeave('before-warning'))
   await expect(game.warning).toBeHidden()
   const { warning, interns, nextRoom } = await game.advanceUntil(state => !!state.warning, 5)
 
@@ -17,16 +18,14 @@ test('J2 the screen names the closing room, the time left and the way out', asyn
 })
 
 test('J3 a severely injured player who follows the screen gets out in time', async ({ game }) => {
-  await game.startFrom('severely-injured')
-  // The far corner of the lobby, away from both doors.
-  await game.walkTo({ x: 13, z: 11 })
-  await game.advanceTo(contractions[0].at - 1)
-  const { warning, interns } = await game.advanceUntil(state => !!state.warning, 5)
+  await game.startFrom('before-warning-severe', seedWhereNiaMustLeave('before-warning-severe'))
+  const warned = await game.advanceUntil(state => !!state.warning, 5)
+  const { warning, interns } = warned
   expect(warning!.closing).toContain(interns.nia.room)
   expect(interns.nia.health).toBeLessThan(35)
 
-  // Time to notice the warning and choose.
-  await game.advance(6_000)
+  // Lose time by first walking to the farthest place from safety.
+  await game.walkTo(farthestFromSafety(warned))
   const out = await game.walkInto(await game.roomOnScreen())
   expect(warning!.retained).toContain(out.interns.nia.room)
   expect(warning!.sealsAt - out.now).toBeGreaterThan(5)
@@ -36,7 +35,7 @@ test('J3 a severely injured player who follows the screen gets out in time', asy
 })
 
 test('J4 a player who stays is shut in with the gas', async ({ game, page }) => {
-  await game.startFrom('before-warning')
+  await game.startFrom('before-warning', seedWhereNiaMustLeave('before-warning'))
   const { warning, interns, nextRoom } = await game.advanceUntil(state => !!state.warning, 5)
   const { room } = interns.nia
   // Wait beside the way out, so only the seal can stop her.
@@ -50,12 +49,14 @@ test('J4 a player who stays is shut in with the gas', async ({ game, page }) => 
   await game.hold([])
   expect(later.interns.nia.room).toBe(room)
   expect(later.interns.nia.health).toBeLessThan(sealed.interns.nia.health)
-  await expect(page.getByRole('alert')).toContainText('gas')
+  await expect(page.getByText(words.gas)).toBeVisible()
 })
 
 test('J5 moving does not change a warning', async ({ game }) => {
-  await game.startFrom('before-warning')
-  const { warning, nextRoom } = await game.advanceUntil(state => !!state.warning, 5)
-  const moved = await game.walkInto(nextRoom!)
+  await game.startFrom('before-warning', seedWhereMovingMatters('before-warning'))
+  const { warning } = await game.advanceUntil(state => !!state.warning, 5)
+  const moved = await game.walkInto(warning!.closing[0]!)
+  expect(moved.interns.nia.room).toBe(warning!.closing[0])
+  expect(closingIfChosenNow(moved)).not.toEqual(warning!.closing)
   expect(moved.warning).toEqual(warning)
 })

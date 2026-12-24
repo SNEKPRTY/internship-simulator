@@ -3,15 +3,43 @@ import type { TestHook } from '../../src/interface/test-hook.ts'
 import { roomIds, roomNames, type RoomId } from '../../src/office/office.ts'
 import { findPath } from '../../src/simulation/navigation.ts'
 import { direction, distance } from '../../src/simulation/points.ts'
-import type { Point, StartKind } from '../../src/simulation/types.ts'
+import { createSimulation } from '../../src/simulation/simulation.ts'
+import { idleInput, type Point, type StartKind } from '../../src/simulation/types.ts'
+import { keysTowards, roomMiddles } from './walking.ts'
 
 export type Snapshot = ReturnType<TestHook['snapshot']>
+
+/** What the player reads and presses. When the interface changes a word, change it here. */
+export const words = {
+  start: 'Start your shift',
+  getUp: 'Get up',
+  tryAgain: 'Try again',
+  skipMemory: 'Skip this memory',
+  goTo: 'Go to ',
+  gas: 'You are breathing gas. Get out.',
+  defeat: 'Your internship has ended',
+  gasDefeat: 'You were in a closed room when the gas filled it.',
+  signed: 'Return offer signed',
+  endingButtons: ['Open the envelope', 'Sign the offer', 'Take your copy and leave', 'Wait for her answer', 'End the shift'],
+  regions: { status: 'Status', warning: 'Lockout warning', captions: 'Captions', offer: 'Celeste wants your word' },
+  memory: {
+    title: 'The Missing File', answer: 'Answer the manager', blame: 'Priya lost it', blameReply: 'I did not see Priya lose it.',
+    truth: 'Cause unknown', startPages: 'Start on the pages', message: 'Can I give away my shift next Saturday', send: 'Send it', leave: 'Back to the office',
+  },
+} as const
 
 const hookName = '__internshipTest'
 /** One steering decision for each of these, about as often as a person corrects their course. */
 const stepMilliseconds = 100
-const roomMiddles: Partial<Record<RoomId, Point>> = {
-  G1: { x: 7, z: 6 }, G2: { x: 20, z: 6 }, G3: { x: 7, z: 18 }, G4: { x: 20, z: 18 },
+
+/** Rivals move before the first warning, so where Nia waits only closes with some seeds. Find the first. */
+export function seedWhereNiaMustLeave(kind: StartKind): number {
+  for (let seed = 1; seed <= 100; seed++) {
+    const { state, step } = createSimulation(seed, kind)
+    while (!state.warning && state.phase === 'playing') step(idleInput)
+    if (state.warning?.closing.includes(state.interns.nia.room)) return seed
+  }
+  throw new Error(`Nia's room never closes first from ${kind}.`)
 }
 
 /** Plays through the real keys and buttons. The hook only reads the state, steps time and picks a start. */
@@ -26,19 +54,23 @@ export class Game {
   /** Open the title with the clock already in the test's hands, so a slow browser cannot change the round. */
   async open(seed = 7) {
     await this.page.goto(`/?test=1&seed=${seed}`)
-    await expect(this.page.getByRole('button', { name: 'Start your shift' })).toBeEnabled()
+    await expect(this.page.getByRole('button', { name: words.start })).toBeEnabled()
     await this.advance(0)
   }
 
   async start(seed = 7): Promise<Snapshot> {
     await this.open(seed)
-    await this.page.getByRole('button', { name: 'Start your shift' }).click()
-    await this.page.getByRole('button', { name: 'Get up' }).click()
+    await this.page.getByRole('button', { name: words.start }).click()
+    await this.page.getByRole('button', { name: words.getUp }).click()
     return this.snapshot()
   }
 
   async startFrom(kind: StartKind, seed = 7): Promise<Snapshot> {
     await this.open(seed)
+    return this.load(kind)
+  }
+
+  async load(kind: StartKind): Promise<Snapshot> {
     await this.page.evaluate(([hook, name]) => {
       (window as unknown as Record<string, TestHook>)[hook]!.loadFixture(name)
     }, [hookName, kind] as const)
@@ -63,15 +95,15 @@ export class Game {
     return this.advance(Math.max(0, moment - now) * 1000)
   }
 
-  /** Let round time pass until something is true. The limit is in round seconds. */
-  async advanceUntil(isDone: (state: Snapshot) => boolean, limit: number): Promise<Snapshot> {
+  /** Let round time pass until something is true. The limit is in round seconds. Longer steps make a long wait quicker. */
+  async advanceUntil(isDone: (state: Snapshot) => boolean, limit: number, step = stepMilliseconds): Promise<Snapshot> {
     let state = await this.snapshot()
     const end = state.now + limit
     while (!isDone(state)) {
       if (state.now >= end || state.screen !== 'playing')
         throw new Error(`It did not happen in ${limit} s. The round is at ${state.now.toFixed(1)} s on the ${state.screen} screen.`)
       // oxlint-disable-next-line no-await-in-loop -- Each step depends on the one before it.
-      state = await this.advance(stepMilliseconds)
+      state = await this.advance(step)
     }
     return state
   }
@@ -106,27 +138,28 @@ export class Game {
     await Promise.all([...extra.map(key => keyboard.up(key)), ...missing.map(key => keyboard.down(key))])
   }
 
+  /** Press the named buttons one after another. */
+  async pressAll(names: readonly string[]) {
+    for (const name of names)
+      // oxlint-disable-next-line no-await-in-loop -- Each button appears after the one before it.
+      await this.page.getByRole('button', { name }).click()
+  }
+
+  async skipMemory() {
+    await this.page.getByRole('button', { name: words.skipMemory }).click()
+  }
+
   get warning() {
-    return this.page.getByRole('status', { name: 'Lockout warning' })
+    return this.page.getByRole('region', { name: words.regions.warning })
   }
 
   /** The room the screen tells the player to go to. */
   async roomOnScreen(): Promise<RoomId> {
-    const text = await this.warning.getByText(/^Go to /).innerText()
-    const room = roomIds.find(id => text === `Go to ${roomNames[id]}`)
+    const text = await this.warning.getByText(words.goTo).innerText()
+    const room = roomIds.find(id => text.includes(roomNames[id]))
     if (!room) throw new Error(`The warning names no known room: ${text}`)
     return room
   }
-}
-
-/** The camera starts looking along +Z, where right is -X. These tests never turn it. */
-function keysTowards({ x, z }: Point): string[] {
-  const keys: string[] = []
-  if (z > 0.38) keys.push('KeyW')
-  if (z < -0.38) keys.push('KeyS')
-  if (x < -0.38) keys.push('KeyD')
-  if (x > 0.38) keys.push('KeyA')
-  return keys
 }
 
 /** Every test also fails on an error in the page or its console. */
