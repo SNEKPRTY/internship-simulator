@@ -1,8 +1,8 @@
 import { barriersFor, keepClear, roomOf } from '../simulation/geometry.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
-import { canAct, type World } from '../simulation/world.ts'
-import { fighterOf, headingOf, interrupt, isBusy, opponentInReach } from './fighters.ts'
+import { canAct, internsOf, type World } from '../simulation/world.ts'
+import { fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
 
@@ -21,7 +21,8 @@ export function strike(world: World, attacker: Intern, heavy: boolean): boolean 
   if (target) attacker.facing = facingOf(direction(attacker.position, target.position))
   attacker.stamina -= rules.stamina
   attacker.attackingUntil = now + rules.seconds
-  fighterOf(attacker).blow = { heavy, landsAt: now + rules.landsAfter }
+  attacker.attack = { heavy, landsAt: now + rules.landsAfter }
+  fighterOf(attacker).isBlowDue = true
   world.events.emit('swing', { intern: attacker.id, heavy })
   return true
 }
@@ -44,14 +45,14 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
   const { damage, staggers } = heavy ? combatRules.heavy : combatRules.light
   const { knockout } = combatRules
   const { now } = world.state
-  interrupt(world, target)
   target.health = Math.max(0, target.health - damage)
   world.events.emit('hit', { intern: target.id, by: attacker.id, damage })
   if (target.health > 0) {
-    fighterOf(target).staggeredUntil = now + staggers
+    stagger(world, target, staggers)
     reportHit(world, attacker, target)
     return
   }
+  interrupt(world, target)
   target.health = knockout.wakesWith
   target.gait = 'still'
   target.knockedOutUntil = now + knockout.seconds
@@ -59,8 +60,8 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
   reportKnockout(world, attacker, target)
 }
 
-/** Carry on one intern's attack or evade for one tick. */
-export function continueStrike(world: World, intern: Intern, seconds: number): void {
+/** Carry on one intern's evade, and end an attack that has recovered. */
+function continueMove(world: World, intern: Intern, seconds: number): void {
   const { now, open } = world.state
   const fighter = fighterOf(intern)
   if (!canAct(intern)) return interrupt(world, intern)
@@ -71,11 +72,22 @@ export function continueStrike(world: World, intern: Intern, seconds: number): v
   }
   if (intern.evadingUntil !== undefined && intern.evadingUntil <= now + seconds)
     intern.evadingUntil = fighter.dash = undefined
-  if (intern.attackingUntil !== undefined && intern.attackingUntil <= now) intern.attackingUntil = undefined
-  if (!fighter.blow || fighter.blow.landsAt > now) return
-  const { heavy } = fighter.blow
-  fighter.blow = undefined
-  const { reach } = heavy ? combatRules.heavy : combatRules.light
-  const target = opponentInReach(world, intern, reach, cones.land)
-  if (target) hit(world, intern, target, heavy)
+  if (intern.attackingUntil !== undefined && intern.attackingUntil <= now) intern.attackingUntil = intern.attack = undefined
+}
+
+/** Carry on every attack and evade for one tick. */
+export function continueStrikes(world: World, seconds: number): void {
+  const interns = internsOf(world)
+  for (const intern of interns) continueMove(world, intern, seconds)
+  // Every target is chosen before anybody is hurt, so the order of the interns never decides who wins.
+  const blows = interns.flatMap(attacker => {
+    const { attack } = attacker
+    const fighter = fighterOf(attacker)
+    if (!attack || !fighter.isBlowDue || attack.landsAt > world.state.now) return []
+    fighter.isBlowDue = false
+    const { reach } = attack.heavy ? combatRules.heavy : combatRules.light
+    const target = opponentInReach(world, attacker, reach, cones.land)
+    return target ? [{ attacker, target, heavy: attack.heavy }] : []
+  })
+  for (const { attacker, target, heavy } of blows) if (canAct(target)) hit(world, attacker, target, heavy)
 }
