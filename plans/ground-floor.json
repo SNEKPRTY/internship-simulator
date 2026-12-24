@@ -1,10 +1,10 @@
 {
   "version": "1.0", "id": "ground-floor", "seed": 1, "start": "G1", "required": ["G2", "G3", "G4"],
   "sectors": [
-    {"id":"G1","region":"ground","kind":"interior","walkable":true,"loop":[[0,0],[14,0],[14,12],[0,12]],"floor":0,"ceiling":6,"material":"tile","wallSurface":{"material":"concrete","tint":10132112},"ceilingSurface":{"material":"concrete","tint":8224375},"floorSurface":{"material":"tile","tint":9146504}},
-    {"id":"G2","region":"ground","kind":"interior","walkable":true,"loop":[[14,0],[26,0],[26,12],[14,12]],"floor":0,"ceiling":4,"material":"fabric","wallSurface":{"material":"concrete","tint":10723218},"ceilingSurface":{"material":"plaster","tint":11842470},"floorSurface":{"material":"fabric","tint":6775901}},
-    {"id":"G3","region":"ground","kind":"interior","walkable":true,"loop":[[0,12],[14,12],[14,24],[0,24]],"floor":0,"ceiling":4,"material":"tile","wallSurface":{"material":"concrete","tint":10527380},"ceilingSurface":{"material":"plaster","tint":11842470},"floorSurface":{"material":"tile","tint":9474954}},
-    {"id":"G4","region":"ground","kind":"interior","walkable":true,"loop":[[14,12],[26,12],[26,24],[14,24]],"floor":0,"ceiling":4,"material":"concrete","wallSurface":{"material":"concrete","tint":9342596},"ceilingSurface":{"material":"concrete","tint":7632238},"floorSurface":{"material":"concrete","tint":8158323}}
+    {"id":"G1","region":"ground","kind":"interior","walkable":true,"loop":[[0,0],[14,0],[14,12],[0,12]],"floor":0,"ceiling":6,"material":"tile","wallSurface":{"material":"plaster","tint":13619396},"ceilingSurface":{"material":"plaster","tint":12171438},"floorSurface":{"material":"tile","tint":9146504}},
+    {"id":"G2","region":"ground","kind":"interior","walkable":true,"loop":[[14,0],[26,0],[26,12],[14,12]],"floor":0,"ceiling":4,"material":"fabric","wallSurface":{"material":"plaster","tint":13881286},"ceilingSurface":{"material":"plaster","tint":11842470},"floorSurface":{"material":"fabric","tint":6775901}},
+    {"id":"G3","region":"ground","kind":"interior","walkable":true,"loop":[[0,12],[14,12],[14,24],[0,24]],"floor":0,"ceiling":4,"material":"tile","wallSurface":{"material":"plaster","tint":13488835},"ceilingSurface":{"material":"plaster","tint":11842470},"floorSurface":{"material":"tile","tint":9474954}},
+    {"id":"G4","region":"ground","kind":"interior","walkable":true,"loop":[[14,12],[26,12],[26,24],[14,24]],"floor":0,"ceiling":4,"material":"concrete","wallSurface":{"material":"plaster","tint":13814975},"ceilingSurface":{"material":"plaster","tint":11776166},"floorSurface":{"material":"concrete","tint":8158323}}
   ],
   "portals": [
     {"id":"G1-G2","from":"G1","to":"G2","kind":"open","a":[14,2],"b":[14,4],"height":2.6},
@@ -16,6 +16,12 @@
     {"id":"G1-G2-glass","kind":"window","from":"G1","to":"G2","a":[14,6.7],"b":[14,9.9],"sill":0.9,"height":2}
   ],
   "pieces": [
+    {"id":"reception-chair-a","region":"ground","kind":"solid","bounds":[6.3,0,3.92,6.9,1,4.5],"material":"fabric"},
+    {"id":"reception-chair-b","region":"ground","kind":"solid","bounds":[7.9,0,3.92,8.5,1,4.5],"material":"fabric"},
+    {"id":"admin-chair-a","region":"ground","kind":"solid","bounds":[3.3,0,17.5,3.9,1,18.1],"material":"fabric"},
+    {"id":"admin-chair-b","region":"ground","kind":"solid","bounds":[7.4,0,17.5,8,1,18.1],"material":"fabric"},
+    {"id":"lobby-bin","region":"ground","kind":"solid","bounds":[0.3,0,7.85,0.7,0.45,8.25],"material":"steel"},
+    {"id":"admin-bin","region":"ground","kind":"solid","bounds":[8.4,0,17.52,8.8,0.45,17.92],"material":"steel"},
     {"id":"reception","region":"ground","kind":"solid","bounds":[5,0,4.5,10,1.15,5.7],"material":"concrete"},
     {"id":"column-a","region":"ground","kind":"solid","bounds":[2,0,2,2.9,6,2.9],"material":"concrete"},
     {"id":"column-b","region":"ground","kind":"solid","bounds":[11,0,8.5,11.9,6,9.4],"material":"concrete"},

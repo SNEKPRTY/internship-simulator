@@ -6,7 +6,9 @@ import type { Point } from '../../simulation/types.ts'
 import type { ViewPart } from '../view.ts'
 import { makePatches } from './textures.ts'
 
-const layers = 9
+const manyLayers = 9
+/** See-through sheets are the dearest thing to draw on a phone, so it gets fewer, thicker ones. */
+const fewLayers = 5
 const top = 2.7
 const fillSeconds = 3.5
 const edgeWidth = 0.07
@@ -23,6 +25,8 @@ export function gasIn(id: RoomId, { open, pocket }: Gassed): { isLetIn: boolean;
 
 /** Low, drifting sheets of gas that rise through a sealed room. */
 export function openGas(): ViewPart {
+  const isPhone = matchMedia('(pointer: coarse)').matches
+  const layers = isPhone ? fewLayers : manyLayers
   const group = new THREE.Group()
   const patches = makePatches()
   const drift = uniform(0)
@@ -39,7 +43,7 @@ export function openGas(): ViewPart {
     const swirl = texture(patches, at.add(vec2(drift, drift.mul(0.6)))).r
       .mul(texture(patches, at.mul(1.9).sub(vec2(drift.mul(0.8), positionWorld.y.mul(0.4)))).g).mul(2.4)
     material.colorNode = color(0xa9b85a).mul(swirl.mul(0.4).add(0.6))
-    material.opacityNode = swirl.mul(0.34).add(0.1).mul(float(level)).mul(smoothstep(-0.05, 0.3, fromEdge))
+    material.opacityNode = swirl.mul(isPhone ? 0.52 : 0.34).add(isPhone ? 0.17 : 0.1).mul(float(level)).mul(smoothstep(-0.05, 0.3, fromEdge))
     const sheets = new THREE.Group()
     for (let layer = 0; layer < layers; layer++) {
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material)

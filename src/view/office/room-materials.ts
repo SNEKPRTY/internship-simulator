@@ -43,7 +43,7 @@ function makeLampPicture(lamps: readonly Lamp[]) {
 type Colour = THREE.Node<'vec3'>
 const linear = (colour: Colour) => pow(colour, vec3(2.2))
 /** Bright spots roll off gently instead of clipping to flat white. */
-const settle = (colour: Colour) => colour.div(colour.mul(0.55).add(0.62))
+const settle = (colour: Colour) => colour.div(colour.mul(0.6).add(0.44))
 
 /**
  * One material per surface texture. Light is already in the mesh, so these ignore the scene's lamps, which only
@@ -65,7 +65,7 @@ export function makeRoomMaterials({ groups, lamps, brightest }: RoomsHeader) {
   const own = linear(tint.xyz)
   const view = normalize(positionWorld.sub(cameraPosition))
 
-  const materials = groups.map(({ look }) => {
+  const makeMaterial = (look: string) => {
     const material = new THREE.MeshBasicNodeMaterial()
     if (look === 'glow') {
       material.colorNode = own.mul(tint.w.mul(1.1))
@@ -105,9 +105,12 @@ export function makeRoomMaterials({ groups, lamps, brightest }: RoomsHeader) {
     }
     material.colorNode = settle(mix(lit, lit.mul(vec3(1.5, 0.72, 0.26)), alarmHere))
     return material
-  })
+  }
+  // Rooms share materials, so each kind is only compiled once.
+  const byLook = new Map([...new Set(groups.map(({ look }) => look))].map(look => [look, makeMaterial(look)]))
   return {
-    materials,
+    /** In the order of the file's groups. */
+    materials: groups.map(({ look }) => byLook.get(look)!),
     /** Turn a room's light amber while it is closing. */
     warn({ warning, now }: GameState, lessMotion: boolean) {
       const pulse = lessMotion ? 0.55 : 0.5 + 0.3 * Math.sin(now * Math.PI * 1.2)
@@ -115,7 +118,7 @@ export function makeRoomMaterials({ groups, lamps, brightest }: RoomsHeader) {
       alarm.value.set(level('G1'), level('G2'), level('G3'), level('G4'))
     },
     dispose() {
-      for (const each of [...made, ...materials]) each.dispose()
+      for (const each of [...made, ...byLook.values()]) each.dispose()
     },
   }
 }
