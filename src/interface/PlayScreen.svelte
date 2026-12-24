@@ -13,8 +13,10 @@
   let { session }: { session: Session } = $props()
   const { hud, device, yaw } = $derived(session)
   const verb = $derived(session.settings.gaitButtons === 'tap' ? 'Tap' : 'Hold')
+  /** During a fight only what helps in the fight shows. */
+  const isFighting = $derived(Boolean(hud?.hitBy || hud?.struck || hud?.watcher?.manner === 'attacks'))
   const hint = $derived.by(() => {
-    if (!hud || hud.prompt || hud.offer || hud.knockedOutFor) return undefined
+    if (!hud || isFighting || hud.prompt || hud.offer || hud.knockedOutFor) return undefined
     if (!session.learned.moved && session.playedFor < 25) return device === 'touch' ? 'Drag on the left to walk. Drag on the right to look.'
       : `${nameOf('move', device)} to walk. ${nameOf('look', device)} to look.`
     if (hud.health < 100 && hud.heals && !hud.isTrapped && hud.healProgress === undefined) return device === 'touch' ? 'Hold the Heal button to use your heal.' : `Hold ${nameOf('heal', device)} to use your heal.`
@@ -24,7 +26,7 @@
   })
   /** What the player has to know shows even when captions of sounds and voices are off. */
   const captions = $derived(mostUseful(
-    session.captions.filter(caption => isShown(caption, session.settings.captions)), hud?.prompt || hud?.offer || hint ? 1 : 2))
+    session.captions.filter(caption => isShown(caption, session.settings.captions)), isFighting || hud?.prompt || hud?.offer || hint ? 1 : 2))
   const watchWords = { attacks: 'is fighting you', watches: 'sees you', helps: 'is with you' }
   const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Press once') : hud?.prompt?.text)
   const hitTurn = $derived(hud?.hitBy && bearing(hud.player.position, hud.hitBy.from, yaw))
@@ -58,7 +60,7 @@
     <div class="alerts">
       <Warning {hud} {yaw} />
       {#if hud.inGas}<p class="breathing" role="alert">{hud.isTrapped ? 'The doors are shut and the gas is in. There is no way out.' : 'You are breathing gas. Get out.'}</p>{/if}
-      {#if hud.hitBy && hitTurn !== undefined}<p class="word danger" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}</p>
+      {#if hud.hitBy && hitTurn !== undefined}<p class="word danger" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}{#if hud.struck}. You hit {hud.struck.id === hud.hitBy.id ? 'them too' : nameOfIntern[hud.struck.id]}{/if}</p>
       {:else if hud.struck}<p class="word" role="status">You hit {nameOfIntern[hud.struck.id]}</p>
       {:else if hud.watcher && !hud.offer && !hud.knockedOutFor}
         <p class="word" class:danger={hud.watcher.manner === 'attacks'}>
@@ -103,7 +105,7 @@
       {:else if hud.prompt}
         <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{promptText}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}
-      {#if hud.reading && !hud.offer && !hud.knockedOutFor}
+      {#if hud.reading && !isFighting && !hud.offer && !hud.knockedOutFor}
         <p class="reading" class:fresh={hud.reading.isFresh} role={hud.reading.isFresh ? 'status' : undefined}>{hud.reading.text}</p>
       {/if}
       {#if hud.offer}<OfferPanel words={hud.offer} {device} onchoose={choice => session.choose(choice)} />{/if}

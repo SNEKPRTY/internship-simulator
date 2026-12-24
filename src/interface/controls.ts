@@ -132,6 +132,8 @@ export class Controls {
       const isLocked = document.pointerLockElement === canvas
       looksFrom = isLocked ? event.timeStamp + 200 : Infinity
       if (isLocked) this.#isLockRefused = false
+      // The browser can grant a lock after the round has already stopped. A menu needs the cursor.
+      if (isLocked && this.mode === 'menu') document.exitPointerLock()
       if (this.mode === 'play' && !document.pointerLockElement) this.#hands.onPause()
     }, options)
     return () => stop.abort()

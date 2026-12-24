@@ -320,12 +320,15 @@ export class Session {
       return
     }
     const placesWentTo = Object.values(state.interns).filter(({ outcome }) => outcome === 'released' || outcome === 'escaped').map(({ id }) => id)
-    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo }, minutes }
+    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo, wasInLastRoom: state.open.includes(state.interns.nia.room) }, minutes }
     this.#stopFor('result')
   }
 
   #refresh() {
+    const hadOffer = this.hud?.offer !== undefined
     this.hud = readHud(this.#simulation!.state)
+    // The large plan would cover the answers.
+    if (this.hud.offer && !hadOffer) this.isMapLarge = false
     this.controls.isChoosing = this.hud.offer !== undefined
     this.captions = this.captions.filter(caption => caption.until > this.#clock)
     if (this.cue && this.cue.until <= this.#clock) this.cue = undefined

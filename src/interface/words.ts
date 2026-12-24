@@ -4,10 +4,14 @@ export const internNames: Record<InternId, string> = {
   nia: 'Nia Brooks', celeste: 'Celeste Desai', aaron: 'Aaron Park', marisol: 'Marisol Vega',
 }
 
-export type Loss = { cause: string; endedBy?: Intern['endedBy']; placesWentTo?: InternId[] }
+export type Loss = { cause: string; endedBy?: Intern['endedBy']; placesWentTo?: InternId[]; wasInLastRoom?: boolean }
 
 /** What ended the round and one thing to try next time. */
-export function lossWords({ cause, endedBy, placesWentTo = [] }: Loss): { cause: string; advice: string } {
+export function lossWords({ cause, endedBy, placesWentTo = [], wasInLastRoom }: Loss): { cause: string; advice: string } {
+  if (cause === 'gas' && wasInLastRoom) return {
+    cause: 'The gas reached you in the last open room.',
+    advice: 'Only the circle on the floor plan has clean air there, and it shrinks. Stay inside it, or bring the others down to two before it is gone.',
+  }
   if (cause === 'gas') return {
     cause: 'You were in a closed room when the gas filled it.',
     advice: 'When the PA names your room, follow the arrow under the clock to a room that stays open.',

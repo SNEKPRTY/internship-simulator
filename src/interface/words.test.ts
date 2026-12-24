@@ -7,6 +7,12 @@ test('each way to lose names its own cause', () => {
   expect(causes[0]).toMatch(/gas/)
 })
 
+test('gas in the last open room does not send the player to a room that stays open', () => {
+  const { cause, advice } = lossWords({ cause: 'gas', wasInLastRoom: true })
+  expect(cause).toContain('last open room')
+  expect(advice).not.toContain('stays open')
+})
+
 test('a defeat names who did it and how', () => {
   const kill = lossWords({ cause: 'fight', endedBy: { by: 'aaron', kind: 'kill' } }).cause
   const down = lossWords({ cause: 'fight', endedBy: { by: 'aaron', kind: 'incapacitate' } }).cause
