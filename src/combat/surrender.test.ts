@@ -433,3 +433,43 @@ test('a press just after the person or the item changes does nothing', () => {
     expect(nia.surrender?.offers).toBe(wait === timeToRead ? 'radio' : undefined)
   }
 })
+
+test('for a moment, hands up holds back everybody nearby and not only the person they yield to', () => {
+  const { grace } = combatRules.surrender
+  for (const [wait, isHurt] of [[0, false], [grace - 0.5, false], [grace + 0.1, true]] as const) {
+    const { world, nia, celeste, aaron, run } = faceOff()
+    put(aaron, { x: 5.2, z: 7 }, -Math.PI / 2)
+    surrender(world, nia, celeste, 'leave')
+    run(wait)
+    strike(world, aaron, false, { at: nia })
+    run(0.6)
+    expect(nia.health < 100).toBe(isHurt)
+  }
+})
+
+test('a blow that is already on its way also stops at raised hands, whoever strikes', () => {
+  const { world, nia, celeste, aaron, run } = faceOff()
+  put(aaron, { x: 5.2, z: 8.2 }, -Math.PI / 2)
+  put(nia, { x: 4, z: 7 }, 0)
+  run(tickSeconds, { attack: true })
+  surrender(world, celeste, aaron, 'leave')
+  run(1)
+  expect(celeste.health).toBe(100)
+  expect(celeste.surrender).toBeDefined()
+  expect(nia.lastMiss?.why).toBe('hands up')
+})
+
+test('somebody who was let go keeps that moment to leave, until they strike', () => {
+  for (const strikesBack of [false, true]) {
+    const { world, nia, celeste, aaron, run } = faceOff()
+    put(aaron, { x: 5.2, z: 7 }, -Math.PI / 2)
+    surrender(world, nia, celeste, 'leave')
+    run(1)
+    acceptSurrender(world, celeste, nia)
+    if (strikesBack) strike(world, nia, false)
+    run(tickSeconds)
+    strike(world, aaron, false, { at: nia })
+    run(1)
+    expect(nia.health < 100).toBe(strikesBack)
+  }
+})

@@ -20,7 +20,7 @@ test('J15 a thumb can put down what Nia carries', async ({ game, page }) => {
 })
 
 test('J18 the fighting lesson leaves room for what a player must know, and ends by itself', async ({ game, page }) => {
-  const { seed, at } = roundWithAFight()
+  const { seed, at } = roundWithAFight({ untilTired: true })
   const lesson = page.getByRole('status').filter({ hasText: /Strike to hit back.*Evade to dodge/ })
   await game.startFrom('normal', seed)
   await page.touchscreen.tap(500, 120)

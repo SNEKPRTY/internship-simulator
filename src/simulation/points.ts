@@ -27,7 +27,9 @@ export const facingOf = (heading: Point) => Math.round(Math.atan2(heading.x, hea
 
 /** Turn a heading part of the way without angles. */
 export function turnTowards(heading: Point, wanted: Point, share: number): Point {
-  const blended = add(heading, scale(subtract(wanted, heading), share))
+  // Straight behind there is no nearer side, and a blend along one line would never turn.
+  const aim = dot(heading, wanted) < -0.999 * length(heading) * length(wanted) ? { x: heading.z, z: -heading.x } : wanted
+  const blended = add(heading, scale(subtract(aim, heading), share))
   const metres = length(blended)
   return metres < 0.05 ? { x: heading.z, z: -heading.x } : scale(blended, 1 / metres)
 }

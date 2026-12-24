@@ -20,6 +20,8 @@ export type CastActor = z.infer<typeof castShape>['actors'][number]
 export type SplatCloud = {
   count: number
   data: Float32Array
+  /** What each splat belongs to, such as hair, cloth or an eye, as numbered by the tool that made the pack. */
+  regions: Uint8Array
 }
 export type CharacterPack = {
   actors: Map<string, CastActor>
@@ -54,6 +56,8 @@ export function decodeCloud(bytes: ArrayBuffer, resource: Resource): SplatCloud 
   const colors = new Uint8Array(bytes, count * 28, count * 4)
   const joints = new Uint16Array(bytes, count * 32, count * 4)
   const weights = new Float32Array(bytes, count * 40, count * 4)
+  const tags = new Uint8Array(bytes, count * 56, count)
+  const regions = new Uint8Array(count)
   const damaged = (what: string) => new Error(`Character ${resource.id} has ${what}`)
   for (const values of [positions, normals, radii, weights])
     if (!values.every(Number.isFinite)) throw damaged('a value that is not a number')
@@ -63,6 +67,7 @@ export function decodeCloud(bytes: ArrayBuffer, resource: Resource): SplatCloud 
     // Any first part of the shuffled splats covers the whole body, so a distant figure can draw fewer.
     const o = order[i]! * FLOATS_PER_SPLAT
     data.set(positions.subarray(i * 3, i * 3 + 3), o)
+    regions[order[i]!] = tags[i]!
     data[o + 3] = radii[i]!
     data.set(normals.subarray(i * 3, i * 3 + 3), o + 4)
     // 24-bit integers are exact in a 32-bit float.
@@ -77,7 +82,7 @@ export function decodeCloud(bytes: ArrayBuffer, resource: Resource): SplatCloud 
     }
     if (Math.abs(total - 1) > 0.01) throw damaged('weights that do not add up')
   }
-  return { count, data }
+  return { count, data, regions }
 }
 
 /** Resolves to null when no pack is served, which is the normal public build. */

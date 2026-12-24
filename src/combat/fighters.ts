@@ -1,13 +1,16 @@
 import { handOf } from '../items/inventory.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { hasOpenWay } from '../simulation/perception.ts'
-import { direction, distance, dot } from '../simulation/points.ts'
+import { direction, distance, dot, subtract } from '../simulation/points.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
 import { canAct, isKnockedOut, type World } from '../simulation/world.ts'
 import { combatRules } from './rules.ts'
 
-/** Whom an attack is meant for, and who must not be hurt by it. `spares` is asked again when the blow lands. */
-export type Aim = { at?: Intern; spares?: (other: Intern) => boolean }
+/**
+ * Whom an attack is meant for, and who must not be hurt by it. `spares` is asked again when the blow lands. `towards` is
+ * where the player looks, which comes before where the body faces when an attack starts.
+ */
+export type Aim = { at?: Intern; spares?: (other: Intern) => boolean; towards?: Point }
 
 /** What the rules keep about one fighter beside the shared state. */
 export type Fighter = {
@@ -15,8 +18,11 @@ export type Fighter = {
   isBlowDue?: boolean
   /** Whom that attack is for. */
   aim?: Aim
-  /** When it began. */
+  /** When it began, and whom the attacker turned to. */
   struckAt?: number
+  target?: InternId
+  /** After an answer to their surrender no blow lands until then, unless they strike first. */
+  graceUntil?: number
   dash?: Point
   /** When their last evade began. */
   evadedAt?: number
@@ -95,15 +101,49 @@ export const canReach = ({ state }: World, from: Intern, to: Intern, metres: num
 const nearest = (from: Intern, choices: Intern[]): Intern | undefined =>
   choices.toSorted((left, right) => distance(from.position, left.position) - distance(from.position, right.position))[0]
 
+/** How far beside the line between two people somebody still stands in the way of a blow. */
+const blocksWithin = 0.25
+
+/** Whether somebody on their feet stands between two people, so no arm gets past. */
+export const isBlocked = (world: World, from: Intern, to: Intern): boolean => {
+  const metres = distance(from.position, to.position)
+  if (metres < 2 * blocksWithin) return false
+  const line = direction(from.position, to.position)
+  return Object.values(world.state.interns).some(other => {
+    if (other === from || other === to || !canAct(other)) return false
+    const gap = subtract(other.position, from.position)
+    const ahead = dot(gap, line)
+    return ahead > blocksWithin && ahead < metres - blocksWithin && Math.abs(gap.x * line.z - gap.z * line.x) < blocksWithin
+  })
+}
+
 /** Whoever the attack is meant for, or the nearest other opponent in reach. `cone` is the cosine of the widest angle from the facing. */
-export function opponentInReach(world: World, attacker: Intern, metres: number, cone: number, { at, spares }: Aim = {}): Intern | undefined {
-  const heading = headingOf(attacker.facing)
+export function opponentInReach(world: World, attacker: Intern, metres: number, cone: number, { at, spares, towards }: Aim = {}): Intern | undefined {
+  const heading = towards ?? headingOf(attacker.facing)
   const inReach = Object.values(world.state.interns).filter(other =>
     other !== attacker && !spares?.(other) && canAct(other) && canReach(world, attacker, other, metres)
+    && !isBlocked(world, attacker, other)
     && (distance(attacker.position, other.position) < 0.2
       || dot(heading, direction(attacker.position, other.position)) >= cone))
   return at && inReach.includes(at) ? at : nearest(attacker, inReach)
 }
+
+/**
+ * For a moment, hands up holds back everybody except the person they yield to, who has an answer to give. Whoever is let
+ * go keeps as long to leave.
+ */
+export function hasGrace({ state: { now } }: World, attacker: Intern, other: Intern): boolean {
+  const { surrender: offered } = other
+  if (offered && offered.to !== attacker.id && now - offered.since < combatRules.surrender.grace) return true
+  return (fighterOf(other).graceUntil ?? -Infinity) > now
+}
+
+/** Whether anybody other than `except` has struck at somebody within the last `seconds`. */
+export const isStruckAt = (world: World, { id }: Intern, except: Intern, seconds: number): boolean =>
+  Object.values(world.state.interns).some(each => {
+    const { target, struckAt = -Infinity } = fighterOf(each)
+    return each !== except && canAct(each) && target === id && world.state.now - struckAt < seconds
+  })
 
 /** The nearest knocked-out intern in reach, on any side. */
 export const downedInReach = (world: World, attacker: Intern, metres: number): Intern | undefined =>

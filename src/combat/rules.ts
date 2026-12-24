@@ -6,6 +6,8 @@ export const combatRules = {
   heavy: { damage: 34, stamina: 30, reach: 1.9, landsAfter: 0.55, seconds: 1.15, staggers: 0.5 },
   /** After `quick` light attacks with no pause of `endsAfter` seconds, each one takes `pace` times as long to recover from. */
   chain: { quick: 2, endsAfter: 0.5, pace: 1.8 },
+  /** Two people this close touch. A strike reaches them on any side, and beside the attacker when it lands. */
+  touching: 0.9,
   /** After any stagger, light hits hurt but do not stagger again for this long. So tapping cannot hold anybody still. */
   steadyFor: 1,
   /** `recovery` follows the jump. Aaron's is shorter once he is out of the reach of somebody who was close. */
@@ -44,6 +46,10 @@ export const combatRules = {
     waits: 6,
     /** Whoever they yield to cannot refuse by accident, with a strike that was already on its way. */
     stopsBlowsFor: 0.6,
+    /** Nobody else hurts them for this long, and nobody at all for as long after they are let go, unless they strike. */
+    grace: 2,
+    /** Whoever hears a no has this long before anybody's blow lands. */
+    graceAfterNo: 1.2,
     /** Nia can surrender this long after a blow, and not again for a while. */
     offeredFor: 10,
     restsFor: 8,

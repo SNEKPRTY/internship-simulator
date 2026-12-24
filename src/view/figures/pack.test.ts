@@ -10,6 +10,7 @@ function splat(joint = 1) {
   new Uint8Array(bytes, 28, 4).set([255, 128, 1, 255])
   new Uint16Array(bytes, 32, 4).set([joint, 0, 0, 0])
   new Float32Array(bytes, 40, 4).set([1, 0, 0, 0])
+  new Uint8Array(bytes, 56, 1).set([4])
   return bytes
 }
 const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } })
@@ -19,7 +20,8 @@ const page = () => new Response('<!doctype html>', { headers: { 'content-type': 
 const cast = { actors: [{ id: 'nia', resource: 'one', rig: { height: 1.7, joints: [jointOf('root', -1), jointOf('pelvis', 0)] } }] }
 
 test('a splat is unpacked in the order the shader reads', () => {
-  const { data } = decodeCloud(splat(), resource)
+  const { data, regions } = decodeCloud(splat(), resource)
+  expect([...regions]).toEqual([4])
   expect(data.length).toBe(FLOATS_PER_SPLAT)
   expect([...data]).toEqual([1, 2, 3, 0.5, 0, 1, 0, 255 * 65536 + 128 * 256 + 1, 1, 0, 0, 0, 1, 0, 0, 0])
 })

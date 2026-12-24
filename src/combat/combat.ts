@@ -5,13 +5,13 @@ import { continueStrikes } from './strikes.ts'
 import { continueReload } from './weapons.ts'
 import { continueSurrender, answerYielding, reconsider } from './surrender.ts'
 
-export { blowOf, downedInReach, headingOf, isBusy } from './fighters.ts'
+export { blowOf, downedInReach, hasGrace, headingOf, isBlocked, isBusy, isStruckAt } from './fighters.ts'
 export { beginFinisher, finishingOf, stopFinisher } from './finishers.ts'
 export { combatRules, type FinisherKind } from './rules.ts'
 export { evade, strike } from './strikes.ts'
 export { leaveRounds, takeRounds } from './rounds.ts'
 export { aim, lower, reload, shoot } from './weapons.ts'
-export { acceptSurrender, stepYield, surrender, withdrawSurrender, yieldsBeforeExits } from './surrender.ts'
+export { acceptSurrender, stepYield, surrender, turnDown, withdrawSurrender, yieldsBeforeExits } from './surrender.ts'
 
 /** Rivals start their moves in their own step, which runs first. Everything then plays out here for everyone. */
 export const stepCombat: System = (world, input, seconds) => {

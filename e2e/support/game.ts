@@ -54,14 +54,27 @@ export function seedWhereStayingLoses(kind: StartKind): number {
   throw new Error(`Nia never loses by staying from ${kind}.`)
 }
 
-/** Find a round in which somebody fights a Nia who stands still, before any scene plays. */
-export function roundWithAFight(): { seed: number; at: number } {
+/** Evade every fifth of a second until she is too tired to. Returns whether somebody is still fighting her then. */
+function isFoughtUntilTired({ state, step }: ReturnType<typeof createSimulation>): boolean {
+  for (let taps = 0; taps < 30; taps++) {
+    for (let tick = 0; tick < 12; tick++) step({ ...idleInput, evade: tick === 0 })
+    if (state.notices.some(({ text }) => text.startsWith('You are too tired to evade.'))) return isInFight(readHud(state))
+  }
+  return false
+}
+
+/** Find a round in which somebody fights a Nia who stands still, before any scene plays. It can go on until evading has tired her. */
+export function roundWithAFight({ untilTired = false } = {}): { seed: number; at: number } {
   for (let seed = 1; seed <= 100; seed++) {
-    const { state, step } = createSimulation(seed, 'normal')
+    const round = createSimulation(seed, 'normal')
+    const { state, step } = round
     while (state.phase === 'playing' && !state.scenes.playing && state.now < 120) {
       step(idleInput)
       const hud = readHud(state)
-      if (isInFight(hud) && !hud.demand && !hud.offer && !hud.knockedOutFor) return { seed, at: state.now }
+      if (!isInFight(hud) || hud.demand || hud.offer || hud.knockedOutFor) continue
+      const at = state.now
+      if (!untilTired || isFoughtUntilTired(round)) return { seed, at }
+      break
     }
   }
   throw new Error('Nobody fights a Nia who stands still.')
