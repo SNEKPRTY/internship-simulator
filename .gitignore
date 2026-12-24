@@ -2,5 +2,6 @@ node_modules
 dist
 test-results
 playwright-report
-# The finished interns are private. Only the protected preview has them.
+# The finished interns and the finish they are drawn with are private. Only the protected preview has them.
 public/characters
+/private/
