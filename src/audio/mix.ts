@@ -8,9 +8,9 @@ export type Scene = 'title' | 'opening' | 'playing' | 'paused' | 'memory' | 'end
 export interface Moment {
   readonly scene: Scene
   readonly room: RoomId
-  /** A rival has a confirmed sighting. */
+  /** Somebody sees Nia, as the screen says. */
   readonly isHunted: boolean
-  /** A warning is counting down, or a rival nearby is looking for someone. */
+  /** A warning is counting down, or Nia notices a rival who is searching. */
   readonly isUneasy: boolean
   /** How strongly gas can be heard, from 0 to 1. */
   readonly gas: number
@@ -22,7 +22,7 @@ const silent = Object.fromEntries(Object.keys(LOOPS).map(name => [name, 0])) as 
 /** How loud every loop should be. The run layers stack, so tension adds to the calm bed. */
 export function loopLevels({ scene, room, isHunted, isUneasy, gas }: Moment): Record<LoopName, number> {
   if (scene === 'title') return { ...silent, lobby: 0.6, calm: 0.8 }
-  if (scene === 'memory') return { ...silent, memory: 1 }
+  if (scene === 'memory') return { ...silent, memory: 1, meeting: 1 }
   if (scene === 'ending') return { ...silent, hr: 1, meeting: 0.7 }
   if (scene === 'result') return { ...silent, lobby: 0.5 }
   if (scene === 'paused') return { ...silent, calm: 0.3 }
