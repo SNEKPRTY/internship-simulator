@@ -40,7 +40,7 @@ export const walkable = (world: World, rival: Intern): readonly RoomId[] =>
 export function stand(world: World, rival: Intern, seconds: number, towards?: Point) {
   walk(world, rival, nowhere, 'walk', seconds)
   if (!towards || isBusy(world, rival) || distance(rival.position, towards) < 0.05) return
-  rival.facing = facingOf(turnTowards(headingOf(rival.facing), direction(rival.position, towards), Math.min(1, seconds * 9)))
+  rival.facing = facingOf(turnTowards(headingOf(rival.facing), direction(rival.position, onMapOf(rival.position, towards)), Math.min(1, seconds * 9)))
 }
 
 /** Stop at a shut door in the way and open it. Returns whether that took the tick. */

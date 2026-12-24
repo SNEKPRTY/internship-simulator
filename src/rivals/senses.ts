@@ -2,7 +2,7 @@ import { combatRules, headingOf } from '../combat/combat.ts'
 import { copierRules } from '../exits/copier.ts'
 import { move, type Gait } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
-import { roomOf } from '../simulation/geometry.ts'
+import { onMapOf, roomOf } from '../simulation/geometry.ts'
 import { canHear, canSee, sightRules } from '../simulation/perception.ts'
 import { add, distance, scale } from '../simulation/points.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
@@ -90,7 +90,7 @@ export function look(world: World, rival: Intern, mind: Mind, seconds: number) {
     // Somebody who stands still behind a desk is as hidden as somebody who creeps.
     const isQuiet = other.gait === 'quiet' || other.gait === 'still'
     if (canSee(rival.position, heading, { position: other.position, isQuiet }, state)) {
-      const metres = distance(rival.position, other.position)
+      const metres = distance(rival.position, onMapOf(rival.position, other.position))
       const nearness = 1.5 - metres / sightRules.metres
       const show = other.gait === 'quiet' ? senseRules.quietShare : other.gait === 'sprint' ? senseRules.sprintShare : 1
       const awareness = Math.min(1, (known?.awareness ?? 0) + (seconds * nearness * show) / noticesIn)
