@@ -78,7 +78,9 @@ export function seedWhereMovingMatters(kind: StartKind): number {
   for (let seed = 1; seed <= 100; seed++) {
     const { state, step } = createSimulation(seed, kind)
     // The clock stands still in a film, so a round that has one by now is no use here.
-    while (!state.warning && state.phase === 'playing' && !state.scenes.playing) step(idleInput)
+    while (!state.warning && state.phase === 'playing' && !state.scenes.playing)
+      // The test looks once a second too. A different start of the walk is a different round.
+      for (let tick = 0; tick < 60; tick++) step(idleInput)
     const { warning } = state
     const goal = warning?.closing[0]
     if (!warning || !goal || warning.closing.includes(state.interns.nia.room)) continue

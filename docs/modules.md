@@ -57,6 +57,8 @@ A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what tha
 
 `demands.ts` is the threat in the middle of the round. After a room seals, Celeste walks up to a Nia she has been following and asks for what she holds, or for the room. Nia has a few seconds to put it down, to leave the room she was told to leave, or to stand her ground. Opening the offer, a truce or an accepted surrender ends the demand. Whoever accepts a surrender keeps `peace` in their mind, which only a new blow or the last stand ends early. If she ignores it, Celeste hurts her once or twice, stops there and does not ask again. A contact in `mind.ts` keeps how somebody looked when last seen, so `stance.ts` never reads a stranger's live health.
 
+Celeste's own ability is in `sellWayOut` in `dealings.ts`: she pays for a truce with a room she has been in lately. Rivals who need one ask for it, and she offers it to Nia once, after the first lockout.
+
 Before the first blow of a new fight with Nia, a rival says why and waits a moment. Nobody strikes right after a scene.
 
 `arms.ts` is how they choose weapons and use the pistol. They find weapons as the player does, by seeing them. A rival takes aim in plain sight for more than a second before every shot, some shots go wide, and nobody shoots somebody dead whom they have not beaten before, until the final stand.

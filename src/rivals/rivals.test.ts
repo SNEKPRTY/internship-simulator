@@ -1001,3 +1001,24 @@ test('nobody searches a shelf while the last clean air shrinks', () => {
   run(world, 40)
   expect(world.state.shelves[0]!.checkedBy).toEqual([])
 })
+
+test('nobody turns back and forth beside a door that is about to close', () => {
+  // The way across the lobby runs close by the door to the closing visitor administration.
+  for (const [now, sealsAt] of [[0, 30], [0, 6]] as const) {
+    const world = stage({ marisol: { x: 9, z: 10.5 } })
+    const { marisol } = world.state.interns
+    world.state.now = now
+    world.state.warning = { closing: ['G3'], retained: ['G1', 'G2', 'G4'], routes: { G3: ['G3', 'G1'] }, issuedAt: now, sealsAt }
+    marisol.errand = { x: 1, z: 10.5 }
+    let [turns, before, way] = [0, { ...marisol.position }, { x: 0, z: 0 }]
+    run(world, sealsAt - now, () => {
+      const step = { x: marisol.position.x - before.x, z: marisol.position.z - before.z }
+      before = { ...marisol.position }
+      if (Math.hypot(step.x, step.z) < 0.005) return
+      if (step.x * way.x + step.z * way.z < 0) turns++
+      way = step
+    })
+    expect(turns).toBeLessThan(4)
+    expect(marisol.room).toBe('G1')
+  }
+})

@@ -28,6 +28,8 @@ const actRules = {
   /** An avoider moves off inside the first distance and is content beyond it. */
   keepsAway: 8,
   followsAt: 5,
+  /** The least time they run to one place before they pick another. */
+  keepsCourseFor: 1,
   /** Whoever opened the door they shut is not shut out again at once. */
   shutsDoorsEvery: 5,
   sprintsBeyond: 4,
@@ -180,13 +182,17 @@ function notice(turn: Turn, before: Focus | undefined, heard: Point | undefined)
 function leave(turn: Turn, isOnlyIfUrgent: boolean): boolean {
   const { world, rival, mind, temperament, seconds } = turn
   const { warning, now } = world.state
-  if (!warning || !isExposed(world, rival)) return false
+  if (!warning) return false
+  const isStepping = mind.refuge?.issuedAt === warning.issuedAt && mind.refuge.isStepping
+  if (!isStepping && !isExposed(world, rival)) return false
   if (mind.refuge?.issuedAt !== warning.issuedAt)
     mind.refuge = {
       issuedAt: warning.issuedAt,
       at: spotIn(world, warning.routes[rival.room]?.at(-1) ?? rival.room),
     }
   const { at } = mind.refuge
+  // Whoever steps out of a doorway goes all the way, or they would turn round at its edge again and again.
+  mind.refuge.isStepping = !warning.closing.includes(rival.room) && distance(rival.position, at) > 0.5
   const left = warning.sealsAt - now
   if (isOnlyIfUrgent && mind.isLeavingFor !== warning.issuedAt) {
     // Planning a route is slow, and nobody can cross the floor this quickly, so far-off deadlines wait.
@@ -427,7 +433,10 @@ function avoid(turn: Turn, focus: Focus | undefined): boolean {
     // Between two people, they pick a place away from both, or they would run back and forth.
     const others = [...mind.contacts].filter(([id, { isConfirmed }]) => isConfirmed && rival.regards?.[id] !== 'trusts').map(([, { position }]) => position)
     const clearance = (spot: Point) => Math.min(...[threat, ...others].map(each => distance(spot, each)))
-    if (!mind.retreat || clearance(mind.retreat) < actRules.keepsAway / 3) {
+    // Cornered, no place is good, and a new pick every tick would only turn them round and round.
+    const hasSettled = now - (mind.retreatsSince ?? -Infinity) > actRules.keepsCourseFor
+    if (!mind.retreat || (hasSettled && clearance(mind.retreat) < actRules.keepsAway / 3)) {
+      mind.retreatsSince = now
       const spots = walkable(world, rival).flatMap(room => [spotIn(world, room), spotIn(world, room)])
       const start = direction(rival.position, threat)
       const score = (spot: Point) => {

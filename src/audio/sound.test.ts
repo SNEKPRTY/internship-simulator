@@ -107,9 +107,10 @@ test('a real lockout warns once, counts down and shuts the doors', () => {
 test('the PA speaks every line that a real round can show', () => {
   const unspoken = new Set<string>()
   const kinds = new Set<string>()
-  for (const start of ['normal', 'before-warning'] as const) {
-    // In this round somebody also gets out through a hidden exit.
-    const { state, step } = createSimulation(3, start)
+  const everyKind = ['accepted', 'closed', 'final', 'pocket', 'warning']
+  // Somebody gets out through a hidden exit in some rounds only, so it plays on until one of them has it.
+  for (let seed = 1; seed <= 20 && kinds.size < everyKind.length; seed++) {
+    const { state, step } = createSimulation(seed, seed % 2 ? 'normal' : 'before-warning')
     let seen = 0
     for (let tick = 0; tick < 60 * 400 && state.phase === 'playing'; tick++) {
       // Nobody falls, so the round reaches every kind of line.
@@ -126,8 +127,8 @@ test('the PA speaks every line that a real round can show', () => {
     }
   }
   expect([...unspoken]).toEqual([])
-  expect([...kinds].toSorted()).toEqual(['accepted', 'closed', 'final', 'pocket', 'warning'])
-}, 30_000)
+  expect([...kinds].toSorted()).toEqual(everyKind)
+}, 60_000)
 
 const plain = (text: string) => text.replaceAll(/[,.:!]/g, '')
 const listed = new Intl.ListFormat('en-GB', { type: 'conjunction' })

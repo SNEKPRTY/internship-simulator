@@ -179,12 +179,13 @@ test('a warned rival leaves earlier than they would have', () => {
 })
 
 /** Aaron is hurt in a closing room, and Celeste stands in front of him with a heal. */
-const hurtInClosingRoom = (hasCheckedTheWay: boolean, health = 45, prepare: (world: World) => void = () => undefined) => {
+const hurtInClosingRoom = (hasCheckedTheWay: boolean, health = 45, { knowsTheWay = false, prepare = () => undefined }: { knowsTheWay?: boolean; prepare?: (world: World) => void } = {}) => {
   const world = stage({ celeste: { x: 16, z: 13 }, aaron: { x: 16, z: 15.5 }, nia: { x: 19.5, z: 13.5 } }, ['G1', 'G2', 'G3', 'G4'])
   const { celeste, aaron } = world.state.interns
   Object.assign(aaron, { facing: Math.PI, health })
   celeste.carrying = ['heal']
   world.state.warning = { closing: ['G4'], retained: ['G1', 'G2', 'G3'], routes: { G4: ['G4', 'G2'] }, issuedAt: 0, sealsAt: 60 }
+  if (knowsTheWay) mindOf(aaron, 0).visitedAt.set('G2', 0)
   if (hasCheckedTheWay) mindOf(celeste, 0).visitedAt.set('G2', 0)
   prepare(world)
   run(world, 1.5, () => {
@@ -202,12 +203,30 @@ test('Celeste buys a truce with a way out she checked, and keeps her heal', () =
   expect(world.state.interns.celeste.carrying).toEqual(['heal'])
 })
 
-test('Celeste does not sell a way out that she has not seen, or one that nobody asked for', () => {
+test('Celeste does not sell a way out that she has not seen, or one that nobody needs', () => {
   const unseen = hurtInClosingRoom(false)
   expect(heard(unseen, /Aaron: .*need a way out/)).toBe(true)
   expect(heard(unseen, /I checked/)).toBe(false)
-  const unasked = hurtInClosingRoom(true, 100)
-  expect(heard(unasked, /need a way out|I checked/)).toBe(false)
+  const unneeded = hurtInClosingRoom(true, 100, { knowsTheWay: true })
+  expect(heard(unneeded, /need a way out|which way|I checked/)).toBe(false)
+})
+
+test('somebody who has never been through the way out needs it too', () => {
+  const world = hurtInClosingRoom(true, 100)
+  expect(heard(world, /Aaron: .*which way/)).toBe(true)
+  expect(heard(world, /Celeste: Aaron, .*I checked/)).toBe(true)
+})
+
+test('Celeste sells a way out to Nia, and leaves her alone until the room shuts', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 15.5 } }, ['G1', 'G2', 'G4'])
+  const { celeste, nia } = world.state.interns
+  Object.assign(celeste, { facing: 0 })
+  world.state.warning = { closing: ['G4'], retained: ['G1', 'G2'], routes: { G4: ['G4', 'G2'] }, issuedAt: 0, sealsAt: 60 }
+  mindOf(celeste, 0).visitedAt.set('G2', 0)
+  run(world, 5, () => Object.assign(celeste, { position: { x: 16, z: 13 }, facing: 0 }))
+  expect(heard(world, /Celeste: Nia, Client meeting suite is clear. I checked/)).toBe(true)
+  expect(celeste.regards?.nia).toBe('trusts')
+  expect(nia.health).toBe(100)
 })
 
 // ---- Accusations ----
@@ -458,10 +477,10 @@ test('a new deal is kept for its full time, whatever was promised before it', ()
 })
 
 test('buying a truce with a way out settles an older score', () => {
-  const world = hurtInClosingRoom(true, 45, ({ state: { interns } }) => {
+  const world = hurtInClosingRoom(true, 45, { prepare: ({ state: { interns } }) => {
     mindOf(interns.celeste, 0).grudges.set('aaron', 60)
     mindOf(interns.aaron, 0).grudges.set('celeste', 60)
-  })
+  } })
   expect(heard(world, /I checked/)).toBe(true)
   const { celeste, aaron } = world.state.interns
   expect([celeste, aaron].map(each => mindOf(each, world.state.now).grudges.size)).toEqual([0, 0])
