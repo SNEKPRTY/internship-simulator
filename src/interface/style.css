@@ -14,7 +14,7 @@
   color-scheme: dark; font: 400 1rem/1.45 Archivo, system-ui, sans-serif; background: var(--concrete); color: var(--paper);
 }
 * { box-sizing: border-box; }
-html { height: 100%; -webkit-text-size-adjust: 100%; }
+html { height: 100%; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 ul { list-style: none; }

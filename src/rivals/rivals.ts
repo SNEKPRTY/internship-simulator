@@ -17,6 +17,7 @@ import { stepDealings } from './dealings.ts'
 import { loseTrack, mindOf, type Lead, type Mind } from './mind.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
 import { chooseFocus, finisherFor, type Focus } from './stance.ts'
+import { answerSurrender, listenForSurrenders, rememberSurrenders, yieldTo } from './surrenders.ts'
 import { temperaments, type Line, type RivalId, type Temperament } from './temperaments.ts'
 import { goTo, isExposed, secondsTo, spotIn, spotNear, stand, walkable } from './travel.ts'
 
@@ -35,6 +36,8 @@ const actRules = {
   hesitates: [1.5, 3],
   /** A beat to see the attack coming when they close in. */
   sizesUpFor: 0.5,
+  /** The least and most seconds between a blow from whoever they fight and their answer. */
+  answersWithin: [0.4, 0.8],
   /** Nobody asks who is there this soon after seeing somebody. */
   remembersFor: 15,
   seesHealsWithin: 9,
@@ -46,7 +49,7 @@ const actRules = {
   /** A lost target is assumed to have kept walking for about this far. */
   lineWithin: 14,
   /** Footsteps are common, so a rival rarely says anything about them. */
-  linesRestFor: { noticed: 20, heard: 45, fight: 12 },
+  linesRestFor: { noticed: 20, heard: 45, fight: 12, yields: 5, mercy: 5, refuses: 5 },
 } as const
 
 /** Everything one rival needs in one tick. */
@@ -271,6 +274,12 @@ function fight(turn: Turn, { id, contact }: Focus): boolean {
     mind.chase = undefined
     mind.nextStrikeAt = Math.max(mind.nextStrikeAt, now + actRules.sizesUpFor)
   }
+  const { lastHit } = rival
+  if (lastHit?.by === id && lastHit.at > (mind.answeredAt ?? -1)) {
+    const [least, most] = actRules.answersWithin
+    mind.answeredAt = lastHit.at
+    mind.nextStrikeAt = Math.min(mind.nextStrikeAt, lastHit.at + least + world.random() * (most - least))
+  }
   if (now < mind.nextStrikeAt) return true
   const isHeavy = rival.stamina >= combatRules.heavy.stamina && world.random() < temperament.heavyShare
   if (strike(world, rival, isHeavy)) {
@@ -455,6 +464,25 @@ function stroll(turn: Turn) {
   chooseShelf(turn)
 }
 
+/** Put their hands up, or look at somebody who did and answer. */
+function settle(turn: Turn, focus: Focus | undefined): boolean {
+  const { world, rival, mind, temperament, seconds } = turn
+  if (yieldTo(world, rival, mind, temperament, focus)) {
+    say(turn, 'yields')
+    return true
+  }
+  const wasThinking = mind.answer !== undefined && world.state.now < mind.answer.at
+  const yielding = answerSurrender(world, rival, mind, temperament)
+  if (yielding) {
+    stopHealing(turn)
+    stand(world, rival, seconds, yielding.position)
+    if (!yielding.surrender) say(turn, 'mercy')
+    return true
+  }
+  if (wasThinking && mind.answer) say(turn, 'refuses')
+  return false
+}
+
 function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isHurtNow: boolean) {
   const { world, rival, seconds } = turn
   if (isBusy(world, rival)) {
@@ -462,6 +490,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
     return stand(world, rival, seconds)
   }
   if (leave(turn, true) || stayInPocket(turn)) return stopHealing(turn)
+  if (settle(turn, focus)) return
   if (dodge(turn, swings)) return
   if (finishingOf(rival)) return stand(world, rival, seconds)
   if (useHeal(turn, focus, isHurtNow)) return
@@ -477,6 +506,8 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
 /** Rivals perceive, decide and move. Blows and finishers then play out in combat. */
 export const stepRivals: System = (world, _input, seconds) => {
   const { noises, blows, swings, knockouts } = listen(world)
+  const yieldings = listenForSurrenders(world)
+  rememberSurrenders(world, yieldings)
   for (const rival of internsOf(world)) {
     if (rival.id === 'nia' || rival.outcome) continue
     const mind = mindOf(rival, world.state.now)
@@ -506,5 +537,5 @@ export const stepRivals: System = (world, _input, seconds) => {
     // Anything more urgent leaves the shelf as it was.
     if (mind.shelf && searched !== undefined && rival.searchProgress === searched) stopSearch(world, rival, mind.shelf)
   }
-  stepDealings(world, blows)
+  stepDealings(world, blows, yieldings)
 }

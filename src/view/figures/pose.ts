@@ -104,11 +104,11 @@ function action(motion: Motion, t: number, time: number, lands: number): Pose {
       upperarm_l: [-1.2, -0.5, -0.05], lowerarm_l: [-0.55, 0, 0], thigh_l: [-0.22, 0, 0], calf_l: [0.3, 0, 0], thigh_r: [0.12, 0, 0] }
     case 'use': return { spine_03: [0.24, 0, 0], head: [0.2, 0, 0], upperarm_r: [-0.85 + 0.06 * sin(time * 7), -0.15, 0.1],
       lowerarm_r: [-0.75, 0, 0], upperarm_l: [-0.7, 0.15, -0.1], lowerarm_l: [-0.95 + 0.06 * sin(time * 7), 0, 0] }
-    // A wide hook. The arm swings out past the body, so it shows from behind as well.
-    case 'light': { const { back, through } = swing(t, lands, 0.5)
-      return { pelvis: [0, -0.2 * back + 0.25 * through, 0], spine_01: [0.05 * back + 0.2 * through, 0, 0], spine_04: [0.12 * through, -0.55 * back + 0.75 * through, 0], head: [-0.15 * through, 0.35 * back - 0.6 * through, 0],
-        upperarm_r: [0.25 * back - 1.5 * through, 0, -1.25 * back - 0.25 * through], lowerarm_r: [-1.1 * back - 0.25 * through, 0, 0],
-        upperarm_l: [-0.7 + 0.8 * through, 0, -0.15 - 0.3 * through], lowerarm_l: [-1.8, 0, 0],
+    // One arm goes up and the other out to the side, so the warning shows past somebody who stands in the way.
+    case 'light': { const { back, through } = swing(t, lands, 0.65)
+      return { pelvis: [0, -0.2 * back + 0.25 * through, 0], spine_01: [0.05 * back + 0.2 * through, 0, 0], spine_04: [0.12 * through, -0.3 * back + 0.75 * through, 0], head: [-0.15 * through, 0.2 * back - 0.6 * through, 0],
+        upperarm_r: [-1.5 * through, 0, -2.4 * back - 0.25 * through], lowerarm_r: [-0.35 * back - 0.25 * through, 0, 0],
+        upperarm_l: [-0.7 * (1 - back) + 0.8 * through, 0, 1.45 * back - 0.15 - 0.3 * through], lowerarm_l: [-1.8 + 1.5 * back, 0, 0],
         thigh_l: [-0.2 * back - 0.75 * through, 0, 0], calf_l: [0.3 * back + 0.75 * through, 0, 0], thigh_r: [0.05 * back + 0.5 * through, 0, 0], calf_r: [0.15, 0, 0], foot_r: [0.2 * through, 0, 0] } }
     // Both fists go high overhead and wait there, which is the warning. Then the whole body comes down.
     case 'heavy': { const { back, through } = swing(t, lands, 0.8)

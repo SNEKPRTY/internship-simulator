@@ -218,19 +218,21 @@ function mailroom() {
 
 const kits = [lobby(), meeting(), admin(), mailroom()]
 
-for (const { a, b, height } of plan.portals) {
+/** One colour for each room, on its doors and in a line on its walls. None of them is a warning colour. */
+const accents: Record<string, string> = { G1: '#3f7a84', G2: '#7d4a63', G3: '#5d8268', G4: '#a5674a' }
+for (const { a, b, height, from, to } of plan.portals) {
   const isAcross = a[1] === b[1]
-  prop.doorway(kits[0]!.at((a[0]! + b[0]!) / 2, 0, (a[1]! + b[1]!) / 2, isAcross ? 0 : 1), 2, height)
+  const cornerOf = (room: string) => plan.sectors.find(({ id }) => id === room)!.loop[0]![isAcross ? 1 : 0]!
+  const [low, high] = [from, to].toSorted((one, other) => cornerOf(one) - cornerOf(other)).map(room => accents[room]!) as [string, string]
+  prop.doorway(kits[0]!.at((a[0]! + b[0]!) / 2, 0, (a[1]! + b[1]!) / 2, isAcross ? 0 : 1), 2, height, isAcross ? [high, low] : [low, high])
 }
 for (const { a, b, sill, height } of plan.windows) {
   const isAcross = a[1] === b[1]
   prop.glazing(kits[0]!.at((a[0]! + b[0]!) / 2, 0, (a[1]! + b[1]!) / 2, isAcross ? 0 : 1), Math.abs(a[0]! - b[0]!) + Math.abs(a[1]! - b[1]!), sill, sill + height)
 }
-/** One colour for each room, so a glance at a wall says where you are. None of them is a warning colour. */
-const accents: Record<string, string> = { G1: '#3f7a84', G2: '#7d4a63', G3: '#5d8268', G4: '#a5674a' }
 for (const [index, { id, loop }] of plan.sectors.entries()) {
   prop.skirtRoom(kits[index]!, loop as [number, number][], plan.portals)
-  prop.paintBand(kits[index]!, loop as [number, number][], plan.portals, accents[id]!)
+  prop.paintLine(kits[index]!, loop as [number, number][], plan.portals, accents[id]!)
 }
 
 /** The blueprint catalogue EnvironmentBuilder compiles into detailed meshes. */

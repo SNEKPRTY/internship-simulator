@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { GameState } from '../simulation/types.ts'
-import { openFollowCamera, type Look } from './camera.ts'
+import { openFollowCamera, playFov, type Look } from './camera.ts'
 import { openFigures } from './figures/figures.ts'
 import { openOffice } from './office/office-view.ts'
 import { openDoorLeaves } from '../doors/door-view.ts'
@@ -56,8 +56,6 @@ async function prepareAll(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
   for (const each of culled) each.frustumCulled = true
 }
 
-const playFov = 62
-
 export async function openView(canvas: HTMLCanvasElement): Promise<View> {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
   await renderer.init()
@@ -78,10 +76,7 @@ export async function openView(canvas: HTMLCanvasElement): Promise<View> {
         placeCamera(camera, look.shot)
         follow.reset()
       } else {
-        if (camera.fov !== playFov || camera.view) {
-          camera.fov = playFov
-          camera.clearViewOffset()
-        }
+        if (camera.view) camera.clearViewOffset()
         follow.update(state, look, seconds)
       }
       renderer.render(scene, camera)
