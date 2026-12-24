@@ -26,9 +26,11 @@
     if (!session.learned.quiet && session.playedFor < 30) return `${verb} ${nameOf('quiet', device)} to move quietly.`
     return undefined
   })
+  /** On a phone the lesson takes the room of sounds and voices. */
+  const isTouchLesson = $derived(session.teachesFighting && device === 'touch')
   /** What the player has to know shows even when captions of sounds and voices are off. */
   const captions = $derived(mostUseful(
-    session.captions.filter(caption => isShown(caption, session.settings.captions)), session.teachesFighting && device === 'touch' ? 0 : isFighting || hud?.demand || hud?.prompt || hud?.offer || hint ? 1 : 2))
+    session.captions.filter(caption => isShown(caption, session.settings.captions && !isTouchLesson)), isTouchLesson || isFighting || hud?.demand || hud?.prompt || hud?.offer || hint ? 1 : 2))
   const watchWords = { attacks: 'is fighting you', watches: 'sees you', helps: 'is with you' }
   const promptText = $derived(hud?.prompt?.action === 'exit' && verb === 'Tap' ? hud.prompt.text.replace(/^Hold/, 'Tap once') : hud?.prompt?.text)
   function giveIn() {
@@ -141,7 +143,7 @@
       {:else if hint}<p class="hint">{hint}</p>{/if}
       {#if session.teachesFighting}
         <p class="lesson" role="status">
-          {#if device === 'touch'}<span><b>Strike</b> to hit back</span> <span><b>Evade</b> to dodge</span>
+          {#if device === 'touch'}<span><b>{hud.pistol?.isAiming ? 'Fire' : 'Strike'}</b> to hit back</span> <span><b>Evade</b> to dodge</span>
           {:else}<span><kbd>{nameOf('light', device)}</kbd>Strike</span> <span><kbd>{nameOf('evade', device)}</kbd>Evade</span>{/if}
         </p>
       {/if}

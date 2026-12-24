@@ -92,9 +92,17 @@ test('J17 the first fight shows how to strike and evade, once', async ({ page, g
   await expect(lesson).toHaveCount(0)
   await game.advanceTo(at)
   await expect(lesson).toBeVisible()
-  await page.keyboard.press('KeyJ')
-  await page.keyboard.press('Space')
-  await game.advance(100)
+  // It stays until she has really done both. A press while she reels from a blow does nothing.
+  await game.hold(['KeyJ'])
+  await game.advanceUntil(({ interns }) => interns.nia.attack !== undefined, 3)
+  await expect(lesson).toBeVisible()
+  await game.hold([])
+  // oxlint-disable no-await-in-loop -- Each press depends on the one before it.
+  for (let presses = 0; presses < 12 && (await game.snapshot()).interns.nia.evadingUntil === undefined; presses++) {
+    await page.keyboard.press('Space')
+    await game.advance(200)
+  }
+  // oxlint-enable no-await-in-loop
   await expect(lesson).toHaveCount(0)
 
   await game.load('normal')

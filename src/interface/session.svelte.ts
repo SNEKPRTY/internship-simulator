@@ -1,5 +1,5 @@
 import type { Point, OfferChoice, Simulation, StartKind } from '../simulation/types.ts'
-import { idleInput, startKinds, tickSeconds, type GameState, type InternId, type Input } from '../simulation/types.ts'
+import { idleInput, startKinds, tickSeconds, type GameState, type Intern, type InternId, type Input } from '../simulation/types.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import type { Look } from '../view/camera.ts'
 import { openView, type Stage, type View } from '../view/view.ts'
@@ -294,7 +294,7 @@ export class Session {
     simulation.step({ ...input, action: input.action || isForcing, sceneFinished: this.#sceneFinished })
     this.#sceneFinished = false
     const { state } = simulation
-    if (this.teachesFighting) this.#continueLesson(input)
+    if (this.teachesFighting) this.#continueLesson(state.interns.nia)
     if (Math.hypot(input.move.x, input.move.z) > 0.3) this.learned.moved = true
     if (input.quiet) this.learned.quiet = true
     if (input.place) this.learned.radio = true
@@ -310,11 +310,12 @@ export class Session {
   }
 
   /** The lesson ends once the player has struck and evaded, or has had time to read it. */
-  #continueLesson(input: Input) {
+  #continueLesson({ attack, evadingUntil }: Intern) {
     const lesson = this.#fightLesson
     lesson.seconds -= tickSeconds
-    lesson.hasStruck ||= input.attack || input.heavy
-    lesson.hasEvaded ||= input.evade
+    // A press that did nothing, because she was too tired, teaches nothing.
+    lesson.hasStruck ||= attack !== undefined
+    lesson.hasEvaded ||= evadingUntil !== undefined
     if (lesson.hasStruck && lesson.hasEvaded) lesson.seconds = 0
   }
 
