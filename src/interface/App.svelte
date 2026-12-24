@@ -4,6 +4,7 @@
   import { clock } from './hud.ts'
   import { takeFocus } from './menus.ts'
   import { Session } from './session.svelte.ts'
+  import MissingFile from './story/MissingFile.svelte'
 
   // Plain stand-in screens. The interface piece replaces them with the designed ones.
   let canvas: HTMLCanvasElement
@@ -47,10 +48,7 @@
       <button onclick={() => session?.leave()}>Leave the shift</button>
     </div>
   {:else if phase === 'memory'}
-    <div class="menu" data-menu>
-      <h2>The Missing File</h2>
-      <button {@attach focus} onclick={() => session?.finishMemory()}>Come back to the office</button>
-    </div>
+    <MissingFile device={session.device} lessMotion={session.settings.lessMotion} onfinish={() => session?.finishMemory()} />
   {:else if phase === 'ending'}
     <div class="menu" data-menu>
       <h2>Human Resources</h2>
