@@ -4,16 +4,17 @@ import type { GameState, InternId } from '../../simulation/types.ts'
 import { openHeldHeal } from '../story/held-heal.ts'
 import type { ViewPart } from '../view.ts'
 import { createMannequin, type Outfit } from './mannequin.ts'
+import { isBehindWall } from './hidden.ts'
 import { createMotionReader } from './motion.ts'
 import { openPack, type CharacterPack } from './pack.ts'
 import type { PoseInput } from './pose.ts'
 import { createSplatFigure, type Figure } from './splat-figure.ts'
 
 const outfits: Record<InternId, Outfit> = {
-  nia: { skin: 0x8f5434, hair: 0x211d20, jacket: 0x2f6466, trousers: 0x343136, shoes: 0x262122 },
-  celeste: { skin: 0xad6c43, hair: 0x231d20, jacket: 0x6d2a55, trousers: 0x322d33, shoes: 0x1f1b1e },
-  aaron: { skin: 0xd99a6c, hair: 0x28211f, jacket: 0xaab0ca, trousers: 0x403d3f, shoes: 0x1f1c1d },
-  marisol: { skin: 0xcf8558, hair: 0x35241f, jacket: 0xa24b49, trousers: 0x4a403e, shoes: 0x33251f },
+  nia: { skin: 0x8f5434, hair: 0x211d20, jacket: 0x2f6466, trousers: 0x343136, shoes: 0x262122, accent: 0xefe2cd, style: 'bun' },
+  celeste: { skin: 0xad6c43, hair: 0x231d20, jacket: 0x6d2a55, trousers: 0x322d33, shoes: 0x1f1b1e, accent: 0xf3e8d6, style: 'bob' },
+  aaron: { skin: 0xd99a6c, hair: 0x28211f, jacket: 0xaab0ca, trousers: 0x403d3f, shoes: 0x1f1c1d, accent: 0x2c4a86, style: 'short' },
+  marisol: { skin: 0xcf8558, hair: 0x35241f, jacket: 0xa24b49, trousers: 0x4a403e, shoes: 0x33251f, accent: 0xf1e3d3, style: 'ponytail' },
 }
 
 /** A soft spot under each intern, so they stand on the floor without a shadow map. */
@@ -23,7 +24,10 @@ function createShadeMaterial() {
   return material
 }
 
-let pack: Promise<CharacterPack | null> | undefined
+type LoadPack = () => Promise<CharacterPack | null>
+let sharedPack: ReturnType<LoadPack> | undefined
+/** The round and every scene read the pack once between them. */
+const loadOnce: LoadPack = () => (sharedPack ??= openPack('characters/'))
 
 export type Actor = {
   /** Stands on the floor at its own origin and faces +Z. */
@@ -37,25 +41,26 @@ export type Actor = {
 /**
  * One intern, for the round or for a scene. The finished interns are a private pack at `characters/`, which only
  * protected previews serve. Everyone starts as a mannequin, and the finished figure takes over once it has loaded.
+ * Only somebody who stands in the real rooms may hide behind their walls.
  */
-export function openActor(id: InternId): Actor {
+export function openActor(id: InternId, isInRound = false, load = loadOnce): Actor {
   const object = new THREE.Group()
   let figure: Figure = createMannequin(outfits[id])
   object.add(figure.object)
   let isOpen = true
 
-  async function finish(from: CharacterPack | null) {
-    const actor = from?.actors.get(id)
-    if (!from || !actor) return
-    const cloud = await from.load(id)
+  async function finish(pack: CharacterPack) {
+    const actor = pack.actors.get(id)
+    if (!actor) return
+    const cloud = await pack.load(id)
     if (!isOpen) return
+    const finished = createSplatFigure(actor.rig, cloud, isInRound ? isBehindWall : undefined)
     figure.dispose()
-    figure = createSplatFigure(actor.rig, cloud)
+    figure = finished
     object.add(figure.object)
   }
-  pack ??= openPack('characters/')
   // Waiting here would hold up the round, and a missing or damaged pack must not stop it.
-  pack.then(finish).catch((error: unknown) => console.warn('Keeping the stand-in interns.', error))
+  load().then(pack => pack && finish(pack)).catch((error: unknown) => console.warn(`Keeping the stand-in for ${id}.`, error))
 
   return {
     object,
@@ -71,12 +76,12 @@ export function openActor(id: InternId): Actor {
   }
 }
 
-export async function openFigures(): Promise<ViewPart> {
+export async function openFigures(load?: LoadPack): Promise<ViewPart> {
   const group = new THREE.Group()
   const shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24).rotateX(-Math.PI / 2), createShadeMaterial())
   shade.position.y = 0.012
   const figures = (Object.keys(outfits) as InternId[]).map(id => {
-    const actor = openActor(id)
+    const actor = openActor(id, true, load)
     actor.object.add(shade.clone())
     group.add(actor.object)
     return { id, actor, read: createMotionReader() }
@@ -93,7 +98,7 @@ export async function openFigures(): Promise<ViewPart> {
         actor.object.visible = intern.outcome !== 'escaped'
         actor.object.position.set(intern.position.x, 0, intern.position.z)
         actor.object.rotation.y = intern.facing
-        const motion = read(intern, now, seconds)
+        const motion = read(intern, now, seconds, intern.lastHit && interns[intern.lastHit.by].position)
         actor.update(seconds, poses?.[id] ? { ...motion, pose: poses[id] } : motion)
         if (id === healHeldBy) heal.holdBy(actor)
       }

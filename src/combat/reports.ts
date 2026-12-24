@@ -40,11 +40,16 @@ export function reportKnockout(world: World, attacker: Intern, target: Intern): 
 }
 
 export function reportFinisher(world: World, attacker: Intern, target: Intern, kind: FinisherKind, done: boolean): void {
+  if (target.id === 'nia') {
+    const text = kind === 'kill' ? 'is about to kill you' : 'is putting you out of the round'
+    if (!done) notify(world, { kind: 'status', text: `${nameOf(attacker.id)} ${text}.` })
+    return
+  }
   if (!isKnownToNia(world, attacker, target)) {
     const text = kind === 'kill' ? 'You hear a loud blow.' : 'You hear a quiet scuffle.'
     return reportSound(world, target, combatRules.finishers[kind].heardWithin, text, kind === 'kill' && done)
   }
-  if (done && target.id !== 'nia')
+  if (done)
     notify(world, {
       kind: 'status', text: `${nameOf(target.id)} is ${kind === 'kill' ? 'dead' : 'alive, but out of the round'}.`,
     })
