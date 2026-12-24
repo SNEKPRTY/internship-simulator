@@ -1,9 +1,11 @@
 import { handOf } from '../items/inventory.ts'
 import { itemNames } from '../items/rules.ts'
 import type { RoomId } from '../office/office.ts'
+import { canHear } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { Intern, Item } from '../simulation/types.ts'
 import { canAct, notify, type World } from '../simulation/world.ts'
+import { dealRules } from './dealings.ts'
 import type { Mind } from './mind.ts'
 import type { Focus } from './stance.ts'
 import type { Temperament } from './temperaments.ts'
@@ -24,11 +26,14 @@ export const demandRules = {
   hurtsUpTo: 25,
 } as const
 
-export type Demand = { item?: Item; room: RoomId; until: number; healthThen: number }
+/** `held` counts how many of the item Nia had, since she can carry two of a kind. */
+export type Demand = { item?: Item; held: number; room: RoomId; until: number; healthThen: number }
+
+const countOf = (nia: Intern, item: Item | undefined) => nia.carrying.filter(each => each === item).length
 
 /**
- * Somebody ruthless who follows Nia ends it with a demand: what she holds, or the room. She can put it down, go, or
- * stand her ground, and nothing happens until the time is up. Returns whether this used the tick.
+ * Somebody ruthless who follows Nia ends it with a demand: what she holds, or the room. She can put it down, leave
+ * the room that is asked for, or stand her ground, and nothing happens until the time is up. Returns whether this used the tick.
  */
 export function press(world: World, rival: Intern, mind: Mind, temperament: Temperament, focus: Focus | undefined, seconds: number): boolean {
   const { state } = world
@@ -47,16 +52,18 @@ export function press(world: World, rival: Intern, mind: Mind, temperament: Temp
     return goTo(world, rival, mind, focus.contact.position, 'walk', seconds, demandRules.speaksWithin * 0.9) !== 'blocked'
   const item = handOf(nia)
   mind.pressing.isDone = true
-  mind.demand = { room: nia.room, until: now + demandRules.waits, healthThen: nia.health, ...(item && { item }) }
+  mind.demand = { held: countOf(nia, item), room: nia.room, until: now + demandRules.waits, healthThen: nia.health, ...(item && { item }) }
   speak(world, rival, item ? `Put that ${itemNames[item]} down and step away, Nia. I won’t ask twice.` : 'This room is mine, Nia. Walk out, or I walk you out.')
   return true
 }
 
-const speak = (world: World, rival: Intern, words: string) =>
+function speak(world: World, rival: Intern, words: string) {
+  if (!canHear(world.state.interns.nia, rival, dealRules.heardByNiaWithin, world.state)) return
   notify(world, { kind: 'speech', text: `${rival.id[0]!.toUpperCase()}${rival.id.slice(1)}: ${words}`, position: { ...rival.position } })
+}
 
-const isPutDown = ({ state }: World, mind: Mind, { item }: Demand) =>
-  item !== undefined && mind.contacts.get('nia')?.isVisible === true && !state.interns.nia.carrying.includes(item)
+const isPutDown = ({ state }: World, mind: Mind, { item, held }: Demand) =>
+  item !== undefined && mind.contacts.get('nia')?.isVisible === true && countOf(state.interns.nia, item) < held
 
 function hasLeft({ state: { now } }: World, rival: Intern, mind: Mind, { item, room }: Demand): boolean {
   const contact = mind.contacts.get('nia')
@@ -65,12 +72,23 @@ function hasLeft({ state: { now } }: World, rival: Intern, mind: Mind, { item, r
   return contact.room !== room || distance(rival.position, contact.position) > demandRules.isGoneAt
 }
 
+const hasHitBack = ({ lastHit }: Intern, insists: Demand) => lastHit?.by === 'nia' && lastHit.at > insists.until
+
+/** A talk about the offer, a truce or an accepted surrender is worth more than what they asked for. */
+const isMadeUp = ({ state: { offer, now } }: World, { regards }: Intern, mind: Mind) =>
+  offer.state === 'open' || regards?.nia === 'trusts' || (mind.peace.get('nia') ?? -1) > now
+
 /** They stop as soon as they have what they wanted, late or not. */
 export function settleDemand(world: World, rival: Intern, mind: Mind): void {
   const { insists } = mind
+  if (isMadeUp(world, rival, mind)) {
+    if (insists && !hasHitBack(rival, insists)) mind.grudges.delete('nia')
+    mind.demand = mind.insists = undefined
+    return
+  }
   if (!insists) return
   const { now } = world.state
-  if (now > (mind.grudges.get('nia') ?? 0) || (rival.lastHit?.by === 'nia' && rival.lastHit.at > insists.until)) {
+  if (now > (mind.grudges.get('nia') ?? 0) || hasHitBack(rival, insists)) {
     mind.insists = undefined
     return
   }

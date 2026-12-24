@@ -61,6 +61,8 @@ export type Mind = {
   /** Hidden exits they noticed themselves. */
   exits: Map<RoomId, Point>
   isTempted: boolean
+  /** Whose surrender they accepted, and until when nothing but a new blow or the last stand makes them fight. */
+  peace: Map<InternId, number>
   /** What they have asked Nia for, and when they next mean to, once for each number of open rooms. */
   demand?: Demand
   /** The demand that Nia ignored, while they still press it. */
@@ -111,7 +113,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
+    contacts: new Map(), grudges: new Map(), spared: new Map(), peace: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), merciful: new Set(), refusedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: now + startsCalmFor, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
