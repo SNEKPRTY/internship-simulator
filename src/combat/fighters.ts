@@ -1,5 +1,5 @@
 import { roomOf } from '../simulation/geometry.ts'
-import { hasClearView } from '../simulation/perception.ts'
+import { hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance, dot } from '../simulation/points.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
 import { canAct, isKnockedOut, type World } from '../simulation/world.ts'
@@ -51,10 +51,10 @@ const rounded = (value: number) => Math.round(value * 1e6) / 1e6
 /** The opposite of `facingOf`. It rounds for the same reason. */
 export const headingOf = (facing: number): Point => ({ x: rounded(Math.sin(facing)), z: rounded(Math.cos(facing)) })
 
-/** Low furniture does not stop an arm. Walls, shut doors and tall furniture do. */
+/** Low furniture does not stop an arm. Walls, glass, shut doors and tall furniture do. */
 export const canReach = ({ state }: World, from: Intern, to: Intern, metres: number) =>
   distance(from.position, to.position) <= metres
-  && hasClearView(from.position, { position: to.position, isQuiet: false }, state.open)
+  && hasOpenWay(from.position, to.position, state.open)
 
 const nearest = (from: Intern, choices: Intern[]): Intern | undefined =>
   choices.toSorted((left, right) => distance(from.position, left.position) - distance(from.position, right.position))[0]

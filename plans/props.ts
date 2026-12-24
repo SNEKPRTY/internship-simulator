@@ -5,6 +5,7 @@ export const looks = {
   concrete: look('concrete', '#8f8f88'),
   concreteDark: look('concrete', '#6f706c'),
   steel: look('steel', '#9a9c9a'),
+  brushed: look('shutter', '#7f827f'),
   steelDark: look('steel', '#4b504f'),
   chrome: look('chrome', '#c3c8c6'),
   frame: look('iron', '#2f3a38'),
@@ -24,7 +25,7 @@ export const looks = {
   soil: look('concrete', '#3b3029'),
   leaf: look('fabric', '#3f6b46'),
   leafLight: look('fabric', '#62895a'),
-  glass: look('glass', '#9fc0bd', { opacity: 0.2 }),
+  glass: look('glass', '#9fc0bd', { opacity: 0.07 }),
   frosted: look('glass', '#c4d3ce', { opacity: 0.82 }),
   tube: look('emissive', '#eaf6e6', { emissive: 1 }),
   warm: look('emissive', '#ffd9a0', { emissive: 0.9 }),
@@ -245,6 +246,14 @@ export function extinguisher(k: Kit) {
 export function binBag(k: Kit) {
   k.turned(L.steelDark, 0, 0, 0, [[0, 0.13], [0.02, 0.14], [0.42, 0.17], [0.44, 0.16]], 14)
   k.turned(L.black, 0, 0.4405, 0, [[0, 0.15], [0.004, 0.15]], 14)
+}
+
+/** Clear panes in dark steel, seen from both sides. The origin is under the middle of the opening. */
+export function glazing(k: Kit, width: number, sill: number, top: number, thickness = 0.2) {
+  const h = width / 2, t = thickness / 2, bays = Math.max(1, Math.round(width / 1.1))
+  k.box(L.steelDark, -h - 0.06, sill - 0.05, -t - 0.03, h + 0.06, sill + 0.03, t + 0.03, 0.01).box(L.frame, -h - 0.06, top - 0.05, -t, h + 0.06, top + 0.05, t)
+  for (let i = 0; i <= bays; i++) k.box(L.frame, -h + i * width / bays - 0.03, sill + 0.031, -t, -h + i * width / bays + 0.03, top - 0.051, t)
+  k.box(L.glass, -h, sill + 0.03, -0.006, h, top - 0.05, 0.006)
 }
 
 /** A flush service door. A hidden exit can open behind it, so every one looks ordinary. */
