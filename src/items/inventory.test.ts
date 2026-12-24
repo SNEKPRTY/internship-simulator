@@ -2,10 +2,11 @@ import { expect, test } from 'bun:test'
 import { endFor } from '../round/contest.ts'
 import { barriersFor, internRadius, roomOf } from '../simulation/geometry.ts'
 import { findPath } from '../simulation/navigation.ts'
+import { distance } from '../simulation/points.ts'
 import { tickSeconds } from '../simulation/types.ts'
 import { dropItem, giveItem, handOf, loseItem, takeItem } from './inventory.ts'
 import { here, itemRound } from './item-round.ts'
-import { itemRules } from './rules.ts'
+import { itemRules, shelfPlaces } from './rules.ts'
 
 test('picking up fills a slot, and the pickup leaves the room', () => {
   const { state, nia, press, lay, run } = itemRound()
@@ -159,4 +160,20 @@ test('a gift to somebody with full slots lies beside them instead of vanishing',
   expect(giveItem(world, celeste, nia, 'heal')).toBe(false)
   expect(celeste.carrying).toEqual([])
   expect(state.pickups).toMatchObject([{ item: 'heal' }])
+})
+
+test('the long mailroom shelves can be searched from every place around them, and the find lands there', () => {
+  for (const { name, position, alsoFrom = [] } of shelfPlaces)
+    for (const spot of [position, ...alsoFrom]) {
+      const { state, nia, place, run } = itemRound()
+      place('nia', spot)
+      const shelf = state.shelves!.find(each => each.name === name && each.position.x === position.x && each.position.z === position.z)!
+      shelf.holds = 'radio'
+      expect(findPath({ x: 20, z: 14.5 }, spot, state.open)?.at(-1)).toEqual(spot)
+      run(tickSeconds)
+      expect(state.prompt?.text).toBe(`Hold to search the ${name}`)
+      run(itemRules.searchSeconds + 0.1, { action: true })
+      expect(shelf.checkedBy).toEqual(['nia'])
+      expect(distance(state.pickups[0]!.position, nia.position)).toBeLessThan(1)
+    }
 })
