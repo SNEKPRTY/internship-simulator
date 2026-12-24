@@ -1,236 +1,219 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import {
-    acceptWork, askForHelp, canAnswer, canWorkAlone, causes, goToCause, handoffLog, hasMotherWritten, nameCause,
-    newMemory, pagesDone, pagesInFile, pagesOnDesk, placePage, readEntry, timeOf, workAlone, type Memory,
+    acceptWork, askForHelp, canAnswer, canWorkAlone, causes, goToCause, handoffLog, hasMotherWritten, motherWritesAfter, nameCause,
+    newMemory, pages, pagesDone, pagesInFile, placePage, readEntry, timeOf, workAlone, type Cause, type Memory,
   } from '../../story/memory.ts'
-  import { nameOf, type Device } from '../controls.ts'
+  import { openFilm, type Beat, type Film } from '../../view/story/film.ts'
+  import { openNightStage, type NightShots, type NightStage, type ScreenSpot } from '../../view/story/night-stage.ts'
+  import type { Session } from '../session.svelte.ts'
+  import Cutscene from './Cutscene.svelte'
 
-  type Props = { device: Device; lessMotion: boolean; onfinish(): void }
-  const { device, lessMotion, onfinish }: Props = $props()
+  let { session }: { session: Session } = $props()
 
+  type Line = { speaker?: string; line: string }
   let memory = $state.raw(newMemory)
-  let desk: HTMLElement
-  const tasks = {
+  let beat = $state.raw<Beat>()
+  /** Something said while the player is busy. */
+  let aside = $state.raw<Line>()
+  let spots = $state.raw<ScreenSpot[]>([])
+  let film: Film | undefined
+  let stage: NightStage | undefined
+  let after: () => void = () => {}
+  let isLeaving = false
+
+  const mother = { speaker: 'Mom', line: 'Can I give away my shift next Saturday, baby? Or do we need it?' }
+  const tasks: Partial<Record<Memory['step'], string>> = {
     log: 'Read every line of the handoff log.',
     cause: 'Fill in the cause. Write only what the log shows.',
-    accept: 'The cause stays unknown, so the work stays with you.',
     rebuild: 'Put the pages back in date order.',
-    done: 'You asked. Nobody had to be blamed for it.',
   }
-  const task = $derived(memory.step === 'ask' ? `It is ${timeOf(memory)}. Pages left: ${pagesInFile - pagesDone(memory)}.` : tasks[memory.step])
-  const confirmKey = $derived(device === 'gamepad' ? nameOf('action', 'gamepad') : 'Enter')
+  const isBusy = $derived(beat?.waits === true)
+  const task = $derived(!isBusy ? undefined
+    : memory.step === 'ask' ? `${timeOf(memory)}. ${pagesInFile - pagesDone(memory)} pages to go.` : tasks[memory.step])
+  const spoken = $derived(isBusy ? aside : beat?.line ? { speaker: beat.speaker, line: beat.line } : undefined)
 
-  /** Keep the focus on the desk when the pressed button goes away, so keys and gamepads never get lost. */
+  const labels: Record<string, string> = {
+    ...Object.fromEntries(handoffLog.map(({ id, time, who, note }) => [id, `${time}, ${who}. ${note}`])),
+    ...Object.fromEntries(causes.map(({ id, label }) => [id, label])),
+    ...Object.fromEntries(pages.map(({ id, date, title }) => [id, `${date}. ${title}`])),
+    send: "Send it: I'm rebuilding the Harlan file. Can you take half of what's left?", alone: 'One more page alone',
+  }
+
+  function play(beats: (shots: NightShots) => Beat[], then: () => void) {
+    film = openFilm(beats(stage!.shots), session.settings.lessMotion)
+    after = then
+    aside = undefined
+    begin()
+  }
+  function begin() {
+    beat = film!.beat
+    if (beat.cue) stage!.cue(beat.cue)
+  }
+  /** Give the player the desk. The shot follows the screen when it turns. */
+  const hand = (name: 'log' | 'pages' | 'monitor') => play(shots => [{ shot: shots[name], waits: true }], () => {})
+
+  function change(to: Memory) {
+    memory = to
+    stage!.show(to)
+    void keepFocus()
+  }
+
+  function open() {
+    play(shots => [
+      { place: 'Three weeks ago, 8:20 pm', shot: shots.arrive, to: shots.arriveNear, seconds: 4.2, cue: 'reads' },
+      { shot: shots.overNia, to: shots.overNiaNear, speaker: 'Manager', line: 'The Harlan file is gone.', cue: 'looks up' },
+      { shot: shots.nia, to: shots.niaNear, seconds: 2.2 },
+      { shot: shots.manager, to: shots.managerNear, speaker: 'Manager', line: 'I want to close this tonight. Give me a name.' },
+    ], () => hand('log'))
+  }
+  function answerManager() {
+    play(shots => [
+      { shot: shots.manager, to: shots.managerNear, speaker: 'Manager', line: 'Well? Who lost it?' },
+      { shot: shots.nia, to: shots.niaNear, seconds: 2, cue: 'looks up' },
+    ], () => {
+      change(goToCause(memory))
+      hand('log')
+    })
+  }
+  function refuse(reply: string) {
+    play(shots => [
+      { shot: shots.log, seconds: 1.4 },
+      { shot: shots.nia, to: shots.niaNear, speaker: 'Nia', line: "I don't know. I won't write a name I can't prove.", cue: 'looks up' },
+      { shot: shots.manager, to: shots.managerNear, speaker: 'Manager', line: reply },
+      { shot: shots.alone, to: shots.aloneFar, seconds: 5.6, cue: 'visitor leaves' },
+    ], () => {
+      change(acceptWork(memory))
+      hand('pages')
+    })
+  }
+  function growLate() {
+    play(shots => [
+      { shot: shots.pages, seconds: 1.6 },
+      { place: timeOf(memory), shot: shots.late, to: shots.lateNear, speaker: 'PA', line: 'Good evening! Remember, great interns finish what they start!', cue: 'tired' },
+      { shot: shots.nia, to: shots.niaNear, speaker: 'Nia, thinking', line: 'Four more pages. Priya is still here.' },
+    ], () => hand('monitor'))
+  }
+  function goOnAlone() {
+    change(workAlone(memory))
+    play(shots => [{ shot: shots.niaNear, to: shots.nia, speaker: 'Nia, thinking', line: memory.reply }], () => hand('monitor'))
+  }
+  function send() {
+    change(askForHelp(memory))
+    play(shots => [
+      { shot: shots.monitor, speaker: 'Priya', line: memory.reply },
+      { shot: shots.across, to: shots.acrossNear, seconds: 4.6, cue: 'priya answers' },
+      { shot: shots.nia, to: shots.niaNear, speaker: 'Nia, thinking', line: 'I asked. Nobody had to be blamed for it.', cue: 'looks up' },
+    ], () => session.finishScene())
+  }
+
+  function press(id: string) {
+    if (!isBusy || isLeaving) return
+    if (memory.step === 'log') {
+      change(readEntry(memory, id))
+      aside = { speaker: 'Nia, thinking', line: memory.reply }
+      if (canAnswer(memory)) leaveIn(3.4, answerManager)
+    } else if (memory.step === 'cause') {
+      change(nameCause(memory, id as Cause))
+      if (memory.step === 'cause') aside = { speaker: 'Nia, thinking', line: memory.reply }
+      else refuse(memory.reply)
+    } else if (memory.step === 'rebuild') {
+      const before = memory.placed.length
+      change(placePage(memory, id))
+      aside = { speaker: 'Nia, thinking', line: memory.reply }
+      if (memory.step !== 'rebuild') growLate()
+      else if (hasMotherWritten(memory) && before < motherWritesAfter) aside = mother
+    } else if (memory.step === 'ask') {
+      if (id === 'send') send()
+      else goOnAlone()
+    }
+  }
+  /** Leave time to read the last thought, or go on as soon as the player wants. */
+  let waited = 0
+  function leaveIn(seconds: number, then: () => void) {
+    isLeaving = true
+    waited = seconds
+    after = then
+  }
+  function next() {
+    if (isLeaving) {
+      isLeaving = false
+      return after()
+    }
+    film!.next()
+    move()
+  }
+  let shown = -1
+  function move() {
+    if (film!.isDone) {
+      shown = -1
+      return after()
+    }
+    if (shown !== film!.index) begin()
+    shown = film!.index
+  }
+
+  /** Keep the focus on a button when the pressed one goes away, so keys and gamepads never get lost. */
+  let buttons: HTMLElement
   async function keepFocus() {
     await tick()
     const current = document.activeElement
-    if (current instanceof HTMLElement && desk?.contains(current) && !current.matches(':disabled')) return
-    const first = desk?.querySelector<HTMLElement>('button:not(:disabled)')
-    first?.focus({ preventScroll: true })
-    first?.scrollIntoView({ block: 'nearest' })
+    if (!isBusy || (current instanceof HTMLElement && buttons?.contains(current))) return
+    buttons?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
   }
-  function change(next: Memory) {
-    memory = next
-    void keepFocus()
-  }
-  $effect(() => void keepFocus())
+  // The buttons only have a place once the camera has shown them.
+  const isReady = $derived(isBusy && spots.length > 0)
+  $effect(() => {
+    if (isReady) void keepFocus()
+  })
+
+  onMount(() => {
+    const opened = openNightStage()
+    stage = opened
+    let before = performance.now()
+    // The first frame gives the stage the shape of the screen.
+    session.filmStage(opened, 0)
+    open()
+    const frame = (now: number) => {
+      request = requestAnimationFrame(frame)
+      const seconds = document.hidden ? 0 : Math.min(0.1, (now - before) / 1000)
+      before = now
+      if (isLeaving) {
+        waited -= seconds
+        if (waited <= 0) next()
+      } else {
+        film!.update(seconds)
+        move()
+      }
+      const shot = memory.step === 'rebuild' && film!.beat.waits ? opened.shots.pages : film!.shot
+      opened.film(shot)
+      session.filmStage(opened, seconds)
+      spots = film!.beat.waits ? opened.spots() : []
+    }
+    let request = requestAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(request)
+      opened.dispose()
+    }
+  })
 </script>
 
-<section class="memory" class:still={lessMotion} data-menu aria-labelledby="memory-title">
-  <header>
-    <div>
-      <h2 id="memory-title">The Missing File</h2>
-      <p>Three weeks ago, {timeOf(memory)}</p>
-    </div>
-  </header>
-
-  <p class="task" aria-live="polite">{task}</p>
-
-  <div class="desk" bind:this={desk}>
-    {#if memory.step === 'log'}
-      <div class="sheet">
-        <h3>Handoff log: Harlan file</h3>
-        <ol class="log">
-          {#each handoffLog as entry (entry.id)}
-            <li>
-              <button class="row" aria-label={`${entry.time}, ${entry.who}. ${entry.note}${memory.read.includes(entry.id) ? ' Read.' : ''}`}
-                onclick={() => change(readEntry(memory, entry.id))}>
-                <span class="time">{entry.time}</span>
-                <span class="who">{entry.who}</span>
-                <span class="note">{entry.note}</span>
-                <span class="tick" aria-hidden="true">{memory.read.includes(entry.id) ? '✓' : ''}</span>
-              </button>
-            </li>
-          {/each}
-        </ol>
-        <button class="act" disabled={!canAnswer(memory)} onclick={() => change(goToCause(memory))}>Answer the manager</button>
-      </div>
-    {:else if memory.step === 'cause' || memory.step === 'accept'}
-      <div class="sheet">
-        <h3>Incident report: Harlan file</h3>
-        <p class="field">Cause</p>
-        {#if memory.step === 'cause'}
-          <div class="options">
-            {#each causes as cause (cause.id)}
-              <button class="option" onclick={() => change(nameCause(memory, cause.id))}>{cause.label}</button>
-            {/each}
-          </div>
-        {:else}
-          <p class="written">Unknown</p>
-          <button class="act" onclick={() => change(acceptWork(memory))}>Start on the pages</button>
-        {/if}
-      </div>
-    {:else if memory.step === 'rebuild'}
-      <div class="pages">
-        {#each pagesOnDesk as page (page.id)}
-          {#if memory.placed.includes(page.id)}
-            <div class="page gone" aria-hidden="true"></div>
-          {:else}
-            <button class="page" onclick={() => change(placePage(memory, page.id))}>
-              <span class="date">{page.date}</span>
-              <span class="name">{page.title}</span>
-              <span class="lines" aria-hidden="true"></span>
-            </button>
-          {/if}
-        {/each}
-      </div>
-    {:else if memory.step === 'ask'}
-      <div class="sheet">
-        <h3>Message to Priya</h3>
-        <p>“I'm rebuilding the Harlan file. Can you take half of what's left?”</p>
-        <button class="act" onclick={() => change(askForHelp(memory))}>Send it</button>
-        {#if canWorkAlone(memory)}
-          <button class="option" onclick={() => change(workAlone(memory))}>Do one more page alone</button>
-        {/if}
-      </div>
-    {:else}
-      <div class="sheet">
-        <h3>Priya</h3>
-        <p role="status">“{memory.reply}”</p>
-        <button class="act" onclick={onfinish}>Back to the office</button>
-      </div>
-    {/if}
+<Cutscene speaker={spoken?.speaker} line={spoken?.line} isThought={spoken?.speaker?.endsWith('thinking')} place={beat?.place} {task}
+  onnext={isBusy && !(memory.step === 'log' && canAnswer(memory)) ? undefined : next} onskip={() => session.finishScene()}>
+  <div class="things" bind:this={buttons}>
+    {#each spots as { id, left, top, width, height } (id)}
+      <button aria-label={`${labels[id]}${memory.read.includes(id) ? ' Read.' : ''}`} onclick={() => press(id)}
+        hidden={id === 'alone' && !canWorkAlone(memory)}
+        style:left="{left * 100}%" style:top="{top * 100}%" style:width="{width * 100}%" style:height="{height * 100}%"></button>
+    {/each}
   </div>
-
-  <div class="voices">
-    {#if memory.step === 'log' || memory.step === 'cause'}
-      <p class="message"><strong>Manager</strong> I want to close this tonight. Give me a name.</p>
-    {/if}
-    <div aria-live="polite">
-      {#if memory.step === 'accept'}<p class="message"><strong>Manager</strong> {memory.reply}</p>{/if}
-      {#if memory.reply && memory.step !== 'accept' && memory.step !== 'done'}
-        {#key memory.reply}<p class="thought">{memory.reply}</p>{/key}
-      {/if}
-      {#if hasMotherWritten(memory) && memory.step !== 'done'}
-        <p class="message phone"><strong>Mom</strong> Can I give away my shift next Saturday, baby? Or do we need it?</p>
-      {/if}
-    </div>
-    {#if memory.placed.length}
-      <p class="progress">
-        <span class="file" aria-hidden="true">
-          {#each { length: pagesInFile } as _, index (index)}<i class:filled={index < pagesDone(memory)}></i>{/each}
-        </span>
-        {pagesDone(memory)} of {pagesInFile} pages back in the file
-      </p>
-    {/if}
-  </div>
-
-  <footer>
-    {#if device !== 'touch'}<p>{confirmKey} to choose. {device === 'gamepad' ? 'Left stick' : 'Arrow keys'} to move.</p>{/if}
-    <button class="skip" onclick={onfinish}>Skip this memory</button>
-  </footer>
-</section>
+</Cutscene>
 
 <style>
-  .memory {
-    --sheet: var(--paper, #e6e8e0); --text: var(--ink, #17211d); --blue: var(--pen, #2744a0);
-    position: fixed; inset: 0; overflow: auto; font-size: clamp(1rem, 1.45vw, 1.6rem); padding: clamp(1em, 3vw, 2.5em);
-    display: grid; grid-template: auto auto 1fr auto / minmax(0, 1.7fr) minmax(15em, 1fr);
-    grid-template-areas: 'title title' 'task task' 'desk voices' 'foot foot'; gap: 1em clamp(1em, 3vw, 3em);
-    color: #edf0ea; background: radial-gradient(75vw 70vh at 32% 45%, #3d4640, var(--concrete, #262d29) 45%, #0f1412);
+  .things button {
+    position: absolute; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: pointer;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   }
-  :is(h2, h3, p, ol) { margin: 0; }
-  header { grid-area: title; }
-  h2 { font-size: clamp(1.5em, 4vw, 2.5em); line-height: 1.1; }
-  h3 { font-size: 1.15em; }
-  .task { grid-area: task; font-size: 1.15em; font-weight: 600; }
-  .desk { grid-area: desk; align-self: start; padding-top: 0.5em; }
-  .voices { grid-area: voices; display: grid; gap: 1em; align-content: start; }
-  footer { grid-area: foot; display: flex; flex-wrap: wrap; gap: 0.5em 1.5em; align-items: center; justify-content: space-between; }
-
-  .sheet { display: grid; gap: 1em; padding: clamp(1em, 2.5vw, 2em); background: var(--sheet); color: var(--text); box-shadow: 0 1em 2.5em #0008; }
-  .log { list-style: none; padding: 0; border-top: 2px solid; }
-  .log li { border-bottom: 1px solid #17211d40; }
-  button { font: inherit; min-height: 44px; border: 0; border-radius: 0; cursor: pointer; }
-  button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-  .row {
-    display: grid; grid-template-columns: 5em 5.5em 1fr 1.5em; gap: 0.5em; width: 100%; padding: 0.6em 0.25em;
-    align-items: baseline; text-align: left; background: none; color: inherit;
-  }
-  .row:hover, .option:hover { background: #2744a01c; }
-  .row:focus-visible { outline-offset: -3px; }
-  .time { font-variant-numeric: tabular-nums; }
-  .who { font-weight: 700; }
-  .tick, .written { color: var(--blue); font-weight: 700; }
-  .written { font-size: 1.5em; border-bottom: 2px solid; }
-  .field { font-weight: 700; }
-  .options { display: grid; gap: 0.5em; }
-  .option { padding: 0.6em 1em; text-align: left; background: none; color: inherit; box-shadow: inset 0 0 0 2px #17211d80; }
-  .act { justify-self: start; padding: 0.6em 1.25em; background: var(--blue); color: #fff; font-weight: 600; }
-  .act:focus-visible { outline-color: var(--text); }
-  .act:disabled { background: #17211d26; color: #17211db3; cursor: default; }
-
-  .pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: 1.25em; max-width: 46em; padding: 0.5em; }
-  .page {
-    display: grid; align-content: start; gap: 0.35em; aspect-ratio: 3 / 4; padding: 1em; text-align: left;
-    background: var(--sheet); color: var(--text); box-shadow: 0 0.6em 1.5em #0007;
-  }
-  .page:nth-child(odd) { rotate: -2deg; }
-  .page:nth-child(even) { rotate: 1.5deg; }
-  .page:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
-  .page.gone { background: none; box-shadow: inset 0 0 0 1px #edf0ea40; }
-  .date { font-weight: 700; font-size: 1.1em; }
-  .lines { height: 100%; min-height: 3em; background: repeating-linear-gradient(#17211d33 0 2px, #0000 2px 0.8em); }
-
-  .message { padding: 0.8em 1em; background: #0d1210; }
-  .message strong { display: block; }
-  .phone { margin-top: 1em; border-radius: 0.9em; background: #dfe7f5; color: #17211d; }
-  .thought { font-size: 1.1em; font-style: italic; }
-  .progress { display: grid; gap: 0.4em; }
-  .file { display: flex; gap: 0.25em; }
-  .file i { width: 1.1em; height: 1.5em; box-shadow: inset 0 0 0 1px #edf0ea80; }
-  .file i.filled { background: var(--sheet); }
-  .skip { padding: 0.5em 1em; background: none; color: inherit; box-shadow: inset 0 0 0 1px #edf0ea99; margin-left: auto; }
-  .skip:focus-visible { outline-color: #fff; }
-
-  .memory:not(.still) :is(.thought, .message) { animation: arrive 0.25s ease-out; }
-  @keyframes arrive { from { opacity: 0; translate: 0 0.4em; } }
-
-  @media (max-width: 46rem) and (not ((max-height: 30rem) and (orientation: landscape))) {
-    .memory { grid-template: auto auto auto auto 1fr / minmax(0, 1fr); grid-template-areas: 'title' 'task' 'voices' 'desk' 'foot'; }
-    .voices { gap: 0.6em; }
-    /* The desk must not jump under a thumb when a thought appears. */
-    .voices > [aria-live] { min-height: 3.3em; }
-    .row { grid-template-columns: 4.5em 1fr 1.5em; }
-    .note { grid-column: 1 / 3; grid-row: 2; }
-    .pages { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75em; }
-    .page { aspect-ratio: 5 / 4; }
-    footer { align-self: end; }
-  }
-
-  /* A phone on its side: one line for the title, and four pages in a row. */
-  @media (max-height: 30rem) and (orientation: landscape) {
-    .memory { font-size: 0.9rem; gap: 0.6em 1.5em; padding: 0.8em 1.2em; grid-template-columns: minmax(0, 2fr) minmax(12em, 1fr); }
-    header > div { display: flex; gap: 1em; align-items: baseline; }
-    h2 { font-size: 1.4em; }
-    .sheet { gap: 0.5em; padding: 0.8em 1em; }
-    .row { padding-block: 0.2em; }
-    .pages { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8em; }
-    .page { aspect-ratio: auto; min-height: 11em; padding: 0.7em; overflow: hidden; }
-    .options { grid-template-columns: repeat(3, 1fr); }
-    .phone { margin-top: 0.5em; }
-    footer { grid-area: title; justify-self: end; }
-    footer p { display: none; }
-  }
+  .things button:hover { background: rgb(39 68 160 / 0.14); }
+  .things button:focus-visible { outline: 4px solid var(--pen); outline-offset: -2px; box-shadow: 0 0 0 2px var(--paper); }
 </style>

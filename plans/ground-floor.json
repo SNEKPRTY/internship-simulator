@@ -20,6 +20,7 @@
     {"id":"reception-chair-b","region":"ground","kind":"solid","bounds":[7.9,0,3.92,8.5,1,4.5],"material":"fabric"},
     {"id":"admin-chair-a","region":"ground","kind":"solid","bounds":[3.3,0,17.5,3.9,1,18.1],"material":"fabric"},
     {"id":"admin-chair-b","region":"ground","kind":"solid","bounds":[7.4,0,17.5,8,1,18.1],"material":"fabric"},
+    {"id":"wake-partition","region":"ground","kind":"solid","bounds":[1.75,0,8.2,2.05,1.8,10.6],"material":"steel"},
     {"id":"lobby-bin","region":"ground","kind":"solid","bounds":[0.3,0,7.85,0.7,0.45,8.25],"material":"steel"},
     {"id":"admin-bin","region":"ground","kind":"solid","bounds":[8.4,0,17.52,8.8,0.45,17.92],"material":"steel"},
     {"id":"reception","region":"ground","kind":"solid","bounds":[5,0,4.5,10,1.15,5.7],"material":"concrete"},

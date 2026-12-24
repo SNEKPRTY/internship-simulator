@@ -5,6 +5,7 @@ import { stepLockout } from '../lockout/schedule.ts'
 import { stepPlayer } from '../player/player.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { seededRandom } from '../simulation/random.ts'
+import { createSimulation } from '../simulation/simulation.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type Input, type InternId, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
@@ -212,6 +213,7 @@ test('the prompt over a knocked-out rival names both choices with their time and
 test('holding the action takes a rival out alive, and it takes longer than killing', () => {
   const { knockOut, run, celeste, count, state } = faceOff()
   knockOut('celeste')
+  run(0.1)
   run(finishers.kill.seconds + 0.2, { action: true })
   expect(celeste.outcome).toBeUndefined()
   expect(state.prompt?.text).toMatch(/Keep holding/)
@@ -233,7 +235,9 @@ test('letting go cancels it and leaves the knockout and its clock as they were',
   const { knockOut, run, celeste, nia } = faceOff()
   knockOut('celeste')
   const wakesAt = celeste.knockedOutUntil
+  run(0.1)
   run(finishers.incapacitate.seconds - 0.5, { action: true })
+  expect(finishingOf(nia)).toBeDefined()
   run(0.1)
   expect(finishingOf(nia)).toBeUndefined()
   run(1, { action: true })
@@ -326,4 +330,230 @@ test('a fight replays the same way', () => {
     return JSON.stringify(state)
   })
   expect(first).toBe(second!)
+})
+
+/** Seconds from now until somebody can act again. */
+function secondsBusy({ world, tap }: ReturnType<typeof faceOff>, intern: Parameters<typeof isBusy>[1]) {
+  const from = world.state.now
+  while (isBusy(world, intern)) tap({})
+  return world.state.now - from
+}
+
+test('being hit after a missed heavy attack never ends the recovery sooner', () => {
+  const scene = faceOff(6)
+  const { world, run, put, nia, aaron } = scene
+  strike(world, nia, true)
+  run(0.45)
+  put(aaron, { x: 4, z: 8 }, 0)
+  strike(world, aaron, false)
+  run(light.landsAfter + 0.05)
+  expect(nia.health).toBe(100 - light.damage)
+  expect(world.state.now + secondsBusy(scene, nia)).toBeCloseTo(heavy.seconds, 1)
+})
+
+test('a second hit never shortens a stagger', () => {
+  const scene = faceOff()
+  const { world, run, put, nia, celeste, aaron } = scene
+  put(aaron, { x: 4, z: 8 }, 0)
+  strike(world, celeste, true)
+  run(heavy.landsAfter - light.landsAfter + 0.05)
+  strike(world, aaron, false)
+  run(light.landsAfter + 0.05)
+  expect(nia.health).toBe(100 - heavy.damage - light.damage)
+  expect(world.state.now + secondsBusy(scene, nia)).toBeCloseTo(heavy.landsAfter + heavy.staggers, 1)
+})
+
+test('two blows that land together both count', () => {
+  const { world, run, nia, celeste } = faceOff()
+  nia.health = celeste.health = 5
+  strike(world, celeste, false)
+  strike(world, nia, false)
+  run(0.5)
+  expect([nia.knockedOutUntil, celeste.knockedOutUntil].every(until => until !== undefined)).toBe(true)
+})
+
+test('pressing heavy attack again and again does not restart a kill', () => {
+  const { knockOut, tap, run, celeste, count } = faceOff()
+  knockOut('celeste')
+  for (let press = 0; press < finishers.kill.seconds * 5 + 1; press++) {
+    tap({ heavy: true })
+    run(0.2 - tickSeconds)
+  }
+  expect(celeste.outcome).toBe('dead')
+  expect(count('finisher')).toBe(2)
+})
+
+test('a heal and a finisher never run together', () => {
+  const { world, knockOut, run, tap, nia, celeste, aaron, put } = faceOff()
+  nia.health = 50
+  nia.carrying = ['heal']
+  knockOut('celeste')
+  run(0.5, { heal: true })
+  expect(nia.healProgress).toBeGreaterThan(0)
+  tap({ heavy: true, heal: true })
+  while (nia.finishing) {
+    expect(nia.healProgress).toBeUndefined()
+    tap({ heal: true })
+  }
+  expect(celeste.outcome).toBe('dead')
+  expect(nia.carrying).toEqual(['heal'])
+
+  // A rival that starts to heal gives the finisher up.
+  put(aaron, { x: 4, z: 8 }, 0)
+  knockOut('nia')
+  beginFinisher(world, aaron, nia, 'kill')
+  aaron.healProgress = 0.1
+  run(0.1)
+  expect(aaron.finishing).toBeUndefined()
+  expect(aaron.healProgress).toBe(0.1)
+})
+
+/** The whole game in its real order. Every rival is out cold, and Celeste lies beside Nia. */
+function beside(position: Point) {
+  const simulation = createSimulation(7, 'normal')
+  const { state } = simulation
+  const { nia, celeste, aaron, marisol } = state.interns
+  const room = roomOf(position)
+  Object.assign(nia, { position, room })
+  Object.assign(celeste, { position: { x: position.x + 0.9, z: position.z - 0.5 }, room })
+  for (const rival of [celeste, aaron, marisol]) rival.knockedOutUntil = 50
+  const hold = (seconds: number, action: boolean) => {
+    for (let tick = 0; tick < seconds / tickSeconds; tick++) simulation.step({ ...idleInput, action })
+  }
+  return { state, nia, celeste, hold }
+}
+const wholeHold = finishers.incapacitate.seconds + 0.2
+
+test('one hold takes the heal and nobody out, and the next hold takes a rival out', () => {
+  const { state, nia, celeste, hold } = beside({ x: 4, z: 9 })
+  state.pickups[0]!.position = { x: 4, z: 9.5 }
+  hold(0.1, false)
+  expect(state.prompt?.action).toBe('take')
+  hold(wholeHold, true)
+  expect(nia.carrying).toEqual(['heal'])
+  expect(celeste.outcome).toBeUndefined()
+  hold(0.1, false)
+  expect(state.prompt?.action).toBe('incapacitate')
+  hold(wholeHold, true)
+  expect(celeste.outcome).toBe('incapacitated')
+})
+
+test('one hold beside the copier runs it and takes nobody out', () => {
+  const { state, celeste, hold } = beside({ x: 19.25, z: 22.5 })
+  hold(0.1, false)
+  expect(state.prompt?.action).toBe('diversion')
+  hold(wholeHold, true)
+  expect(state.copierRanAt).toBeDefined()
+  expect(celeste.outcome).toBeUndefined()
+})
+
+test('a hold that began before an exit was in reach does nothing there', () => {
+  const at = { x: 24.6, z: 1.8 }
+  const { state, nia, celeste, hold } = beside(at)
+  state.exits = [{ position: { x: 25.3, z: 1.2 }, room: 'G2', state: 'live' }]
+  hold(wholeHold, true)
+  expect(state.prompt?.action).toBe('exit')
+  expect([nia.outcome, celeste.outcome]).toEqual([undefined, undefined])
+})
+
+test('an exit does not take the button over from a hold that is putting somebody out', () => {
+  const { state, celeste, hold } = beside({ x: 24.6, z: 1.8 })
+  hold(0.1, false)
+  hold(1, true)
+  state.exits = [{ position: { x: 25.3, z: 1.2 }, room: 'G2', state: 'live' }]
+  hold(0.1, true)
+  expect(state.prompt?.text).toMatch(/Keep holding/)
+  hold(wholeHold - 1, true)
+  expect(celeste.outcome).toBe('incapacitated')
+})
+
+test('the prompt offers a kill only when heavy attack would do that', () => {
+  const { knockOut, run, state, put, aaron } = faceOff()
+  knockOut('celeste')
+  put(aaron, { x: 4, z: 7.8 }, 0)
+  run(0.1)
+  expect(state.prompt?.text).toMatch(/Hold/)
+  expect(state.prompt?.text).not.toMatch(/kill/i)
+})
+
+test.each([['kill', /Celeste is about to kill you/], ['incapacitate', /Celeste is putting you out of the round/]] as const)(
+  'the player is told when a rival starts to %s them', (kind, text) => {
+    const { world, knockOut, celeste, nia, said } = faceOff()
+    knockOut('nia')
+    beginFinisher(world, celeste, nia, kind)
+    expect(said(text)).toBe(true)
+  })
+
+test('the shared state shows the attack and the finisher for the drawing', () => {
+  const { world, knockOut, run, nia, celeste } = faceOff()
+  strike(world, nia, true)
+  expect(nia.attack).toEqual({ heavy: true, landsAt: heavy.landsAfter })
+  run(heavy.landsAfter + 0.1)
+  expect(nia.attack).toBeDefined()
+  run(heavy.seconds)
+  expect(nia.attack).toBeUndefined()
+  knockOut('celeste')
+  const { now } = world.state
+  beginFinisher(world, nia, celeste, 'kill')
+  expect(nia.finishing).toEqual({ target: 'celeste', kind: 'kill', endsAt: now + finishers.kill.seconds })
+})
+
+/** Evade straight back from Celeste and measure how long it takes until walking is possible again. */
+function secondsToEvade(id: 'nia' | 'aaron', gap: number) {
+  const scene = faceOff(gap)
+  const { world, put, nia, aaron } = scene
+  const intern = scene[id]
+  if (id === 'aaron') {
+    put(nia, { x: 24, z: 2 }, 0)
+    put(aaron, { x: 4, z: 9 }, 0)
+  }
+  expect(evade(world, intern, { x: 0, z: -1 })).toBe(true)
+  return secondsBusy(scene, intern)
+}
+
+test('Aaron recovers sooner than others after an evade out of close contact', () => {
+  expect(secondsToEvade('nia', 1.2)).toBeCloseTo(dodge.seconds + dodge.recovery, 1)
+  expect(secondsToEvade('aaron', 1.2)).toBeCloseTo(dodge.seconds + dodge.aaronsRecovery, 1)
+  expect(dodge.aaronsRecovery).toBeLessThan(dodge.recovery - 0.1)
+})
+
+test('Aaron gains nothing from an evade with nobody close, and pays the same stamina', () => {
+  expect(secondsToEvade('aaron', 6)).toBeCloseTo(dodge.seconds + dodge.recovery, 1)
+  const { world, aaron } = faceOff()
+  evade(world, aaron, east)
+  expect(aaron.stamina).toBe(100 - dodge.stamina)
+})
+
+test('Aaron gains nothing when a wall keeps him in reach', () => {
+  const scene = faceOff()
+  const { world, put, nia, aaron, celeste } = scene
+  put(nia, { x: 24, z: 2 }, 0)
+  put(aaron, { x: 0.4, z: 9 }, 0)
+  put(celeste, { x: 1.6, z: 9 }, 0)
+  evade(world, aaron, { x: -1, z: 0 })
+  expect(secondsBusy(scene, aaron)).toBeCloseTo(dodge.seconds + dodge.recovery, 1)
+})
+
+test('the state says who hit, knocked out and finished somebody', () => {
+  const { world, run, state, nia, celeste } = faceOff()
+  nia.health = 5
+  strike(world, celeste, true)
+  run(heavy.seconds)
+  expect(nia.lastHit).toMatchObject({ by: 'celeste', heavy: true })
+  expect(nia.lastHit!.at).toBeCloseTo(heavy.landsAfter, 1)
+  beginFinisher(world, celeste, nia, 'kill')
+  expect(nia.endedBy).toBeUndefined()
+  run(finishers.kill.seconds + 0.1)
+  expect(state.interns.nia.endedBy).toEqual({ by: 'celeste', kind: 'kill' })
+})
+
+test('an attack reports either a hit or a miss', () => {
+  const near = faceOff()
+  near.tap({ attack: true })
+  near.run(1)
+  expect([near.count('hit'), near.count('miss')]).toEqual([1, 0])
+  const far = faceOff(6)
+  far.tap({ attack: true })
+  far.run(1)
+  expect([far.count('hit'), far.count('miss')]).toEqual([0, 1])
 })

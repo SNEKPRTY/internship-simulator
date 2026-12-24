@@ -104,6 +104,8 @@ function lobby() {
   k.at(7.5, 3.5, 0.012, 2); shutteredWindow(k, 11.2, 1.7)
   k.at(6.5, 0, 8.6).box(L.taupe, -2.6, 0.001, -1.2, 2.6, 0.012, 1.2)
 
+  // Nia wakes beside this one.
+  partition(k, 'wake-partition')
   prop.sofa(put(k, 'lobby-sofa', 1), 2.4)
   prop.plant(put(k, 'lobby-plant-a'), true); prop.plant(put(k, 'lobby-plant-b'), true)
   prop.print(k.at(0.012, 1.4, 6.6, 1), 2.6, 1.9, 0); prop.print(k.at(13.988, 1.3, 5.6, 3), 1.5, 1.6, 1); prop.clock(k.at(5.9, 2.4, 0.012, 2))

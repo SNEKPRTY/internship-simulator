@@ -1,8 +1,8 @@
 import { barriersFor, keepClear, roomOf } from '../simulation/geometry.ts'
 import { add, direction, facingOf, length, scale } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
-import { canAct, type World } from '../simulation/world.ts'
-import { fighterOf, headingOf, interrupt, isBusy, opponentInReach } from './fighters.ts'
+import { canAct, internsOf, type World } from '../simulation/world.ts'
+import { canReach, fighterOf, headingOf, interrupt, isBusy, opponentInReach, stagger } from './fighters.ts'
 import { reportHit, reportKnockout } from './reports.ts'
 import { combatRules } from './rules.ts'
 
@@ -21,7 +21,8 @@ export function strike(world: World, attacker: Intern, heavy: boolean): boolean 
   if (target) attacker.facing = facingOf(direction(attacker.position, target.position))
   attacker.stamina -= rules.stamina
   attacker.attackingUntil = now + rules.seconds
-  fighterOf(attacker).blow = { heavy, landsAt: now + rules.landsAfter }
+  attacker.attack = { heavy, landsAt: now + rules.landsAfter }
+  fighterOf(attacker).isBlowDue = true
   world.events.emit('swing', { intern: attacker.id, heavy })
   return true
 }
@@ -32,6 +33,7 @@ export function evade(world: World, intern: Intern, towards: Point): boolean {
   if (!canAct(intern) || isBusy(world, intern) || intern.stamina < stamina) return false
   interrupt(world, intern)
   intern.stamina -= stamina
+  fighterOf(intern).evadedFrom = opponentInReach(world, intern, combatRules.heavy.reach, -1)
   intern.evadingUntil = world.state.now + seconds
   fighterOf(intern).dash = length(towards) > 0.05
     ? direction({ x: 0, z: 0 }, towards)
@@ -44,14 +46,15 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
   const { damage, staggers } = heavy ? combatRules.heavy : combatRules.light
   const { knockout } = combatRules
   const { now } = world.state
-  interrupt(world, target)
   target.health = Math.max(0, target.health - damage)
+  target.lastHit = { by: attacker.id, at: now, heavy }
   world.events.emit('hit', { intern: target.id, by: attacker.id, damage })
   if (target.health > 0) {
-    fighterOf(target).staggeredUntil = now + staggers
+    stagger(world, target, staggers)
     reportHit(world, attacker, target)
     return
   }
+  interrupt(world, target)
   target.health = knockout.wakesWith
   target.gait = 'still'
   target.knockedOutUntil = now + knockout.seconds
@@ -59,23 +62,41 @@ function hit(world: World, attacker: Intern, target: Intern, heavy: boolean) {
   reportKnockout(world, attacker, target)
 }
 
-/** Carry on one intern's attack or evade for one tick. */
-export function continueStrike(world: World, intern: Intern, seconds: number): void {
-  const { now, open } = world.state
+/** Carry on one intern's evade, and end an attack that has recovered. */
+function continueMove(world: World, intern: Intern, seconds: number): void {
+  const { now } = world.state
   const fighter = fighterOf(intern)
   if (!canAct(intern)) return interrupt(world, intern)
   if (fighter.dash) {
     const step = scale(fighter.dash, (combatRules.evade.metres / combatRules.evade.seconds) * seconds)
-    intern.position = keepClear(add(intern.position, step), barriersFor(open))
+    intern.position = keepClear(add(intern.position, step), barriersFor(world.state))
     intern.room = roomOf(intern.position)
   }
-  if (intern.evadingUntil !== undefined && intern.evadingUntil <= now + seconds)
-    intern.evadingUntil = fighter.dash = undefined
-  if (intern.attackingUntil !== undefined && intern.attackingUntil <= now) intern.attackingUntil = undefined
-  if (!fighter.blow || fighter.blow.landsAt > now) return
-  const { heavy } = fighter.blow
-  fighter.blow = undefined
-  const { reach } = heavy ? combatRules.heavy : combatRules.light
-  const target = opponentInReach(world, intern, reach, cones.land)
-  if (target) hit(world, intern, target, heavy)
+  if (intern.evadingUntil !== undefined && intern.evadingUntil <= now + seconds) {
+    const { recovery, aaronsRecovery } = combatRules.evade
+    const { evadedFrom } = fighter
+    const gotAway = evadedFrom && !canReach(world, intern, evadedFrom, combatRules.heavy.reach)
+    fighter.staggeredUntil = intern.evadingUntil + (intern.id === 'aaron' && gotAway ? aaronsRecovery : recovery)
+    intern.evadingUntil = fighter.dash = fighter.evadedFrom = undefined
+  }
+  if (intern.attackingUntil !== undefined && intern.attackingUntil <= now) intern.attackingUntil = intern.attack = undefined
+}
+
+/** Carry on every attack and evade for one tick. */
+export function continueStrikes(world: World, seconds: number): void {
+  const interns = internsOf(world)
+  for (const intern of interns) continueMove(world, intern, seconds)
+  // Every target is chosen before anybody is hurt, so the order of the interns never decides who wins.
+  const blows = interns.flatMap(attacker => {
+    const { attack } = attacker
+    const fighter = fighterOf(attacker)
+    if (!attack || !fighter.isBlowDue || attack.landsAt > world.state.now) return []
+    fighter.isBlowDue = false
+    const { reach } = attack.heavy ? combatRules.heavy : combatRules.light
+    const target = opponentInReach(world, attacker, reach, cones.land)
+    if (target) return [{ attacker, target, heavy: attack.heavy }]
+    world.events.emit('miss', { intern: attacker.id, heavy: attack.heavy })
+    return []
+  })
+  for (const { attacker, target, heavy } of blows) if (canAct(target)) hit(world, attacker, target, heavy)
 }

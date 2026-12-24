@@ -1,23 +1,41 @@
 <script lang="ts">
+  import { announcedFor, openWakeUp } from '../view/story/wake-up.ts'
+  import { everyFrame } from './film-clock.ts'
   import { takeFocus } from './menus.ts'
   import type { Session } from './session.svelte.ts'
+  import Cutscene from './story/Cutscene.svelte'
 
   let { session }: { session: Session } = $props()
+  // The round stands still behind this screen, so one reading of it is enough.
+  // svelte-ignore state_referenced_locally
+  const opening = openWakeUp(session.state, session.settings.lessMotion)
+  const { film } = opening
+  let beat = $state.raw(film.beat)
+  let age = $state(0)
+  /** Getting up early must not cut the subtitle off while the PA still talks. */
+  const line = $derived(beat.cue === 'rising' && age > announcedFor ? undefined : beat.line)
+  const canRise = $derived(beat.cue === 'lying')
+
+  $effect(() => everyFrame(seconds => {
+    age += seconds
+    film.update(seconds)
+    beat = film.beat
+    const look = opening.look(seconds)
+    session.film(opening.state, seconds, look)
+    if (film.isDone) session.play()
+  }))
+  function next() {
+    film.next()
+    beat = film.beat
+  }
 </script>
 
-<!-- Nia's eyes open on the office while the voice from her onboarding course talks. -->
-<div class="eyes" aria-hidden="true"><i></i><i></i></div>
-<div class="scene on-dark" data-menu>
-  <div class="voice">
-    <b>PA</b>
-    <p style:--after="1.2s">Good morning, interns! Thank you for completing your onboarding.</p>
-    <p style:--after="4s">Two of you will receive return offers today. Have a productive shift!</p>
-  </div>
-  <div class="foot">
-    <p>You are Nia Brooks. Be one of the last two inside, or find another way out.</p>
-    <button class="button" {@attach takeFocus} onclick={() => session.play()}>Get up</button>
-  </div>
-</div>
+{#if beat.cue === 'eyes'}<div class="eyes" aria-hidden="true"><i></i><i></i></div>{/if}
+<Cutscene
+  speaker={beat.speaker} {line} onskip={() => session.play()} onnext={beat.cue === 'eyes' ? next : undefined}
+  task={canRise ? 'You are Nia Brooks. Be one of the last two inside, or find another way out.' : undefined}>
+  {#if canRise}<button class="button rise" {@attach takeFocus} onclick={next}>Get up</button>{/if}
+</Cutscene>
 
 <style>
   .eyes i {
@@ -32,15 +50,5 @@
     42% { transform: translateY(calc(var(--away) * 0.12)); }
     100% { transform: translateY(var(--away)); }
   }
-  .scene {
-    position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: end; align-items: center; gap: 1.5rem;
-    padding: var(--edge-top) var(--edge-right) max(2rem, var(--edge-bottom)) var(--edge-left); text-align: center;
-  }
-  .voice { max-width: 40rem; font-size: clamp(1.25rem, 3vw, 1.7rem); font-weight: 550; line-height: 1.3; text-shadow: 0 2px 8px #000; text-wrap: balance; }
-  .voice b { color: var(--muted); font-size: 1rem; }
-  .voice p { animation: speak 0.5s var(--after) both; }
-  @keyframes speak { from { opacity: 0; } }
-  .foot { display: grid; gap: 0.9rem; justify-items: center; }
-  .foot p { max-width: 34rem; padding: 0.4rem 0.8rem; background: var(--glass); }
-  .foot .button { min-width: 12rem; text-align: center; }
+  .rise { position: absolute; left: 50%; top: 58%; min-width: 10rem; translate: -50% 0; text-align: center; }
 </style>

@@ -1,23 +1,27 @@
 import type { Point, Notice, OfferChoice, Simulation, StartKind } from '../simulation/types.ts'
-import { startKinds, tickSeconds, type GameState, type InternId, type Input } from '../simulation/types.ts'
+import { idleInput, startKinds, tickSeconds, type GameState, type InternId, type Input } from '../simulation/types.ts'
 import { createSimulation } from '../simulation/simulation.ts'
-import { openView, type View } from '../view/view.ts'
+import type { Look } from '../view/camera.ts'
+import { openView, type Stage, type View } from '../view/view.ts'
 import { Controls, type Device, type MenuCommand } from './controls.ts'
 import { bearing, readHud, sideOf, type Hud } from './hud.ts'
 import { steerMenu } from './menus.ts'
 import { settingsStore } from './settings.ts'
 import { exposeTestHook } from './test-hook.ts'
 import { Sound } from '../audio/sound.ts'
+import type { Loss } from './words.ts'
+import { direction, facingOf } from '../simulation/points.ts'
+import { missingFile } from '../story/missing-file.ts'
+import { partingWith, type Parting } from '../story/parting.ts'
 
 export type Phase = 'title' | 'opening' | 'playing' | 'paused' | 'memory' | 'ending' | 'result'
 export type Panel = 'settings' | 'help'
 export type Caption = { id: number; kind: Notice['kind']; speaker?: string; text: string; until: number }
 export type Cue = { id: number; from: Point; until: number }
 export type Result =
-  | { won: true; way: 'released' | 'escaped'; beside?: InternId; minutes: string }
-  | { won: false; cause: string; minutes: string }
+  | { won: true; way: 'released' | 'escaped'; beside?: InternId; parting?: Parting; minutes: string }
+  | { won: false; loss: Loss; minutes: string }
 
-const missingFile = 'the missing file'
 const mostTicksPerFrame = 6
 const speakers = /^(PA|HR|Nia|Celeste|Aaron|Marisol)(?: \w+)?: (.*)$/s
 
@@ -33,8 +37,10 @@ export class Session {
   cue = $state.raw<Cue>()
   isMapLarge = $state(false)
   result = $state.raw<Result>()
+  /** The cutscene that is playing, by its name in the story's queue. Its screen draws the picture. */
+  scene = $state<string>()
   /** What the player has done, so that each hint leaves once it is learned. */
-  learned = $state({ moved: false, quiet: false })
+  learned = $state({ moved: false, quiet: false, radio: false })
   playedFor = $state(0)
   readonly controls: Controls
   readonly sound = new Sound()
@@ -50,6 +56,8 @@ export class Session {
   #before = 0
   #seenNotice = -1
   #sceneFinished = false
+  /** Everyone who traded a blow with Nia this round. */
+  #foughtNia = new Set<InternId>()
   #clock = 0
   /** Set once the browser suite steps the time itself. */
   #isStepped = false
@@ -70,6 +78,7 @@ export class Session {
     if (Number.isSafeInteger(seed)) this.#fixedSeed = seed
     this.#prepare('normal')
     const stopListening = this.controls.listen(this.#canvas)
+    this.sound.listenForPress(this.settings.volume)
     const stop = new AbortController()
     const options = { signal: stop.signal }
     window.addEventListener('resize', () => this.#view?.resize(), options)
@@ -134,10 +143,33 @@ export class Session {
     this.phase = 'title'
   }
 
-  finishMemory() {
+  /** Go on with the round, or straight on to the next scene when one follows. */
+  finishScene() {
     if (this.phase !== 'memory') return
     this.#sceneFinished = true
-    this.play()
+    this.scene = undefined
+    this.phase = 'playing'
+    // Whoever waits for an answer is in the picture when the round goes on.
+    const { offer, interns } = this.state
+    if (offer.state === 'open' && offer.terms)
+      this.controls.yaw = facingOf(direction(interns.nia.position, interns[offer.terms.offeredBy].position))
+    this.#tick(idleInput)
+    if (this.phase === 'playing') this.play()
+  }
+
+  /** A cutscene in the live rooms. The state it films may differ from the round, which stands still. */
+  film(state: GameState, seconds: number, look: Omit<Look, 'yaw' | 'pitch' | 'lessMotion'>) {
+    this.#view?.draw(state, seconds, { ...look, yaw: this.controls.yaw, pitch: 0, lessMotion: this.settings.lessMotion })
+  }
+
+  /** A cutscene on a set of its own. */
+  filmStage(stage: Stage, seconds: number) {
+    this.#view?.drawStage(stage, seconds)
+  }
+
+  /** The round as it stands, for a scene to film. */
+  get state(): GameState {
+    return this.#simulation!.state
   }
 
   finishEnding() {
@@ -170,6 +202,10 @@ export class Session {
     this.#startKind = kind
     this.#simulation = createSimulation(seed, kind)
     this.sound.connect(this.#simulation)
+    this.#foughtNia.clear()
+    this.#simulation.events.on('hit', ({ intern, by }) => {
+      if (intern === 'nia' || by === 'nia') this.#foughtNia.add(intern === 'nia' ? by : intern)
+    })
     this.#owed = 0
     this.#seenNotice = -1
     this.#sceneFinished = false
@@ -177,8 +213,9 @@ export class Session {
     this.cue = undefined
     this.isMapLarge = false
     this.result = undefined
+    this.scene = undefined
     this.playedFor = 0
-    this.learned = { moved: false, quiet: false }
+    this.learned = { moved: false, quiet: false, radio: false }
     this.round += 1
     this.controls.releaseAll()
     this.controls.yaw = this.#simulation.state.interns.nia.facing
@@ -205,8 +242,8 @@ export class Session {
     if (this.phase === 'playing' && !this.#isStepped) this.#advance(seconds)
     else if (this.phase === 'title' && !this.settings.lessMotion) this.controls.yaw += seconds * 0.04
     this.yaw = this.controls.yaw
-    this.sound.update(this.phase, this.yaw, seconds)
-    if (this.phase === 'memory' || this.phase === 'ending') return
+    this.sound.update(this.phase === 'memory' && this.scene !== missingFile ? 'playing' : this.phase, this.yaw, seconds)
+    if (this.phase === 'opening' || this.phase === 'memory' || this.phase === 'ending') return
     const { yaw, pitch } = this.controls
     this.#view?.draw(this.#simulation.state, this.phase === 'paused' ? 0 : seconds, {
       yaw, pitch, lessMotion: this.settings.lessMotion,
@@ -226,16 +263,22 @@ export class Session {
 
   #tick(input: Input) {
     const simulation = this.#simulation!
-    simulation.step({ ...input, sceneFinished: this.#sceneFinished })
+    // One press starts the way out for players who tap. The rules stop it when Nia moves.
+    const isForcing = this.settings.gaitButtons === 'tap' && simulation.state.interns.nia.exitProgress !== undefined
+    simulation.step({ ...input, action: input.action || isForcing, sceneFinished: this.#sceneFinished })
     this.#sceneFinished = false
     const { state } = simulation
     if (Math.hypot(input.move.x, input.move.z) > 0.3) this.learned.moved = true
     if (input.quiet) this.learned.quiet = true
+    if (input.place) this.learned.radio = true
     this.#readNotices(state)
     if (state.phase !== 'playing') this.#finish(state)
-    else if (state.scenes.playing === missingFile) this.#stopFor('memory')
-    // A scene without a screen here must not leave the clock frozen.
-    else if (state.scenes.playing) this.#sceneFinished = true
+    else if (state.scenes.playing) {
+      this.scene = state.scenes.playing
+      // The scene says its own lines.
+      this.captions = this.captions.filter(({ kind }) => kind !== 'speech')
+      this.#stopFor('memory')
+    }
   }
 
   #stopFor(phase: Phase) {
@@ -250,16 +293,19 @@ export class Session {
       const others = Object.values(state.interns).filter(intern => intern.id !== 'nia')
       const way = state.interns.nia.outcome === 'escaped' ? 'escaped' : 'released'
       const beside = way === 'released' ? others.find(intern => intern.outcome === 'released')?.id : undefined
-      this.result = { won: true, way, beside, minutes }
+      const parting = beside && partingWith(state, beside, this.#foughtNia.has(beside))
+      this.result = { won: true, way, beside, parting, minutes }
       this.#stopFor('ending')
       return
     }
-    this.result = { won: false, cause: state.lostTo ?? 'fight', minutes }
+    const placesWentTo = Object.values(state.interns).filter(({ outcome }) => outcome === 'released' || outcome === 'escaped').map(({ id }) => id)
+    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo }, minutes }
     this.#stopFor('result')
   }
 
   #refresh() {
     this.hud = readHud(this.#simulation!.state)
+    this.controls.isChoosing = this.hud.offer !== undefined
     this.captions = this.captions.filter(caption => caption.until > this.#clock)
     if (this.cue && this.cue.until <= this.#clock) this.cue = undefined
   }

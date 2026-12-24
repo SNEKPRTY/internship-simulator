@@ -110,8 +110,8 @@ export function openClues(): ViewPart {
     group,
     update(state) {
       for (const heal of heals.values()) heal.visible = false
-      for (const { id, position, takenBy } of state.pickups) {
-        if (takenBy) continue
+      for (const { id, item, position, takenBy } of state.pickups) {
+        if (takenBy || item !== 'heal') continue
         const heal = heals.get(id) ?? makeHeal()
         if (!heals.has(id)) {
           heals.set(id, heal)

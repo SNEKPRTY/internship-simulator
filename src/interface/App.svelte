@@ -7,7 +7,7 @@
   import Result from './Result.svelte'
   import { Session } from './session.svelte.ts'
   import Settings from './Settings.svelte'
-  import MissingFile from './story/MissingFile.svelte'
+  import StoryScene from './story/StoryScene.svelte'
   import Title from './Title.svelte'
   import WakeUp from './WakeUp.svelte'
 
@@ -33,7 +33,7 @@
     {:else if session.phase === 'playing'}{#key session.round}<PlayScreen {session} />{/key}
     {:else if session.phase === 'paused'}<Pause {session} />
     {:else if session.phase === 'memory'}
-      <MissingFile device={session.device} lessMotion={session.settings.lessMotion} onfinish={() => session?.finishMemory()} />
+      {#key session.scene}<StoryScene {session} />{/key}
     {:else if session.phase === 'ending'}<Ending {session} />
     {:else if session.phase === 'result'}<Result {session} />{/if}
   </div>

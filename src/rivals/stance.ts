@@ -17,8 +17,8 @@ const stanceRules = {
   defendsWithin: 2.4,
 } as const
 
-/** With one room left there is nowhere to step aside to, and both places are still to be won. */
-export const isLastRoom = ({ state }: World) => state.open.length === 1
+/** Once the last safe area shrinks there is nowhere to step aside to, and the places are still to be won. */
+const isFinalStand = ({ state: { pocket, now } }: World) => pocket !== undefined && now >= pocket.shrinksAt
 
 const sealedRooms = ({ state }: World) => rooms.length - state.open.length
 
@@ -32,17 +32,21 @@ function edgeOver(world: World, rival: Intern, other: Intern): number {
 export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId): Stance {
   const other = world.state.interns[id]
   const temperament = temperaments[rival.id as RivalId]
-  const isLast = isLastRoom(world)
+  const isLast = isFinalStand(world)
   const regard = rival.regards?.[id]
   const hasGrudge = regard === 'blames' || (mind.grudges.get(id) ?? -1) > world.state.now
   // Everybody gets the opening to find their feet, so nobody hunts until the firm has shown what it does.
   const mayHunt = sealedRooms(world) > 0
+  const isSpared = (mind.spared.get(id) ?? -1) > world.state.now
   if (isKnockedOut(other) && regard === 'trusts' && !isLast) return 'ignore'
-  if (isKnockedOut(other)) return isLast || (temperament.finishesEarly && (mayHunt || hasGrudge)) ? 'fight' : 'ignore'
+  if (isKnockedOut(other)) return isLast || (temperament.finishesEarly && world.state.open.length <= 2 && !isSpared) ? 'fight' : 'ignore'
   if (isLast) return 'fight'
   // They never start it with somebody they trust, but a fresh blow still counts.
   if (regard === 'trusts' && !hasGrudge) return 'ignore'
   if (rival.health < temperament.retreatsBelow) return 'avoid'
+  // Whoever gets out takes a place from everyone else. Only an avoider would rather lose the place than fight for it.
+  if (other.exitProgress !== undefined && temperament.attitude !== 'avoider') return 'fight'
+  if (isSpared) return temperament.attitude === 'avoider' ? 'avoid' : 'ignore'
   if (temperament.attitude === 'avoider')
     return hasGrudge && distance(rival.position, other.position) < stanceRules.defendsWithin ? 'fight' : 'avoid'
   if (hasGrudge) return 'fight'
@@ -60,8 +64,10 @@ export function chooseFocus(world: World, rival: Intern, mind: Mind): Focus | un
     if (!contact.isConfirmed) continue
     const metres = distance(rival.position, contact.position)
     const stance = stanceTo(world, rival, mind, id)
-    // Among several fights, the one with somebody they blame comes first.
-    const weight = urgency[stance] + (stance === 'fight' && rival.regards?.[id] === 'blames' ? 1 : 0)
+    // Among several fights, somebody they blame comes first, then whoever hit them, then the nearest.
+    const isBlamed = rival.regards?.[id] === 'blames'
+    const hasHitThem = (mind.grudges.get(id) ?? -1) > world.state.now
+    const weight = urgency[stance] + (stance !== 'fight' ? 0 : isBlamed ? 1 : hasHitThem ? 0.5 : 0)
     if (!best || weight > best.weight || (weight === best.weight && metres < best.metres))
       best = { id, contact, stance, metres, weight }
   }
