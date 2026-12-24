@@ -1,4 +1,5 @@
 import { walk } from '../interns/walk.ts'
+import type { Warning } from '../lockout/lockout.ts'
 import { rooms } from '../simulation/geometry.ts'
 import { findPath } from '../simulation/navigation.ts'
 import { direction, distance } from '../simulation/points.ts'
@@ -19,13 +20,28 @@ function placeInside(intern: Intern, world: World): Point | undefined {
   }
 }
 
+const plans = new WeakMap<Intern, { warning: Warning | undefined; path: Point[] }>()
+
+/** Finding a path is slow, so each rival keeps one until the warning changes. */
+function pathTo(rival: Intern, goal: Point, { state }: World): Point[] {
+  const known = plans.get(rival)
+  if (known && known.warning === state.warning) return known.path
+  const path = findPath(rival.position, goal, state.open) ?? []
+  plans.set(rival, { warning: state.warning, path })
+  return path
+}
+
 /** Stand-in: rivals only leave a closing room. The rivals thread replaces this with perception and decisions. */
 export const stepRivals: System = (world, _input, seconds) => {
   for (const rival of internsOf(world)) {
-    if (rival.id === 'nia' || !canAct(rival)) continue
+    if (rival.id === 'nia') continue
+    if (!canAct(rival)) {
+      rival.gait = 'still'
+      continue
+    }
     const goal = placeInside(rival, world)
-    const next = goal && findPath(rival.position, goal, world.state.open)?.[0]
-    const isThere = !next || distance(rival.position, next) < 0.1
-    walk(world, rival, isThere ? idle : direction(rival.position, next), 'walk', seconds)
+    const path = goal ? pathTo(rival, goal, world) : []
+    if (path[0] && distance(rival.position, path[0]) < 0.1) path.shift()
+    walk(world, rival, path[0] ? direction(rival.position, path[0]) : idle, 'walk', seconds)
   }
 }

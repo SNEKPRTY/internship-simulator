@@ -4,6 +4,7 @@ Record confirmed decisions newest first. Use the actual approval date and link t
 
 | Date (YYYY-MM-DD) | Decision | Reason | Scope | Evidence |
 | --- | --- | --- | --- | --- |
+| 2026-12-24 | The finished interns stay out of this repository. They load only in the protected preview. | They are private work | Characters | Project chat |
 | 2026-12-24 | Characters are unique and based on the figures seen in FigureBuilder V2, not on its handheld style. | Owner's art direction | Characters | Project chat |
 | 2026-12-24 | Commit as `McThayDT <107786093+mcthaydt@users.noreply.github.com>` with no tool credits. | Public identity | Every owner commit | Project chat |
 | 2026-12-24 | The repository is public. | Public runners | Repository | Repository settings |
@@ -11,4 +12,3 @@ Record confirmed decisions newest first. Use the actual approval date and link t
 | 2026-12-24 | Use Three.js. | Automata switched to it | Rendering | Project chat |
 | 2026-12-24 | Scenes come from EnvironmentBuilder V2 and characters from FigureBuilder V2. | Existing tools | Art | Project chat |
 | 2026-12-24 | This slice stands alone. Automata Framework recreates it later. | Prove the game first | Architecture | Project chat |
-| 2026-12-24 | Do not use FloorFifty as a reference. | Owner's direction | Everything | Project chat |
