@@ -71,7 +71,11 @@ export type Pickup = {
   seenTakenBy?: InternId[]
 }
 /** A place to search. Nobody can tell what it `holds` from outside. */
-export type Shelf = { id: string; name: string; room: RoomId; position: Point; holds?: Item; checkedBy: InternId[] }
+export type Shelf = {
+  id: string; name: string; room: RoomId; position: Point; holds?: Item; checkedBy: InternId[]
+  /** Other places to search a long shelf from. */
+  alsoFrom?: readonly Point[]
+}
 /** A radio on its way or playing. It makes its first sound at `playsAt`. */
 export type Radio = { from: Point; position: Point; placedAt: number; playsAt: number; endsAt: number; sounds: number }
 export type HiddenExit = { position: Point; room: RoomId; state: 'live' | 'spent' | 'sealed' }

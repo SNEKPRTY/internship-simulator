@@ -138,3 +138,17 @@ test('each side of a shared wall belongs to the room it faces, so it stays when 
   expect([...sides].toSorted()).toEqual(rooms.map(({ id }) => id).toSorted())
   expect([strays.size, ...strays].slice(0, 8)).toEqual([0])
 })
+
+const crosses = (places: number[], seam: number) => Math.min(...places) < seam - 0.003 && Math.max(...places) > seam + 0.003
+
+test('nothing drawn runs from one room into the next, or a door frame would fray when that room is hidden', () => {
+  let astride = 0
+  for (const { geometry } of files) {
+    const at = geometry.getAttribute('position'), index = geometry.getIndex()!
+    for (let corner = 0; corner < index.count; corner += 3) {
+      const three = [0, 1, 2].map(each => index.getX(corner + each))
+      if (crosses(three.map(each => at.getX(each)), 14) || crosses(three.map(each => at.getZ(each)), 12)) astride++
+    }
+  }
+  expect(astride).toBe(0)
+})
