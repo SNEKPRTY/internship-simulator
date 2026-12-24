@@ -19,7 +19,7 @@ export const demandRules = {
   /** They hear where Nia is only from time to time, and they give up after a while. */
   asksAroundEvery: 20,
   seeksFor: 90,
-  speaksWithin: 3.2,
+  speaksWithin: 3.2, looksWithin: 0.9,
   /** How long Nia has to answer with what she does. */
   waits: 6,
   /** Somebody this far away has left. */
@@ -84,7 +84,8 @@ function seek(world: World, rival: Intern, mind: Mind, focus: Focus | undefined,
     return false
   }
   if (now >= mind.seeks.asksAt) Object.assign(mind.seeks, { asksAt: now + demandRules.asksAroundEvery, at: { ...nia.position } })
-  const step = goTo(world, rival, mind, mind.seeks.at, 'walk', seconds, demandRules.speaksWithin)
+  // All the way, because from a few metres off Nia may still be behind a wall or a desk.
+  const step = goTo(world, rival, mind, mind.seeks.at, 'walk', seconds, demandRules.looksWithin)
   if (step !== 'there') return step === 'moving'
   // She is not here any more, so they look around until they next hear of her.
   const angle = Math.floor(now / 1.2) * 2.4

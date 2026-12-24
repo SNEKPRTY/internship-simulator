@@ -288,3 +288,11 @@ test('Celeste looks around where she last heard of Nia instead of running back a
   })
   expect(turns).toBeLessThan(12)
 })
+
+test('Celeste walks up to where Nia is, also when something hides Nia from a few metres off', () => {
+  const world = longOpening(demandRules.seeksFrom)
+  Object.assign(world.state.interns.nia, { position: { x: 20, z: 11.4 }, room: 'G2' })
+  Object.assign(world.state.interns.celeste, { position: { x: 15.5, z: 5.4 }, room: 'G2' })
+  run(world, 60, () => said(world, /this room is mine/i))
+  expect(said(world, /this room is mine/i)).toBe(true)
+})

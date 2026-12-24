@@ -1,7 +1,6 @@
 import { advanceContest } from '../round/contest.ts'
 import { neighbours, roomNames, type RoomId } from '../office/office.ts'
-import { crossingBetween } from '../simulation/geometry.ts'
-import { distance } from '../simulation/points.ts'
+import { crossingBetween, metresThrough } from '../simulation/geometry.ts'
 import type { Intern } from '../simulation/types.ts'
 import { activeInterns, notify, type System } from '../simulation/world.ts'
 import { issueWarning, type Warning } from './lockout.ts'
@@ -29,10 +28,7 @@ const turnsAfter = 2
 function wayOutOf({ room, position }: Intern, { routes, retained }: Warning, before: readonly RoomId[] | undefined): readonly RoomId[] | undefined {
   const planned = routes[room]
   if (planned?.length !== 2) return planned
-  const metresTo = (next: RoomId) => {
-    const { near, metres } = crossingBetween(room, next)!
-    return distance(position, near) + metres
-  }
+  const metresTo = (next: RoomId) => metresThrough(position, crossingBetween(room, next)!)
   const current = before?.length === 2 && before[0] === room && retained.includes(before[1]!) ? before[1]! : planned[1]!
   const [nearest] = neighbours(room, new Set([room, ...retained])).toSorted((left, right) => metresTo(left) - metresTo(right))
   return [room, nearest && metresTo(nearest) < metresTo(current) - turnsAfter ? nearest : current]

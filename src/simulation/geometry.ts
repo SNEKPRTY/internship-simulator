@@ -230,6 +230,14 @@ export function crossingBetween(from: RoomId, to: RoomId): { near: Point; far: P
   return flight.between[0] === from ? { near: foot, far: head, metres } : { near: head, far: foot, metres }
 }
 
+const stairHalfWidth = 0.8
+/** How far somebody has to walk to be through a crossing. On its steps, that is only what is left of them. */
+export function metresThrough(from: Point, { near, far, metres }: Pick<NonNullable<ReturnType<typeof crossingBetween>>, 'near' | 'far' | 'metres'>): number {
+  const isOnSteps = metres > 0 && Math.abs(from.z - near.z) <= stairHalfWidth && distance(from, onMapOf(from, far)) <= metres
+    && distance(from, near) <= metres / 2 + edge
+  return isOnSteps ? distance(from, onMapOf(from, far)) : distance(from, near) + metres
+}
+
 const isTall = (solid: Solid) => solid.height >= sightBlockingHeight
 
 const glazed = windows.map(({ a, b }) => thicken(a, b))
