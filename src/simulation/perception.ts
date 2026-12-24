@@ -1,5 +1,6 @@
 import { neighbours, type RoomId } from '../office/office.ts'
-import { barriersAlong, barriersFor, crossingBetween, openRoomsOf, shutDoorsOf, type Door, type SeenFloor } from './geometry.ts'
+import { barriersAlong, barriersFor, crossingBetween, onMapOf, openRoomsOf, shutDoorsOf, type Door, type SeenFloor } from './geometry.ts'
+import { seesOverRail } from './gallery.ts'
 import { distance, dot, segmentTouches, subtract } from './points.ts'
 import type { Point } from './types.ts'
 
@@ -10,7 +11,7 @@ export type Target = { position: Point; isQuiet: boolean }
 /** Tall things always hide a target. Low things and window sills only hide one that keeps quiet. */
 export function hasClearView(from: Point, target: Target, floor: SeenFloor): boolean {
   const along = barriersAlong(from, target.position, barriersFor(floor))
-  if (!along) return false
+  if (!along) return seesOverRail(from, target, floor)
   const { tall, low, glazed, seams } = along
   const isHiddenBy = (box: (typeof tall)[number]) => segmentTouches(from, target.position, box)
   return !tall.some(isHiddenBy) && !seams.some(isHiddenBy) && !(target.isQuiet && [...low, ...glazed].some(isHiddenBy))
@@ -22,9 +23,11 @@ export const hasOpenWay = (from: Point, to: Point, floor: SeenFloor) =>
   && !barriersAlong(from, to, barriersFor(floor))?.glazed.some(box => segmentTouches(from, to, box))
 
 export function canSee(from: Point, heading: Point, target: Target, floor: SeenFloor): boolean {
-  const metres = distance(from, target.position)
+  // Somebody on another floor is as near as they are across the building.
+  const there = onMapOf(from, target.position)
+  const metres = distance(from, there)
   if (metres > sightRules.metres) return false
-  const isInFront = dot(heading, subtract(target.position, from)) >= metres * sightRules.insideHalfCone
+  const isInFront = dot(heading, subtract(there, from)) >= metres * sightRules.insideHalfCone
   return (isInFront || metres <= sightRules.noticedBesideYou) && hasClearView(from, target, floor)
 }
 

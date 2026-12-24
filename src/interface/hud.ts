@@ -4,6 +4,7 @@ import { handOf } from '../items/inventory.ts'
 import { itemNames, itemRules } from '../items/rules.ts'
 import { isInGas } from '../lockout/pocket.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
+import { onMapOf } from '../simulation/geometry.ts'
 import { watchersOfNia } from '../simulation/awareness.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
 import type { GameState, Intern, InternId, Point, Prompt } from '../simulation/types.ts'
@@ -178,7 +179,9 @@ export function readHud(state: GameState): Hud {
 
 /** Degrees clockwise from where the camera looks. Zero is straight ahead. */
 export function bearing(from: Point, to: Point, yaw: number): number {
-  const turn = yaw - Math.atan2(to.x - from.x, to.z - from.z)
+  // Somebody on another floor is above or below a place on this one.
+  const there = onMapOf(from, to)
+  const turn = yaw - Math.atan2(there.x - from.x, there.z - from.z)
   return (Math.atan2(Math.sin(turn), Math.cos(turn)) * 180) / Math.PI
 }
 

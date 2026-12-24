@@ -99,7 +99,7 @@ test('a stair closes halfway when either end seals', () => {
   expect(climb(lobby, { x: 73, z: 9.4 }, ['G1', 'G2']).heights.every(height => height < 2.25)).toBe(true)
 })
 
-test('people on different floors do not see each other, and only hear each other by the stairs', () => {
+test('people do not see through a floor, and only hear each other by the stairs', () => {
   const [below, above] = [{ position: { x: 7, z: 7 }, room: 'G1' as const }, { position: { x: 67, z: 9.2 }, room: 'U1' as const }]
   expect(canSee(below.position, { x: 0, z: 1 }, { position: above.position, isQuiet: false }, { open: every })).toBe(false)
   expect(canHear(below, above, 14, { open: every })).toBe(false)
