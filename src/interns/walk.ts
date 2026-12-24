@@ -22,7 +22,7 @@ export function walk(world: World, intern: Intern, towards: Point, wanted: Gait,
   intern.stamina = step.body.stamina
   stride.restedFor = step.body.restedFor
   if (step.gait === 'still') return
-  const wantedPlace = crossSeam(intern.position, add(intern.position, scale(heading, step.metres)))
+  const wantedPlace = crossSeam(intern.position, add(intern.position, scale(heading, step.metres)), world.state.open)
   intern.position = keepClear(wantedPlace, barriersFor(world.state.open))
   intern.facing = facingOf(heading)
   intern.room = roomOf(intern.position)

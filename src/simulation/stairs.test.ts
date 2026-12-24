@@ -125,6 +125,16 @@ test('sealing a floor traps nobody on a stair, and the other half of the stair s
   expect(findPath({ x: 4.5, z: 11 }, { x: 73, z: 9.4 }, ['G1', 'U1'])).toBeDefined()
 })
 
+test('somebody exactly halfway up walks out of the stair when the other floor seals', () => {
+  for (const { between: [lower, upper], foot, head } of flights)
+    for (const [stays, end, side] of [[lower, foot, 1], [upper, head, -1]] as const) {
+      const middle = { x: (end.minX + end.maxX) / 2 + side * 3.49, z: (end.minZ + end.maxZ) / 2 }
+      const out = { x: (end.minX + end.maxX) / 2 - side * 0.5, z: middle.z }
+      const { arrived, visited } = climb(middle, out, [stays])
+      expect({ arrived, visited }).toEqual({ arrived: true, visited: [stays] })
+    }
+})
+
 test('nothing stands in the way onto a stair', () => {
   const open = rooms.map(({ id }) => id)
   for (const { between, foot, head } of flights)

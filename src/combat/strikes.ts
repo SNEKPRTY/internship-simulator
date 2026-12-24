@@ -66,7 +66,7 @@ export function continueStrike(world: World, intern: Intern, seconds: number): v
   if (!canAct(intern)) return interrupt(world, intern)
   if (fighter.dash) {
     const step = scale(fighter.dash, (combatRules.evade.metres / combatRules.evade.seconds) * seconds)
-    intern.position = keepClear(crossSeam(intern.position, add(intern.position, step)), barriersFor(open))
+    intern.position = keepClear(crossSeam(intern.position, add(intern.position, step), open), barriersFor(open))
     intern.room = roomOf(intern.position)
   }
   if (intern.evadingUntil !== undefined && intern.evadingUntil <= now + seconds)
