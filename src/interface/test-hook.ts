@@ -6,6 +6,7 @@ type Hands = {
   state(): GameState
   /** Stop following real time, then run this many fixed ticks with the keys that are held. */
   run(ticks: number): void
+  /** Also stops real time, so the start waits for the first advance. */
   start(kind: StartKind): void
 }
 

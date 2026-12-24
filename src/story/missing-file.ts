@@ -1,3 +1,6 @@
+/** The name of Nia's playable memory in the scene queue. */
+export const missingFile = 'the missing file'
+
 /** Something said within earshot. */
 export type HealOffer = {
   offeredBy: string

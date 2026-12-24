@@ -67,3 +67,12 @@ function healthAfterCutoff(step: number) {
 test('the result does not depend on the step length across a cutoff', () => {
   expect(healthAfterCutoff(0.5)).toEqual(healthAfterCutoff(4))
 })
+
+test('two who die at the same moment both die, and only then is anyone released', () => {
+  for (const wakesAt of [undefined, 60]) {
+    const round = warned()
+    for (const contender of round.contenders.slice(0, 2)) Object.assign(contender, { room: 'G2', wakesAt })
+    for (let time = 0; time < 40; time++) advance(round, 1)
+    expect(outcomes(round)).toEqual({ nia: 'dead', rival: 'dead', third: 'released' })
+  }
+})

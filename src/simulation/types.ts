@@ -29,10 +29,27 @@ export type Intern = {
   /** From 0 to 1 while using a heal. */
   healProgress?: number
   outcome?: Outcome
+  /** Where the story would like a rival to go when nothing is more urgent. */
+  errand?: Point
+  /** What an answer to the offer left behind. */
+  regards?: Partial<Record<InternId, 'trusts' | 'blames'>>
 }
 
-export type Pickup = { id: string; item: Item; position: Point; takenBy?: InternId }
+export type Pickup = {
+  id: string
+  item: Item
+  position: Point
+  takenBy?: InternId
+  /** Everyone who saw it being taken first hand. */
+  seenTakenBy?: InternId[]
+}
 export type HiddenExit = { position: Point; room: RoomId; state: 'live' | 'spent' | 'sealed' }
+/** The last safe area, a shrinking circle inside the only open room. Everywhere outside it is gas. */
+export type Pocket = {
+  room: RoomId; centre: Point; radius: number; startRadius: number
+  /** When it starts to shrink and when nothing is left, on the round clock. */
+  shrinksAt: number; endsAt: number
+}
 /** What the player could notice, with an optional place for a direction cue. */
 export type Notice = { id: number; at: number; kind: 'pa' | 'sound' | 'speech' | 'story' | 'status'; text: string; position?: Point }
 
@@ -42,6 +59,16 @@ export type Offer = {
   choices: OfferChoice[]
   choice?: OfferChoice
   missionActive: boolean
+  /** Present once somebody has made the offer. */
+  terms?: {
+    offeredBy: InternId
+    accused: InternId
+    heardBy: InternId[]
+    sawAccusedLeave: boolean
+    witness?: InternId
+    witnessHasSpoken: boolean
+    expiresAt: number
+  }
 }
 /** Something the action button would do now, in plain words. */
 export type Prompt = { action: 'take' | 'diversion' | 'exit' | 'incapacitate' | 'talk'; text: string }
@@ -56,7 +83,10 @@ export type GameState = {
   /** The next room on the player's way to safety, when their room is closing. */
   nextRoom?: RoomId
   pickups: Pickup[]
-  exit?: HiddenExit
+  exits?: HiddenExit[]
+  pocket?: Pocket
+  /** When the copier last ran, on the round clock. */
+  copierRanAt?: number
   offer: Offer
   scenes: SceneQueue
   notices: Notice[]

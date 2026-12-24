@@ -8,7 +8,7 @@ import type { GameState, Intern, InternId, Point, StartKind } from './types.ts'
 
 const groundRooms = roomIds.filter((room): room is RoomId => room.startsWith('G'))
 const startPlaces: Record<InternId, Point> = {
-  nia: { x: 4, z: 9 }, celeste: { x: 17, z: 6 }, aaron: { x: 6.5, z: 19 }, marisol: { x: 21, z: 16 },
+  nia: { x: 4, z: 9 }, celeste: { x: 16.2, z: 6 }, aaron: { x: 6.5, z: 19 }, marisol: { x: 19.2, z: 16 },
 }
 const healPlaces: readonly Point[] = [{ x: 9.5, z: 14 }, { x: 24, z: 14 }, { x: 16, z: 10.5 }]
 
@@ -32,10 +32,11 @@ export function startState(seed: number, start: StartKind, random: Random): Game
   if (start === 'severely-injured' || start === 'before-warning-severe') Object.assign(nia, { health: 30, stamina: 0 })
   if (start === 'before-warning' || start === 'before-warning-severe') state.now = contractions[0].at - 2
   if (start === 'before-offer') {
-    state.pickups[0]!.takenBy = 'celeste'
+    Object.assign(state.pickups[0]!, { takenBy: 'celeste', seenTakenBy: ['marisol'] })
     celeste.carrying.push('heal')
     celeste.position = { x: 7, z: 9 }
     celeste.room = roomOf(celeste.position)
+    aaron.position = { x: 4, z: 14 }
   }
   if (start === 'last-three-active') aaron.outcome = 'incapacitated'
   return state
