@@ -1,3 +1,4 @@
+import { handOf } from '../items/inventory.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import { hasClearView } from '../simulation/perception.ts'
 import { direction, distance, dot } from '../simulation/points.ts'
@@ -52,9 +53,10 @@ export function stagger(world: World, intern: Intern, seconds: number): void {
 
 type Blow = Record<'damage' | 'stamina' | 'reach' | 'landsAfter' | 'seconds' | 'staggers', number>
 /** The numbers of an attack with whatever is in the hand. Anything that is not a melee weapon counts as a bare hand. */
-export function blowOf({ inHand }: Intern, heavy: boolean): Blow {
+export function blowOf(intern: Intern, heavy: boolean): Blow {
+  const hand = handOf(intern)
   const kind = heavy ? 'heavy' : 'light'
-  const weapon = inHand === 'stapler' || inHand === 'umbrella' ? combatRules.weapons[inHand][kind] : undefined
+  const weapon = hand === 'stapler' || hand === 'umbrella' ? combatRules.weapons[hand][kind] : undefined
   return { ...combatRules[kind], ...weapon }
 }
 

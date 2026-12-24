@@ -1,6 +1,7 @@
 import { roomIds, type RoomId } from '../office/office.ts'
 import { contractions } from '../lockout/schedule.ts'
 import { survivalSlots } from '../round/round.ts'
+import { layWeapons, stockShelves } from '../items/shelves.ts'
 import { emptySceneQueue } from '../story/missing-file.ts'
 import { roomOf } from './geometry.ts'
 import { pick, type Random } from './random.ts'
@@ -24,7 +25,8 @@ export function startState(seed: number, start: StartKind, random: Random): Game
   const state: GameState = {
     seed, now: 0, open: [...groundRooms], slots: survivalSlots,
     interns: { nia: newIntern('nia'), celeste: newIntern('celeste'), aaron: newIntern('aaron'), marisol: newIntern('marisol') },
-    pickups: [{ id: 'heal-1', item: 'heal', position: { ...pick(random, healPlaces) } }],
+    pickups: [{ id: 'heal-1', item: 'heal', position: { ...pick(random, healPlaces) } }, ...layWeapons(seed)],
+    shelves: stockShelves(seed),
     offer: { state: 'none', choices: [], missionActive: false },
     scenes: emptySceneQueue, notices: [], phase: 'playing',
   }

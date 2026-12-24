@@ -14,7 +14,7 @@ export const traceRules = {
   fadesAfter: 120,
 } as const
 
-type Thing = { id: string; kind: ThingKind; position: Point }
+type Thing = { id: string; kind: ThingKind; name?: string; position: Point }
 export const doorThing = (door: (typeof doors)[number]): Thing =>
   ({ id: `door ${door.id}`, kind: 'door', position: doorCentre(door) })
 export const things: readonly Thing[] = [
@@ -28,11 +28,11 @@ export function leaveTrace({ state, events }: World, { id, kind }: Pick<Thing, '
 }
 
 /** What the signs say. The rules decide this, so the screen never knows more than Nia does. */
-export function wordsFor(kind: ThingKind, secondsAgo?: number): string {
-  if (secondsAgo === undefined) return `No sign that anyone used this ${kind} lately.`
+export function wordsFor(name: string, secondsAgo?: number): string {
+  if (secondsAgo === undefined) return `No sign that anyone used this ${name} lately.`
   const age = secondsAgo >= 60 ? 'over a minute'
     : secondsAgo < 7.5 ? 'a few seconds' : `about ${Math.round(secondsAgo / 10) * 10} seconds`
-  return `Someone used this ${kind} ${age} ago.`
+  return `Someone used this ${name} ${age} ago.`
 }
 
 type Memory = {
@@ -56,7 +56,7 @@ function noticeUse(world: World, memory: Memory) {
     leaveTrace(world, { id: 'copier', kind: 'copier' }, state.copierRanBy)
 }
 
-function nearestThing({ interns: { nia }, open }: GameState): Thing | undefined {
+function nearestThing({ interns: { nia }, open, shelves = [] }: GameState): Thing | undefined {
   // The copier hides its own middle, so the view stops just short of the thing.
   const canStudy = ({ position }: Thing) => {
     const metres = distance(nia.position, position)
@@ -67,14 +67,15 @@ function nearestThing({ interns: { nia }, open }: GameState): Thing | undefined 
     }
     return hasClearView(nia.position, { position: edge, isQuiet: false }, open)
   }
-  return things.filter(canStudy).toSorted((left, right) =>
+  const supplies = shelves.map(({ id, name, position }): Thing => ({ id, kind: 'shelf', name, position }))
+  return [...things, ...supplies].filter(canStudy).toSorted((left, right) =>
     distance(nia.position, left.position) - distance(nia.position, right.position))[0]
 }
 
-function read({ traces, now }: GameState, { id, kind, position }: Thing): Reading {
+function read({ traces, now }: GameState, { id, kind, name = kind, position }: Thing): Reading {
   const usedAt = traces?.[id]
   const secondsAgo = usedAt === undefined || now - usedAt > traceRules.fadesAfter ? undefined : now - usedAt
-  return { thing: id, kind, position: { ...position }, secondsAgo, text: wordsFor(kind, secondsAgo) }
+  return { thing: id, kind, position: { ...position }, secondsAgo, text: wordsFor(name, secondsAgo) }
 }
 
 /** Nia's edge: beside a door, a shelf or the copier, she can tell how lately somebody used it, but not who. */

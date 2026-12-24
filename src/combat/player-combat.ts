@@ -1,3 +1,4 @@
+import { handOf } from '../items/inventory.ts'
 import { length } from '../simulation/points.ts'
 import type { Input, Intern } from '../simulation/types.ts'
 import { canAct, isKnockedOut, notify, type World } from '../simulation/world.ts'
@@ -46,7 +47,7 @@ function begin(world: World, nia: Intern, move: Move, input: Input) {
       return
     }
     // The same button raises a pistol.
-    if (nia.inHand === 'pistol') return
+    if (handOf(nia) === 'pistol') return
   }
   if (move === 'light' && nia.isAiming) return fire(world, nia)
   if (nia.stamina < stamina) {

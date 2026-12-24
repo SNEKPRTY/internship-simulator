@@ -1,8 +1,9 @@
+import { handOf, loseItem } from '../items/inventory.ts'
 import { endFor } from '../round/contest.ts'
 import { barriersFor } from '../simulation/geometry.ts'
 import { hasClearView } from '../simulation/perception.ts'
 import { add, dot, facingOf, scale, segmentTouches, subtract } from '../simulation/points.ts'
-import type { Intern, Pickup, Point } from '../simulation/types.ts'
+import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
 import { fighterOf, headingOf, interrupt, isBusy, stagger } from './fighters.ts'
 import { reportShot } from './reports.ts'
@@ -12,7 +13,7 @@ const { pistol } = combatRules
 
 /** Raise the pistol and face along `heading`. Call it every tick, because walking turns the body. */
 export function aim(world: World, intern: Intern, heading: Point): boolean {
-  if (intern.inHand !== 'pistol' || !canAct(intern) || intern.finishing || intern.healProgress !== undefined) return false
+  if (handOf(intern) !== 'pistol' || !canAct(intern) || intern.finishing || intern.healProgress !== undefined) return false
   if (isBusy(world, intern) && !intern.isAiming) return false
   intern.isAiming = true
   intern.facing = facingOf(heading)
@@ -79,7 +80,7 @@ function wound(world: World, shooter: Intern, target: Intern) {
 
 /** Start to load what fits. The rounds only move at the end. */
 export function reload(world: World, intern: Intern): boolean {
-  if (intern.inHand !== 'pistol' || !canAct(intern) || isBusy(world, intern) || intern.reloadingUntil !== undefined) return false
+  if (handOf(intern) !== 'pistol' || !canAct(intern) || isBusy(world, intern) || intern.reloadingUntil !== undefined) return false
   if (!intern.reserve || (intern.loaded ?? 0) >= pistol.capacity) return false
   interrupt(world, intern)
   intern.reloadingUntil = world.state.now + pistol.reloadSeconds
@@ -95,9 +96,9 @@ function stopReload(world: World, intern: Intern) {
 
 /** Carry on one intern's reload for one tick, and lower a pistol that has left the hand. */
 export function continueReload(world: World, intern: Intern): void {
-  if (intern.inHand !== 'pistol') lower(intern)
+  if (handOf(intern) !== 'pistol') lower(intern)
   if (intern.reloadingUntil === undefined) return
-  if (intern.inHand !== 'pistol' || intern.healProgress !== undefined || !canAct(intern)) return stopReload(world, intern)
+  if (handOf(intern) !== 'pistol' || intern.healProgress !== undefined || !canAct(intern)) return stopReload(world, intern)
   if (world.state.now < intern.reloadingUntil) return
   const moved = Math.min(pistol.capacity - (intern.loaded ?? 0), intern.reserve ?? 0)
   intern.loaded = (intern.loaded ?? 0) + moved
@@ -105,25 +106,7 @@ export function continueReload(world: World, intern: Intern): void {
   intern.reloadingUntil = undefined
   if (!intern.reserve) {
     intern.reserve = undefined
-    intern.carrying.splice(intern.carrying.indexOf('ammo'), 1)
+    loseItem(intern, 'ammo')
   }
   world.events.emit('reload', { intern: intern.id, stage: 'finished' })
-}
-
-/** Move the rounds with a pistol or a box of ammo that somebody takes. */
-export function takeRounds(intern: Intern, { item, rounds = 0 }: Pickup): void {
-  if (item === 'pistol') intern.loaded = rounds
-  if (item === 'ammo') intern.reserve = (intern.reserve ?? 0) + rounds
-}
-
-/** Move the rounds back into what somebody puts down. */
-export function leaveRounds(intern: Intern, pickup: Pickup): void {
-  if (pickup.item === 'pistol') {
-    pickup.rounds = intern.loaded ?? 0
-    intern.loaded = undefined
-  }
-  if (pickup.item === 'ammo') {
-    pickup.rounds = intern.reserve ?? 0
-    intern.reserve = undefined
-  }
 }

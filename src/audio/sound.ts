@@ -114,7 +114,14 @@ export class Sound {
         if (stage === 'finished') from('healDone', intern)
       },
       pickup: ({ intern }) => from('pickup', intern),
-      diversion: ({ position }) => this.#playAt('copier', position),
+      // One recording covers the whole time a radio plays, so its later sounds only matter to rivals.
+      diversion: ({ position, from: source }) => {
+        const radio = source === 'radio' && state.radios?.find(each => distance(each.position, position) < 0.01)
+        if (source !== 'radio') this.#playAt('copier', position)
+        else if (radio && radio.sounds <= 1) this.#playAt('radio', position)
+      },
+      drop: ({ intern }) => from('pickup', intern, 0.7),
+      search: ({ intern, stage }) => stage === 'started' && from('pickup', intern, 0.6),
       warning: () => this.#announce('paWarning'),
       seal: ({ rooms }) => {
         for (const door of doors)

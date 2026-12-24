@@ -1,5 +1,8 @@
 import { beginFinisher, combatRules, evade, finishingOf, headingOf, isBusy, strike } from '../combat/combat.ts'
 import { canNoticeExit, claimExit, exitRules } from '../exits/exits.ts'
+import { loseItem, takeItem } from '../items/inventory.ts'
+import { itemRules } from '../items/rules.ts'
+import { searchShelf, stopSearch } from '../items/shelves.ts'
 import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
@@ -23,6 +26,8 @@ const actRules = {
   reach: 1,
   /** Nobody grabs supplies while everyone is still getting up, so a pickup can be raced for and seen. */
   suppliesAfter: 12,
+  /** How often they look through a shelf before they leave a room. */
+  searchShare: 0.5,
   /** A lost target is assumed to have kept walking for about this far. */
   lineWithin: 14,
   /** Footsteps are common, so a rival rarely says anything about them. */
@@ -162,7 +167,7 @@ function useHeal(turn: Turn, focus: Focus | undefined, isHurtNow: boolean): bool
   stand(world, rival, seconds)
   if (rival.healProgress < 1) return true
   rival.healProgress = undefined
-  rival.carrying.splice(rival.carrying.indexOf('heal'), 1)
+  loseItem(rival, 'heal')
   rival.health = Math.min(100, rival.health + playerRules.healAmount)
   world.events.emit('heal', { intern: rival.id, stage: 'finished' })
   return true
@@ -232,14 +237,15 @@ function avoid(turn: Turn, focus: Focus | undefined): boolean {
 function fetchHeal(turn: Turn): boolean {
   const { world, rival, mind, temperament, seconds } = turn
   const { state } = world
-  for (const { id, position, takenBy } of state.pickups) {
+  for (const { id, item, position, takenBy } of state.pickups) {
+    if (item !== 'heal') continue
     if (distance(rival.position, position) > actRules.seesHealsWithin) continue
     if (!canSee(rival.position, headingOf(rival.facing), { position, isQuiet: true }, state.open)) continue
     if (takenBy) mind.heals.delete(id)
     else mind.heals.set(id, position)
   }
   mind.isFetching = false
-  if (state.now < actRules.suppliesAfter || rival.carrying.length || rival.health >= temperament.wantsHealBelow) return false
+  if (state.now < actRules.suppliesAfter || rival.carrying.includes('heal') || rival.carrying.length >= itemRules.slots || rival.health >= temperament.wantsHealBelow) return false
   for (const [id, position] of mind.heals) {
     const step = goTo(world, rival, mind, position, 'walk', seconds, actRules.reach)
     if (step === 'moving') {
@@ -249,9 +255,7 @@ function fetchHeal(turn: Turn): boolean {
     mind.heals.delete(id)
     const pickup = state.pickups.find(each => each.id === id)
     if (!pickup || pickup.takenBy || distance(rival.position, position) > playerRules.reach) return true
-    pickup.takenBy = rival.id
-    rival.carrying.push(pickup.item)
-    world.events.emit('pickup', { intern: rival.id, pickup: id })
+    takeItem(world, rival, pickup)
     const { nia } = state.interns
     if (canAct(nia) && canSee(nia.position, headingOf(nia.facing), { position: rival.position, isQuiet: false }, state.open))
       notify(world, { kind: 'status', text: `${rival.id[0]!.toUpperCase()}${rival.id.slice(1)} took the heal.`, position: { ...position } })
@@ -289,6 +293,27 @@ function checkLead(turn: Turn): boolean {
   if (now < (lead.restsUntil ?? 0)) glance(turn)
   else lead.spot = spotNear(world, lead.at, rival.room, 5)
   return true
+}
+
+/** Look through a shelf they came across. What they find lies in the open, and `fetchHeal` decides who takes it. */
+function searchSupplies(turn: Turn): boolean {
+  const { world, rival, mind, seconds } = turn
+  const { shelf } = mind
+  if (!shelf) return false
+  const step = shelf.room === rival.room && !shelf.checkedBy.includes(rival.id)
+    ? goTo(world, rival, mind, shelf.position, 'walk', seconds, actRules.reach) : 'blocked'
+  if (step === 'moving') return true
+  if (step === 'blocked' || searchShelf(world, rival, shelf, seconds)) mind.shelf = undefined
+  return step === 'there'
+}
+
+/** Somebody with a free slot sometimes checks the nearest shelf before they move on. */
+function chooseShelf({ world, rival, mind }: Turn) {
+  const { shelves = [], pocket, now } = world.state
+  if (now < actRules.suppliesAfter || pocket || rival.carrying.length >= itemRules.slots) return
+  const [nearest] = shelves.filter(({ room, checkedBy }) => room === rival.room && !checkedBy.includes(rival.id))
+    .toSorted((left, right) => distance(left.position, rival.position) - distance(right.position, rival.position))
+  if (nearest && world.random() < actRules.searchShare) mind.shelf = nearest
 }
 
 /** The story sends somebody somewhere. They wait there until it sends them on. */
@@ -347,7 +372,9 @@ function stroll(turn: Turn) {
     plan.staysUntil = now + shortest + world.random() * (longest - shortest)
   }
   glance(turn)
-  if (now >= plan.staysUntil) mind.stroll = undefined
+  if (now < plan.staysUntil) return
+  mind.stroll = undefined
+  chooseShelf(turn)
 }
 
 function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isHurtNow: boolean) {
@@ -365,7 +392,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (avoid(turn, focus)) return
   if (fetchHeal(turn) || checkLead(turn) || runErrand(turn)) return
   if (focus?.stance === 'follow' && shadow(turn, focus)) return
-  if (!leave(turn, false)) stroll(turn)
+  if (!leave(turn, false) && !searchSupplies(turn)) stroll(turn)
 }
 
 /** Rivals perceive, decide and move. Blows and finishers then play out in combat. */
@@ -390,6 +417,9 @@ export const stepRivals: System = (world, _input, seconds) => {
     const focus = notice(turn, before, hear(world, rival, mind, noises))
     const isHurtNow = rival.health < mind.healthBefore
     mind.healthBefore = rival.health
+    const searched = rival.searchProgress
     act(turn, focus, swings, isHurtNow)
+    // Anything more urgent leaves the shelf as it was.
+    if (mind.shelf && searched !== undefined && rival.searchProgress === searched) stopSearch(world, rival, mind.shelf)
   }
 }

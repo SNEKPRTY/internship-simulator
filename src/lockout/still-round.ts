@@ -1,5 +1,6 @@
 import mitt from 'mitt'
 import { stepExits } from '../exits/exits.ts'
+import { stepItems } from '../items/items.ts'
 import { stepPlayer } from '../player/player.ts'
 import { seededRandom } from '../simulation/random.ts'
 import { decidePhase } from '../simulation/simulation.ts'
@@ -17,7 +18,7 @@ export const createStillRound: CreateSimulation = (seed, start) => {
     events: world.events,
     step(input) {
       if (world.state.phase !== 'playing') return
-      for (const step of [stepPlayer, stepExits, stepLockout]) step(world, input, tickSeconds)
+      for (const step of [stepPlayer, stepItems, stepExits, stepLockout]) step(world, input, tickSeconds)
       decidePhase(world.state)
     },
   }

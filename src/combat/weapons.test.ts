@@ -14,6 +14,8 @@ const north: Point = { x: 0, z: 1 }
 
 const put = (intern: Intern, position: Point, facing = 0) => Object.assign(intern, { position, facing, room: roomOf(position) })
 
+const holding = (item: Item | undefined) => ({ carrying: item ? [item] : [], inHand: item }) as unknown as Intern
+
 /** Nia faces Celeste in the lobby with something in her hand. Nobody else is near. */
 function armed(item: Item | undefined, gap = 5) {
   const random = seededRandom(7)
@@ -51,14 +53,14 @@ test('the stapler follows up sooner, and the umbrella reaches further but recove
   expect(secondsFor('stapler')).toBeLessThan(secondsFor(undefined))
   expect(secondsFor('umbrella')).toBeGreaterThan(secondsFor(undefined))
   for (const heavy of [false, true]) {
-    const [bare, stapler, umbrella] = [undefined, 'stapler', 'umbrella'].map(item => blowOf({ inHand: item } as Intern, heavy))
+    const [bare, stapler, umbrella] = ([undefined, 'stapler', 'umbrella'] as const).map(item => blowOf(holding(item), heavy))
     expect(stapler!.reach).toBeLessThan(bare!.reach)
     expect(umbrella!.reach).toBeGreaterThan(bare!.reach)
   }
 })
 
 test('the umbrella hits somebody that a bare hand cannot reach', () => {
-  for (const [item, health] of [[undefined, 100], ['umbrella', 100 - blowOf({ inHand: 'umbrella' } as Intern, false).damage]] as const) {
+  for (const [item, health] of [[undefined, 100], ['umbrella', 100 - blowOf(holding('umbrella'), false).damage]] as const) {
     const { tap, run, celeste } = armed(item, light.reach + 0.4)
     tap({ attack: true })
     run(1)
@@ -67,7 +69,7 @@ test('the umbrella hits somebody that a bare hand cannot reach', () => {
 })
 
 test('a weapon that is carried but not in the hand changes nothing', () => {
-  expect(blowOf({ carrying: ['umbrella'] } as unknown as Intern, false)).toEqual(blowOf({ carrying: [] } as unknown as Intern, false))
+  expect(blowOf({ ...holding('heal'), carrying: ['umbrella', 'heal'] }, false)).toEqual(blowOf(holding(undefined), false))
 })
 
 test('aiming turns Nia to where the camera looks and slows her down', () => {
@@ -189,7 +191,7 @@ test('a hit, an evade or a heal stops a reload and leaves the rounds as they wer
     ({ world, celeste, run }) => { strike(world, celeste, false); run(light.landsAfter + 0.1) },
     ({ world, nia }) => evade(world, nia, { x: -1, z: 0 }),
     ({ tap }) => tap({ heal: true }),
-    ({ nia, tap }) => { nia.inHand = undefined; tap() },
+    ({ nia, tap }) => { nia.inHand = 'heal'; tap() },
   ]
   for (const stop of stops) {
     const scene = armed('pistol', 1.2)

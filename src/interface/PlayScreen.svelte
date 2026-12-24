@@ -4,6 +4,7 @@
   import { bearing } from './hud.ts'
   import OfferPanel from './OfferPanel.svelte'
   import type { Session } from './session.svelte.ts'
+  import Slots from './Slots.svelte'
   import TouchControls from './TouchControls.svelte'
   import Warning from './Warning.svelte'
 
@@ -15,6 +16,7 @@
     if (!session.learned.moved) return device === 'touch' ? 'Drag on the left to walk. Drag on the right to look.'
       : `${nameOf('move', device)} to walk. ${nameOf('look', device)} to look.`
     if (hud.health < 100 && hud.heals && hud.healProgress === undefined) return device === 'touch' ? 'Hold the Heal button to use your heal.' : `Hold ${nameOf('heal', device)} to use your heal.`
+    if (hud.hasRadio && !session.learned.radio) return device === 'touch' ? 'Tap Radio to slide it ahead. Its sound draws others.' : `${nameOf('place', device)} slides your radio ahead. Its sound draws others.`
     if (!session.learned.quiet && session.playedFor < 45) return `${verb} ${nameOf('quiet', device)} to move quietly.`
     return undefined
   })
@@ -40,8 +42,8 @@
       <p class="counts">
         <span><b>{hud.internsLeft}</b> {hud.internsLeft === 1 ? 'intern' : 'interns'} left</span>
         <span><b>{hud.placesLeft}</b> {hud.placesLeft === 1 ? 'offer' : 'offers'} open</span>
-        {#if hud.heals}<span><b>{hud.heals}</b> {hud.heals === 1 ? 'heal' : 'heals'}</span>{/if}
       </p>
+      <Slots {session} slots={hud.slots} />
       {#if hud.isWatched && !hud.offer}
         <p class="seen">
           <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9C7 0 21 0 27 9C21 18 7 18 1 9Z" /><circle cx="14" cy="9" r="4.5" /></svg>
@@ -71,6 +73,8 @@
         <p class="out" role="status">Knocked out. You wake in {Math.ceil(hud.knockedOutFor)}.</p>
       {:else if hud.healProgress !== undefined}
         <div class="healing" role="status">Healing. Keep holding.<i><i style:width="{hud.healProgress * 100}%"></i></i></div>
+      {:else if hud.searchProgress !== undefined}
+        <div class="healing" role="status">Searching. Keep holding.<i><i style:width="{hud.searchProgress * 100}%"></i></i></div>
       {:else if hud.prompt}
         <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{hud.prompt.text}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}

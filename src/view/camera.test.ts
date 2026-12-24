@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PerspectiveCamera } from 'three/webgpu'
+import { combatRules } from '../combat/rules.ts'
 import { barriersFor, keepClear, solids, walls } from '../simulation/geometry.ts'
 import { seededRandom } from '../simulation/random.ts'
 import { createSimulation } from '../simulation/simulation.ts'
@@ -10,13 +11,15 @@ test('the camera never enters a wall or furniture', () => {
   const barriers = barriersFor(state.open)
   const random = seededRandom(9)
   const camera = new PerspectiveCamera()
+  const { nia } = state.interns
   const boxes = [...walls.map(bounds => ({ bounds, height: 9 })), ...solids]
   for (let pose = 0; pose < 4000; pose++) {
     const place = keepClear({ x: random() * 26, z: random() * 24 }, barriers)
     const isStanding = barriers.standing.every(box =>
       Math.hypot(Math.max(box.minX - place.x, 0, place.x - box.maxX), Math.max(box.minZ - place.z, 0, place.z - box.maxZ)) > 0.34)
     if (!isStanding) continue
-    state.interns.nia.position = place
+    nia.position = place
+    nia.isAiming = pose % 2 === 1
     openFollowCamera(camera)(state, { yaw: random() * 7, pitch: random() * 1.2 - 0.6, lessMotion: false }, 0)
     const { x, y, z } = camera.position
     const inside = boxes.filter(({ bounds, height }) =>
@@ -44,4 +47,38 @@ test('walking along a wall with a restless mouse does not throw the camera about
       }
     }
   expect(jumps / frames).toBeLessThan(0.004)
+})
+
+test('aiming brings the camera in smoothly, beside the shoulder that shots leave from', () => {
+  const { state } = createSimulation(1, 'normal')
+  const { nia } = state.interns
+  nia.position = { x: 8, z: 21 }
+  const camera = new PerspectiveCamera()
+  const follow = openFollowCamera(camera)
+  const look = { yaw: Math.PI / 2, pitch: 0, lessMotion: false }
+  const back = () => nia.position.x - camera.position.x
+  follow(state, look, 1 / 60)
+  const far = back()
+  nia.isAiming = true
+  follow(state, look, 1 / 60)
+  expect(back()).toBeGreaterThan(far * 0.8)
+  for (let frame = 0; frame < 90; frame++) follow(state, look, 1 / 60)
+  expect(back()).toBeLessThan(1.7)
+  expect(camera.position.z - nia.position.z).toBeCloseTo(combatRules.pistol.shoulder)
+  nia.isAiming = false
+  for (let frame = 0; frame < 90; frame++) follow(state, look, 1 / 60)
+  expect(back()).toBeCloseTo(far, 1)
+})
+
+test('with less motion, aiming leaves the camera where it is', () => {
+  const { state } = createSimulation(1, 'normal')
+  state.interns.nia.position = { x: 8, z: 21 }
+  const camera = new PerspectiveCamera()
+  const follow = openFollowCamera(camera)
+  const look = { yaw: Math.PI / 2, pitch: 0, lessMotion: true }
+  follow(state, look, 1 / 60)
+  const before = camera.position.clone()
+  state.interns.nia.isAiming = true
+  for (let frame = 0; frame < 60; frame++) follow(state, look, 1 / 60)
+  expect(camera.position.distanceTo(before)).toBeLessThan(0.01)
 })

@@ -43,3 +43,28 @@ test('the stick walks where the camera looks and never faster than full speed', 
   expect(toWorld(0, 1, Math.PI / 2).x).toBeCloseTo(1)
   expect(Math.hypot(...Object.values(toWorld(1, 1, 0.7)))).toBeCloseTo(1)
 })
+
+test('item buttons reach the rules once for each press', () => {
+  const controls = playing()
+  for (const action of ['next', 'drop', 'place'] as const) controls.press(action, 'key')
+  expect(controls.take()).toMatchObject({ next: true, drop: true, place: true })
+  expect(controls.take()).toMatchObject({ next: false, drop: false, place: false })
+})
+
+test('holding heavy attack aims where the camera looks, and letting go stops', () => {
+  const controls = playing()
+  expect(controls.take().aim).toBeUndefined()
+  controls.yaw = Math.PI / 2
+  controls.press('heavy', 'mouse-2')
+  controls.take()
+  expect(controls.take().aim!.x).toBeCloseTo(1)
+  controls.release('heavy', 'mouse-2')
+  expect(controls.take().aim).toBeUndefined()
+})
+
+test('reload reaches the rules once for each press', () => {
+  const controls = playing()
+  controls.press('reload', 'KeyR')
+  expect(controls.take().reload).toBe(true)
+  expect(controls.take().reload).toBe(false)
+})
