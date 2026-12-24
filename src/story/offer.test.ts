@@ -54,7 +54,7 @@ test.each([['through the mission', throughMission, true], ['without the mission'
   'the same offer plays the same memory once %s', (_name, begin, isMission) => {
     const simulation = begin()
     expect(simulation.state.offer.missionActive).toBe(isMission)
-    expect(simulation.state.offer.terms).toMatchObject({ offeredBy: 'celeste', accused: 'aaron', sawAccusedLeave: true })
+    expect(simulation.state.offer.terms).toMatchObject({ offeredBy: 'celeste', accused: 'aaron', sawAccusedLeave: false })
     runUntil(simulation, isPlaying(simulation))
     finishMemory(simulation)
     expect(simulation.state.scenes.played).toEqual([missingFile])
@@ -130,7 +130,7 @@ test('an honest account costs the heal and earns trust', () => {
   const simulation = throughMission()
   const { nia, celeste, aaron } = simulation.state.interns
   choose(simulation, 'limited-account')
-  expect(texts(simulation)).toContain("Nia: I saw Aaron leave. I didn't see Aaron take anything.")
+  expect(texts(simulation)).toContain("Nia: I didn't see Aaron take anything.")
   expect(texts(simulation)).toContain('A Heal for Your Word: You gave your own account.')
   expect([nia.carrying, celeste.carrying]).toEqual([[], ['heal']])
   wait(simulation, 1)
@@ -228,4 +228,33 @@ function playWithWitness() {
 }
 test('the same choices always give the same round', () => {
   expect(playWithWitness()).toBe(playWithWitness())
+})
+
+test('Nia only says that somebody left after watching them walk out', () => {
+  const simulation = nearOffer()
+  put(simulation, 'aaron', { x: 4, z: 11 })
+  step(simulation)
+  put(simulation, 'aaron', { x: 4, z: 13 })
+  runUntil(simulation, isOpen(simulation), { action: true })
+  expect(simulation.state.offer.terms!.sawAccusedLeave).toBe(true)
+  choose(simulation, 'limited-account')
+  expect(texts(simulation)).toContain("Nia: I saw Aaron leave. I didn't see Aaron take anything.")
+})
+
+test('no heal changes hands through a wall', () => {
+  const simulation = throughMission()
+  put(simulation, 'nia', { x: 7, z: 13 })
+  choose(simulation, 'back-accusation')
+  expect(simulation.state.offer.choice).toBe('walk-away')
+  expect(simulation.state.interns.nia.carrying).toEqual([])
+})
+
+test('Celeste does not call when nobody is left to blame', () => {
+  const simulation = nearOffer()
+  const { aaron, marisol } = simulation.state.interns
+  aaron.outcome = 'dead'
+  marisol.outcome = 'escaped'
+  wait(simulation, 3)
+  expect(texts(simulation).some(text => text.startsWith('Celeste:'))).toBe(false)
+  expect(simulation.state.prompt).toBeUndefined()
 })

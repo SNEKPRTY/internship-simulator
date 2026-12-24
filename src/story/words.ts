@@ -14,7 +14,7 @@ export type OfferWords = {
 export function honestAccount(terms: OfferTerms, sawTheft: boolean): string {
   if (sawTheft) return `I saw ${nameOfIntern[terms.offeredBy]} take it.`
   const accused = nameOfIntern[terms.accused]
-  return terms.sawAccusedLeave ? `I saw ${accused} leave. I didn't see ${accused} take anything.` : "I didn't see anyone take it."
+  return terms.sawAccusedLeave ? `I saw ${accused} leave. I didn't see ${accused} take anything.` : `I didn't see ${accused} take anything.`
 }
 
 const sawTheft = (state: GameState, { offeredBy }: OfferTerms) =>
@@ -32,7 +32,7 @@ export function describeOffer(state: GameState): OfferWords | undefined {
     'back-accusation': { label: `Say you saw ${accused} take it`, effect: `You get the heal. ${accused} may blame you.` },
     'limited-account': {
       label: sawTheft(state, terms) ? `Say you saw ${offerer} take it`
-        : terms.sawAccusedLeave ? `Say you only saw ${accused} leave` : 'Say you saw nobody take it',
+        : terms.sawAccusedLeave ? `Say you only saw ${accused} leave` : `Say you did not see ${accused} take it`,
       effect: terms.witnessHasSpoken ? `${offerer} gives in. You get the heal.` : `${offerer} keeps the heal. ${accused} may trust you.`,
     },
     'ask-witness': { label: 'Ask who else saw it', effect: 'This takes time. Somebody may come.' },

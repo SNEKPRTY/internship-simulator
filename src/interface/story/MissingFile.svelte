@@ -26,7 +26,9 @@
     await tick()
     const current = document.activeElement
     if (current instanceof HTMLElement && desk?.contains(current) && !current.matches(':disabled')) return
-    desk?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+    const first = desk?.querySelector<HTMLElement>('button:not(:disabled)')
+    first?.focus({ preventScroll: true })
+    first?.scrollIntoView({ block: 'nearest' })
   }
   function change(next: Memory) {
     memory = next
@@ -43,7 +45,7 @@
     </div>
   </header>
 
-  <p class="task">{task}</p>
+  <p class="task" aria-live="polite">{task}</p>
 
   <div class="desk" bind:this={desk}>
     {#if memory.step === 'log'}
@@ -105,7 +107,7 @@
     {:else}
       <div class="sheet">
         <h3>Priya</h3>
-        <p>“{memory.reply}”</p>
+        <p role="status">“{memory.reply}”</p>
         <button class="act" onclick={onfinish}>Back to the office</button>
       </div>
     {/if}
@@ -114,10 +116,9 @@
   <div class="voices">
     {#if memory.step === 'log' || memory.step === 'cause'}
       <p class="message"><strong>Manager</strong> I want to close this tonight. Give me a name.</p>
-    {:else if memory.step === 'accept'}
-      <p class="message"><strong>Manager</strong> {memory.reply}</p>
     {/if}
     <div aria-live="polite">
+      {#if memory.step === 'accept'}<p class="message"><strong>Manager</strong> {memory.reply}</p>{/if}
       {#if memory.reply && memory.step !== 'accept' && memory.step !== 'done'}
         {#key memory.reply}<p class="thought">{memory.reply}</p>{/key}
       {/if}
@@ -206,7 +207,7 @@
   .memory:not(.still) :is(.thought, .message) { animation: arrive 0.25s ease-out; }
   @keyframes arrive { from { opacity: 0; translate: 0 0.4em; } }
 
-  @media (max-width: 46rem) {
+  @media (max-width: 46rem) and (not ((max-height: 30rem) and (orientation: landscape))) {
     .memory { grid-template: auto auto auto auto 1fr / minmax(0, 1fr); grid-template-areas: 'title' 'task' 'voices' 'desk' 'foot'; }
     .voices { gap: 0.6em; }
     /* The desk must not jump under a thumb when a thought appears. */
@@ -219,14 +220,14 @@
   }
 
   /* A phone on its side: one line for the title, and four pages in a row. */
-  @media (max-height: 30rem) and (min-width: 46.01rem) {
+  @media (max-height: 30rem) and (orientation: landscape) {
     .memory { font-size: 0.9rem; gap: 0.6em 1.5em; padding: 0.8em 1.2em; grid-template-columns: minmax(0, 2fr) minmax(12em, 1fr); }
     header > div { display: flex; gap: 1em; align-items: baseline; }
     h2 { font-size: 1.4em; }
     .sheet { gap: 0.5em; padding: 0.8em 1em; }
     .row { padding-block: 0.2em; }
     .pages { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8em; }
-    .page { padding: 0.7em; }
+    .page { aspect-ratio: auto; min-height: 11em; padding: 0.7em; overflow: hidden; }
     .options { grid-template-columns: repeat(3, 1fr); }
     .phone { margin-top: 0.5em; }
     footer { grid-area: title; justify-self: end; }
