@@ -399,6 +399,9 @@ function runErrand({ world, rival, mind, seconds }: Turn): boolean {
   return step !== 'blocked'
 }
 
+/** Whoever waits for Nia's answer does not wander off after a noise. */
+const isMakingOffer = ({ world: { state: { offer } }, rival }: Turn) => offer.state === 'open' && offer.terms?.offeredBy === rival.id
+
 function glance({ world, rival, mind, seconds }: Turn) {
   const { now } = world.state
   if (!mind.glance || now >= mind.glance.until) {
@@ -465,6 +468,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (escape(turn)) return
   if (focus?.stance === 'fight' && fight(turn, focus)) return
   if (avoid(turn, focus)) return
+  if (isMakingOffer(turn) && runErrand(turn)) return
   if (rob(turn) || fetchHeal(turn) || checkLead(turn) || runErrand(turn)) return
   if (focus?.stance === 'follow' && shadow(turn, focus)) return
   if (!leave(turn, false) && !searchSupplies(turn)) stroll(turn)

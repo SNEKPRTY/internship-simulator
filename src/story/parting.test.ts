@@ -22,6 +22,15 @@ test('the truth is remembered warmly', () => {
   expect(partingWith(afterOffer('limited-account', { aaron: 'trusts' }), 'aaron', false).isWarm).toBe(true)
 })
 
+test('Aaron remembers who came to say so, and who found a partner', () => {
+  const lines = (['told', 'partnered'] as const).map(accused => {
+    const state = afterOffer('walk-away', { aaron: 'trusts' })
+    state.offer.accused = accused
+    return partingWith(state, 'aaron', false).line
+  })
+  expect(lines).toEqual(['You came and told me. Nobody else did.', 'You found me somebody to stand with. I won’t forget it.'])
+})
+
 test('each way of parting has its own line', () => {
   const lines = [
     partingWith(afterOffer('back-accusation'), 'celeste', false),

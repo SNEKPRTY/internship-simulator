@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu'
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { copierPosition, rooms } from '../../simulation/geometry.ts'
 import type { HiddenExit, Point } from '../../simulation/types.ts'
 import type { ViewPart } from '../view.ts'
+import { makePouch } from './pouch.ts'
 
 /** The wall a hidden exit opens in, and the way its panel faces. */
 export function nearestWall({ x, z }: Point): { position: Point; turn: number } {
@@ -18,19 +18,7 @@ export function nearestWall({ x, z }: Point): { position: Point; turn: number } 
 }
 
 function makeHeal() {
-  const pouch = new THREE.Group()
-  const part = (colour: number, size: [number, number, number], [x, y, z]: [number, number, number], round = 0.004) => {
-    const mesh = new THREE.Mesh(
-      new RoundedBoxGeometry(...size, 3, round), new THREE.MeshStandardMaterial({ color: colour, roughness: 0.9 }))
-    mesh.position.set(x, y, z)
-    pouch.add(mesh)
-  }
-  // The soft grey canvas pouch from the props sheet: a faded red band, and a zip over the top with a hanging pull.
-  part(0x9b9184, [0.34, 0.2, 0.15], [0, 0.1, 0], 0.035)
-  part(0x9a4038, [0.344, 0.05, 0.154], [0, 0.1, 0], 0.024)
-  part(0x26282a, [0.31, 0.012, 0.022], [-0.01, 0.2, 0])
-  part(0x26282a, [0.012, 0.07, 0.022], [-0.171, 0.155, 0])
-  part(0x4b4f50, [0.012, 0.06, 0.018], [-0.178, 0.095, 0.004])
+  const pouch = makePouch()
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.3, 0.34, 32),
     new THREE.MeshBasicMaterial({ color: 0xf3e2b8, transparent: true, opacity: 0.55, depthWrite: false }))
