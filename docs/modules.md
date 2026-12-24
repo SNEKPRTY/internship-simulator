@@ -29,6 +29,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 - Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.
 - Find routes with `findPath`. Test sight and hearing with `canSee` and `canHear` in `perception.ts`.
 - End somebody's round only with `endFor` in `src/round/contest.ts`. It settles places and releases once.
+- Gas reaches an intern when `isInGas` in `src/lockout/pocket.ts` says so: in a sealed room, or outside the last safe pocket.
 - Call `notify` for anything the player must be able to read. Emit an event for anything only sound or animation needs. The list is `GameEvents`.
 
 ## View

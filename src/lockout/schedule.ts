@@ -2,10 +2,11 @@ import { advanceContest } from '../round/contest.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
 import { activeInterns, notify, type System } from '../simulation/world.ts'
 import { issueWarning } from './lockout.ts'
+import { stepPocket } from './pocket.ts'
 
 /**
  * Seconds behind the warning lead. The longest way out of any ground-floor room takes a severely injured
- * intern with no stamina 9 seconds to walk or 15 to cross quietly. The tests walk every room.
+ * intern with no stamina under 8 seconds to walk or 14 to cross quietly. The tests walk every room.
  */
 export const warningRules = {
   secondsToNotice: 8,
@@ -36,7 +37,7 @@ export const stepLockout: System = (world, _input, seconds) => {
     world.events.emit('warning', { rooms: closing })
   }
   const { warning, now } = state
-  advanceContest(world, seconds)
+  advanceContest(world, seconds, stepPocket(world, seconds))
   if (warning) {
     const finalCallAt = warning.sealsAt - warningRules.finalCall
     if (now < finalCallAt && state.now >= finalCallAt)

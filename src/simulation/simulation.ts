@@ -1,6 +1,7 @@
 import mitt from 'mitt'
 import { stepCombat } from '../combat/combat.ts'
 import { stepExits } from '../exits/exits.ts'
+import { isInGas } from '../lockout/pocket.ts'
 import { stepLockout } from '../lockout/schedule.ts'
 import { stepPlayer } from '../player/player.ts'
 import { stepRivals } from '../rivals/rivals.ts'
@@ -19,7 +20,7 @@ function decidePhase(state: GameState) {
   if (nia.outcome === 'released' || nia.outcome === 'escaped') state.phase = 'won'
   else if (nia.outcome || state.slots === 0) {
     state.phase = 'lost'
-    state.lostTo = !nia.outcome ? 'no places left' : state.open.includes(nia.room) ? 'fight' : 'gas'
+    state.lostTo = !nia.outcome ? 'no places left' : isInGas(state, nia) ? 'gas' : 'fight'
   }
 }
 
