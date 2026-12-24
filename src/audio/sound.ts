@@ -121,7 +121,18 @@ export class Sound {
         this.#playAt(cue, position, stepGain[gait], intern, stepsHeardWithin({ ...walker, gait }))
       },
       swing: ({ intern, heavy }) => from(heavy ? 'swingHeavy' : 'swingLight', intern),
-      hit: ({ intern, damage }) => from(damage >= 20 ? 'hitHeavy' : 'hitLight', intern),
+      hit: ({ intern, by, damage }) => {
+        const weapon = state.interns[by].inHand
+        if (weapon === 'stapler') from('hitStapler', intern)
+        else if (weapon === 'umbrella') from('hitUmbrella', intern)
+        else from(damage >= 20 ? 'hitHeavy' : 'hitLight', intern)
+      },
+      shot: ({ intern }) => from('gunshot', intern),
+      empty: ({ intern }) => from('gunEmpty', intern),
+      reload: ({ intern, stage }) => {
+        if (stage === 'started') from('gunReload', intern)
+        if (stage === 'stopped') this.#engine.stop('gunReload', intern)
+      },
       evade: ({ intern }) => from('evade', intern),
       finisher: ({ intern, kind, done }) => {
         // The quiet way sounds while it happens. The loud way sounds when it lands.
