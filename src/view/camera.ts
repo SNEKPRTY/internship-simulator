@@ -1,5 +1,6 @@
 import type { PerspectiveCamera } from 'three/webgpu'
 import { barriersFor, sightBlockingHeight } from '../simulation/geometry.ts'
+import { hasClearView } from '../simulation/perception.ts'
 import { dot, length, segmentTouches, subtract, type Bounds } from '../simulation/points.ts'
 import type { GameState, InternId, Point } from '../simulation/types.ts'
 import type { Pose } from './figures/pose.ts'
@@ -98,9 +99,12 @@ function followCamera(
     const gap = subtract(them, position)
     return id !== 'nia' && !outcome && knockedOutUntil === undefined
       && length(gap) < faceToFace.within && dot(gap, ahead) > length(gap) * 0.7
+      // The camera must not give away somebody whom Nia cannot see.
+      && hasClearView(position, { position: them, isQuiet: true }, state)
   })
   // The shoulder that leaves the longest way back wins, so a door edge moves the camera across before it blocks it.
-  const widest = furthest(isFacingSomebody ? faceToFace.aside : overShoulder, share => isClear(0, share, comfort))
+  const room = furthest(faceToFace.aside, share => isClear(0, share, comfort))
+  const widest = Math.min(room, isFacingSomebody ? faceToFace.aside : overShoulder)
   const reachAt = (aside: number) => {
     const metres = furthest(followMetres, share => isClear(share, aside, comfort))
     return metres >= tight ? metres : Math.max(metres, Math.min(tight, furthest(followMetres, share => isClear(share, aside, touching))))
@@ -113,7 +117,7 @@ function followCamera(
 
   let { aside, metres } = wanted
   if (before) {
-    aside = Math.min(widest, mix(before.aside, wanted.aside, 1 - Math.exp(-asideRate * seconds)))
+    aside = Math.min(room, mix(before.aside, wanted.aside, 1 - Math.exp(-asideRate * seconds)))
     const wantedHere = reachAt(aside)
     metres = wantedHere < before.metres
       ? Math.max(wantedHere, before.metres - inMetresPerSecond * seconds)
@@ -123,7 +127,9 @@ function followCamera(
   }
 
   const near = Math.max(0, 1 - metres / closeUp)
-  const place = at(metres, aside * (1 - near))
+  // Up close the camera swings in behind Nia, which is a line of its own to keep out of the walls.
+  const swung = aside * (1 - near)
+  const place = at(isClear(metres, swung, touching) ? metres : furthest(metres, share => isClear(share, swung, touching)), swung)
   const height = mix(heightAt(metres), highest, near)
   // The look tilts down further than asked when Nia's head would leave the bottom of the picture.
   const downToHead = Math.atan2(height - browHeight, Math.max(metres * flat, 0.05))
