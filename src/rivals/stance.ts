@@ -11,9 +11,11 @@ export type Stance = 'fight' | 'avoid' | 'follow' | 'ignore'
 const stanceRules = {
   /** An opportunist strikes at this advantage or more. */
   edgeWanted: 0.25,
-  tiredWeight: 0.25,
+  tiredWeight: 0.12,
   /** Small enough that nobody attacks an equal before the final stand. Hiding and stepping aside has to stay worth it. */
   sealedRoomWeight: 0.08,
+  /** Somebody who attacks people is a threat to everyone, so they need less of an advantage. */
+  aggressorWeight: 0.35,
   /** They keep after somebody they were chasing for this long, rather than turn to a new goal at every corner. */
   commitsFor: 2,
   /** Somebody who only defends themselves hits back this close. */
@@ -26,10 +28,11 @@ const isFinalStand = ({ state: { pocket, now } }: World) => pocket !== undefined
 const sealedRooms = ({ state }: World) => rooms.length - state.open.length
 
 /** What a glance at somebody says about the odds. The first seal opens the hunt, and each later one makes waiting worse. */
-function edgeOver(world: World, rival: Intern, other: Intern): number {
+function edgeOver(world: World, rival: Intern, other: Intern, isAggressor: boolean): number {
   return (rival.health - other.health) / 100
     + (1 - other.stamina / 100) * stanceRules.tiredWeight
-    + (sealedRooms(world) - 1) * stanceRules.sealedRoomWeight
+    + Math.max(0, sealedRooms(world) - 1) * stanceRules.sealedRoomWeight
+    + (isAggressor ? stanceRules.aggressorWeight : 0)
 }
 
 export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId): Stance {
@@ -39,14 +42,16 @@ export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId):
   const regard = rival.regards?.[id]
   const hasGrudge = regard === 'blames' || (mind.grudges.get(id) ?? -1) > world.state.now
   // Everybody gets the opening to find their feet, so nobody hunts until the firm has shown what it does.
-  const mayHunt = sealedRooms(world) > 0
+  // Whoever breaks that peace gives it up.
+  const isAggressor = mind.aggressors.has(id)
+  const mayHunt = sealedRooms(world) > 0 || isAggressor
   const isSpared = (mind.spared.get(id) ?? -1) > world.state.now
   if (isKnockedOut(other) && regard === 'trusts' && !isLast) return 'ignore'
   if (isKnockedOut(other)) return isLast || (temperament.finishesEarly && world.state.open.length <= 2 && !isSpared) ? 'fight' : 'ignore'
   if (isLast) return 'fight'
   // They never start it with somebody they trust, but a fresh blow still counts.
   if (regard === 'trusts' && !hasGrudge) return 'ignore'
-  if (rival.health < temperament.retreatsBelow) return 'avoid'
+  if (rival.health < temperament.retreatsBelow || (mind.beatenBy.get(id) ?? -1) > world.state.now) return 'avoid'
   // Whoever gets out takes a place from everyone else. Only an avoider would rather lose the place than fight for it.
   if (other.exitProgress !== undefined && temperament.attitude !== 'avoider') return 'fight'
   if (isSpared) return temperament.attitude === 'avoider' ? 'avoid' : 'ignore'
@@ -54,7 +59,7 @@ export function stanceTo(world: World, rival: Intern, mind: Mind, id: InternId):
     return hasGrudge && distance(rival.position, other.position) < stanceRules.defendsWithin ? 'fight' : 'avoid'
   if (hasGrudge) return 'fight'
   if (temperament.attitude === 'neighbour') return 'ignore'
-  return mayHunt && edgeOver(world, rival, other) >= stanceRules.edgeWanted ? 'fight' : 'follow'
+  return mayHunt && edgeOver(world, rival, other, isAggressor) >= stanceRules.edgeWanted ? 'fight' : 'follow'
 }
 
 const urgency: Record<Stance, number> = { fight: 3, avoid: 2, follow: 1, ignore: 0 }

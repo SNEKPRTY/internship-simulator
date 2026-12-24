@@ -311,6 +311,25 @@ test('in the final stand a rival goes for somebody they saw swing before somebod
   expect(marisol.watching).toBe('aaron')
 })
 
+test('being out of breath alone does not make somebody a target', () => {
+  const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 18 } })
+  world.state.open = ['G2', 'G4']
+  let swings = 0
+  world.events.on('swing', () => { swings++ })
+  run(world, 6, () => { world.state.interns.nia.stamina = 0 })
+  expect(swings).toBe(0)
+})
+
+test('Marisol keeps clear of whoever knocked her out, instead of walking back into it', () => {
+  const world = stage({ marisol: { x: 16, z: 13 }, nia: { x: 16, z: 15 } })
+  const { marisol, nia } = world.state.interns
+  run(world, tickSeconds)
+  world.events.emit('knockout', { intern: 'marisol', by: 'nia' })
+  marisol.health = 25
+  run(world, 5)
+  expect(distance(marisol.position, nia.position)).toBeGreaterThan(5)
+})
+
 test('Celeste answers a blow at any time', () => {
   const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 21 } })
   const { celeste, nia } = world.state.interns

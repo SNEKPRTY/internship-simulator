@@ -60,8 +60,16 @@ export type Mind = {
   nextStrikeAt: number
   /** Whom they stand over, and when they make up their mind. */
   standsOver?: { id: InternId; decidesAt: number }
+  /** When they saw who hit whom, as `by>victim`. */
+  seenBlows: Map<string, number>
+  /** Everybody they saw hit somebody who had not hit them first. */
+  aggressors: Set<InternId>
+  /** Whoever did that to them. */
+  attackedBy: Set<InternId>
   /** Everybody they have seen swing at somebody. */
   dangers: Set<InternId>
+  /** Who knocked them out, and until when they keep clear of them. */
+  beatenBy: Map<InternId, number>
   /** Everybody they have knocked out themselves. */
   beaten: Set<InternId>
   nextLineAt: Partial<Record<Line, number>>
@@ -75,7 +83,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), dangers: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
+    contacts: new Map(), grudges: new Map(), spared: new Map(), beaten: new Set(), beatenBy: new Map(), dangers: new Set(), seenBlows: new Map(), aggressors: new Set(), attackedBy: new Set(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },
