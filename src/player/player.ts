@@ -14,7 +14,9 @@ export const stepPlayer: System = (world, input, seconds) => {
   const { nia } = world.state.interns
   world.state.prompt = undefined
   if (!canAct(nia)) {
+    if (nia.healProgress !== undefined) world.events.emit('heal', { intern: 'nia', stage: 'stopped' })
     nia.healProgress = undefined
+    nia.gait = 'still'
     return
   }
   const isHealing = input.heal && nia.carrying.includes('heal') && nia.health < 100

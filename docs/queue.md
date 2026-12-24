@@ -9,7 +9,7 @@ Keep the first ready outcome at the top. Give each item a visible result and a w
 5. Hear A Heal for Your Word. The offer happens in play and leads to the playable memory, with or without the mission.
 6. Finish a run. A release or a hidden exit leads to HR, and a defeat restarts at once.
 7. Move walking and collision to Rapier, or record why the present collision stays.
-8. Publish a preview behind Cloudflare Access. Blocked: the Cloudflare token cannot create Access apps, and the owner has to name who may open it.
+8. Publish a preview behind Cloudflare Access. Blocked on the owner's access choices.
 9. Measure frame time and play the slice on real devices.
 10. Rehearse rollback and collect evidence for the release decision.
 

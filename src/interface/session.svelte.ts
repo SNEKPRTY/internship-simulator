@@ -288,12 +288,16 @@ export class Session {
       state: () => this.#simulation!.state,
       run: ticks => {
         this.#isStepped = true
-        for (let tick = 0; tick < ticks && this.phase === 'playing'; tick++) this.#tick(this.controls.take())
-        this.playedFor += ticks * tickSeconds
-        this.#clock += ticks * tickSeconds
+        for (let tick = 0; tick < ticks && this.phase === 'playing'; tick++) {
+          this.#tick(this.controls.take())
+          this.playedFor += tickSeconds
+          this.#clock += tickSeconds
+        }
         if (this.phase === 'playing') this.#refresh()
       },
       start: kind => {
+        if (this.view !== 'ready') throw new Error('The 3D view is not ready yet. Wait for the start button.')
+        this.#isStepped = true
         this.start(kind)
         this.play()
       },

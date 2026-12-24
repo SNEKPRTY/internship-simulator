@@ -149,6 +149,15 @@ function isClaude({ name, email, login }: Person): boolean {
   )
 }
 
+/** Another coding tool's own account. A person who shares one word with a tool is left alone. */
+function isOtherTool({ name, email, login }: Person): boolean {
+  const account = /^(?:codex|openai|chatgpt|copilot|gemini|cursor)(?:[ _-]*(?:code|agent|bot|ai|cli|swe))*(?:\[bot\])?$/
+  return (
+    [fold(name).trim(), fold(login ?? '').trim()].some((form) => account.test(form)) ||
+    /@(?:[a-z0-9-]+\.)*(?:openai|cursor)\.com$/.test(fold(email).trim())
+  )
+}
+
 /** Any trace of the owner. A whole name is compared, so a contributor who shares one word is left alone. */
 function isOwner({ name, email, login }: Person, hashes: readonly string[]): boolean {
   const plain = fold(name).trim()
@@ -189,6 +198,9 @@ export function findProblems(
     for (const role of ['author', 'committer'] as const) {
       const person = commit[role]
       if (isClaude(person)) problems.push(`${where}: its ${role} is a Claude identity`)
+      else if (isOtherTool(person)) problems.push(`${where}: its ${role} is a tool identity`)
+      else if (!isExactOwner(person) && namesHidden(`${person.name}\n${person.email}`, hashes))
+        problems.push(`${where}: its ${role} has a private name`)
       // The owner's own work needs the exact identity twice. A contributor's commit keeps its author and committer.
       else if ((byOwner || isOwner(person, hashes)) && !isExactOwner(person))
         problems.push(`${where}: its ${role} must be exactly ${owner}`)

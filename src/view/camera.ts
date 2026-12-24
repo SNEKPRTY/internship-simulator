@@ -1,5 +1,5 @@
 import type { PerspectiveCamera } from 'three/webgpu'
-import { barriersFor } from '../simulation/geometry.ts'
+import { barriersFor, sightBlockingHeight } from '../simulation/geometry.ts'
 import { segmentTouches } from '../simulation/points.ts'
 import type { GameState, Point } from '../simulation/types.ts'
 
@@ -10,24 +10,35 @@ const eyeHeight = 1.55
 const followMetres = 2.9
 const overShoulder = 0.45
 const steps = 12
+const margin = 0.15
+const lowest = 0.3
+
+function furthest(most: number, isFree: (metres: number) => boolean): number {
+  let reached = 0
+  for (let step = 1; step <= steps && isFree(most * step / steps); step++) reached = most * step / steps
+  return reached
+}
 
 /** Follow Nia from behind and come closer when a wall is in the way. */
 export function followCamera(camera: PerspectiveCamera, state: GameState, { yaw, pitch }: Look): void {
   const { position } = state.interns.nia
   const ahead = { x: Math.sin(yaw), z: Math.cos(yaw) }
-  const behind = (metres: number): Point => ({
-    x: position.x - ahead.x * metres - ahead.z * overShoulder,
-    z: position.z - ahead.z * metres + ahead.x * overShoulder,
+  const at = (metres: number, aside: number): Point => ({
+    x: position.x - ahead.x * metres - ahead.z * aside,
+    z: position.z - ahead.z * metres + ahead.x * aside,
   })
-  const { tall } = barriersFor(state.open)
-  let metres = 0.3
-  for (let step = 1; step <= steps; step++) {
-    const further = 0.3 + (followMetres - 0.3) * step / steps
-    if (tall.some(box => segmentTouches(position, behind(further), box, 0.15))) break
-    metres = further
+  const heightAt = (metres: number) => Math.max(lowest, eyeHeight + 0.35 - Math.sin(pitch) * metres)
+  const { tall, standing } = barriersFor(state.open)
+  const isClear = (metres: number, aside: number) => {
+    // Furniture only matters once the camera has sunk below its top.
+    const boxes = heightAt(metres) > sightBlockingHeight + margin ? tall : standing
+    return !boxes.some(box => segmentTouches(position, at(metres * Math.cos(pitch), aside), box, margin))
   }
-  const place = behind(metres * Math.cos(pitch))
-  const height = Math.max(0.3, eyeHeight + 0.35 - Math.sin(pitch) * metres)
+  // Sideways first, then back, so both stay on Nia's side of a wall.
+  const aside = furthest(overShoulder, share => isClear(0, share))
+  const metres = furthest(followMetres, share => isClear(share, aside))
+  const place = at(metres * Math.cos(pitch), aside)
+  const height = heightAt(metres)
   camera.position.set(place.x, height, place.z)
   camera.lookAt(place.x + ahead.x * 5 * Math.cos(pitch), height - 0.35 + 5 * Math.sin(pitch), place.z + ahead.z * 5 * Math.cos(pitch))
 }
