@@ -1,4 +1,5 @@
 import { beginFinisher, combatRules, evade, finishingOf, headingOf, isBusy, strike } from '../combat/combat.ts'
+import { canNoticeExit, claimExit, exitRules } from '../exits/exits.ts'
 import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
@@ -9,7 +10,7 @@ import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, isKnockedOut, notify, type System, type World } from '../simulation/world.ts'
 import { loseTrack, mindOf, type Lead, type Mind } from './mind.ts'
 import { feelBlows, hear, listen, look, senseRules, type Swing } from './senses.ts'
-import { chooseFocus, finisherFor, type Focus } from './stance.ts'
+import { chooseFocus, finisherFor, isLastRoom, type Focus } from './stance.ts'
 import { temperaments, type Line, type RivalId, type Temperament } from './temperaments.ts'
 import { goTo, isExposed, secondsTo, spotIn, spotNear, stand, walkable } from './travel.ts'
 
@@ -20,6 +21,8 @@ const actRules = {
   sprintsBeyond: 4,
   seesHealsWithin: 9,
   reach: 1,
+  /** Nobody grabs supplies while everyone is still getting up, so a pickup can be raced for and seen. */
+  suppliesAfter: 12,
   /** A lost target is assumed to have kept walking for about this far. */
   lineWithin: 14,
   /** Footsteps are common, so a rival rarely says anything about them. */
@@ -103,6 +106,38 @@ function leave(turn: Turn, isOnlyIfUrgent: boolean): boolean {
   }
   goTo(world, rival, mind, at, isOnlyIfUrgent && left < temperament.leavesWith ? 'sprint' : 'walk', seconds)
   return true
+}
+
+/** Follow the clean air in the last room, before the edge of the gas gets there. */
+function stayInPocket({ world, rival, mind, seconds }: Turn): boolean {
+  const { pocket } = world.state
+  if (!pocket) return false
+  const metres = distance(rival.position, pocket.centre)
+  const margin = Math.min(2.5, pocket.radius * 0.4)
+  if (metres < 0.8 || metres < pocket.radius - margin) return false
+  return goTo(world, rival, mind, pocket.centre, metres > pocket.radius ? 'sprint' : 'walk', seconds) === 'moving'
+}
+
+function noticeExits({ world, rival, mind, temperament }: Turn) {
+  for (const exit of world.state.exits ?? [])
+    if (!mind.exits.has(exit.room) && canNoticeExit(world, rival, exit)) {
+      if (!mind.exits.size) mind.isTempted = world.random() < temperament.temptedShare
+      mind.exits.set(exit.room, exit.position)
+    }
+}
+
+/** Take a place through an exit they found. Somebody may have used it since. */
+function escape({ world, rival, mind, temperament, seconds }: Turn): boolean {
+  const isTime = isLastRoom(world) || (mind.isTempted && world.state.open.length === 2)
+  if (!isTime && rival.health >= temperament.leavesBelow) return false
+  for (const [room, position] of mind.exits) {
+    const step = walkable(world, rival).includes(room)
+      ? goTo(world, rival, mind, position, 'walk', seconds, exitRules.reach * 0.8) : 'blocked'
+    if (step === 'moving') return true
+    if (step === 'there' && claimExit(world, rival)) return true
+    mind.exits.delete(room)
+  }
+  return false
 }
 
 function stopHealing({ world, rival }: Turn) {
@@ -205,7 +240,7 @@ function fetchHeal(turn: Turn): boolean {
     else mind.heals.set(id, position)
   }
   mind.isFetching = false
-  if (rival.carrying.length || rival.health >= temperament.wantsHealBelow) return false
+  if (state.now < actRules.suppliesAfter || rival.carrying.length || rival.health >= temperament.wantsHealBelow) return false
   for (const [id, position] of mind.heals) {
     const step = goTo(world, rival, mind, position, 'walk', seconds, actRules.reach)
     if (step === 'moving') {
@@ -302,7 +337,10 @@ function chooseRoom({ world, rival, mind, temperament }: Turn): RoomId {
 function stroll(turn: Turn) {
   const { world, rival, mind, temperament, seconds } = turn
   const { now } = world.state
-  mind.stroll ??= { at: spotIn(world, chooseRoom(turn)) }
+  const { pocket } = world.state
+  mind.stroll ??= {
+    at: pocket ? spotNear(world, pocket.centre, pocket.room, Math.max(0, pocket.radius) * 0.4) : spotIn(world, chooseRoom(turn)),
+  }
   const plan = mind.stroll
   if (plan.staysUntil === undefined) {
     if (goTo(world, rival, mind, plan.at, 'walk', seconds) === 'moving') return
@@ -319,10 +357,11 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
     stopHealing(turn)
     return stand(world, rival, seconds)
   }
-  if (leave(turn, true)) return stopHealing(turn)
+  if (leave(turn, true) || stayInPocket(turn)) return stopHealing(turn)
   if (dodge(turn, swings)) return
   if (finishingOf(rival)) return stand(world, rival, seconds)
   if (useHeal(turn, focus, isHurtNow)) return
+  if (escape(turn)) return
   if (focus?.stance === 'fight' && fight(turn, focus)) return
   if (avoid(turn, focus)) return
   if (fetchHeal(turn) || checkLead(turn) || runErrand(turn)) return
@@ -348,6 +387,7 @@ export const stepRivals: System = (world, _input, seconds) => {
     const before = chooseFocus(world, rival, mind)
     look(world, rival, mind, seconds)
     feelBlows(world, rival, mind, blows)
+    noticeExits(turn)
     const focus = notice(turn, before, hear(world, rival, mind, noises))
     const isHurtNow = rival.health < mind.healthBefore
     mind.healthBefore = rival.health

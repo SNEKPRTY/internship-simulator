@@ -1,4 +1,5 @@
 import { combatRules, headingOf } from '../combat/combat.ts'
+import { copierRules } from '../exits/copier.ts'
 import { move, type Gait } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { roomOf } from '../simulation/geometry.ts'
@@ -10,7 +11,7 @@ import type { Mind } from './mind.ts'
 import { temperaments, type RivalId } from './temperaments.ts'
 
 export const senseRules = {
-  copierHeardWithin: 18, swingHeardWithin: 5, knockoutHeardWithin: 7,
+  swingHeardWithin: 5, knockoutHeardWithin: 7,
   quietShare: 0.6, sprintShare: 1.6,
   glimpse: 0.35, forgetsIn: 3,
   /** How long somebody who slips out of view still counts as seen. */
@@ -44,7 +45,7 @@ export function listen(world: World): Heard {
     heard.noises.push({ at: { ...at }, room: roomOf(at), within, by, isAlarming })
   const makeAt = (id: InternId, within: number) => make(state.interns[id].position, within, id)
   events.on('step', ({ intern, gait, position }) => make(position, footstepRadius(state.interns[intern], gait), intern, false))
-  events.on('diversion', ({ position }) => make(position, senseRules.copierHeardWithin))
+  events.on('diversion', ({ position }) => make(position, copierRules.heardWithin))
   events.on('swing', ({ intern, heavy }) => {
     makeAt(intern, senseRules.swingHeardWithin)
     heard.swings.push({ by: intern, isHeavy: heavy })

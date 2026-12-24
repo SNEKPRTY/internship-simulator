@@ -40,6 +40,9 @@ export type Mind = {
   glance?: { towards: Point; until: number }
   visitedAt: Map<RoomId, number>
   heals: Map<string, Point>
+  /** Hidden exits they noticed themselves. */
+  exits: Map<RoomId, Point>
+  isTempted: boolean
   isFetching: boolean
   healthBefore: number
   nextStrikeAt: number
@@ -54,7 +57,7 @@ export function mindOf(intern: Intern, now: number): Mind {
   const known = minds.get(intern)
   if (known) return known
   const mind: Mind = {
-    contacts: new Map(), grudges: new Map(), visitedAt: new Map(), heals: new Map(),
+    contacts: new Map(), grudges: new Map(), visitedAt: new Map(), heals: new Map(), exits: new Map(), isTempted: false,
     isFetching: false, healthBefore: intern.health, nextStrikeAt: 0, nextLineAt: {},
     stroll: { at: { ...intern.position }, staysUntil: now + 1.8 },
     glance: { towards: headingOf(intern.facing), until: now + 1.2 },

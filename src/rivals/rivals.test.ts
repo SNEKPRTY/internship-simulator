@@ -4,12 +4,12 @@ import { headingOf, stepCombat } from '../combat/combat.ts'
 import { move } from '../interns/movement.ts'
 import { walk } from '../interns/walk.ts'
 import { stepLockout } from '../lockout/schedule.ts'
-import { copierPosition, roomOf } from '../simulation/geometry.ts'
+import { copierPosition, exitSockets, roomOf } from '../simulation/geometry.ts'
 import { direction, distance } from '../simulation/points.ts'
 import { seededRandom } from '../simulation/random.ts'
 import { createSimulation } from '../simulation/simulation.ts'
 import { startState } from '../simulation/starts.ts'
-import { idleInput, tickSeconds, type GameEvents, type InternId, type Mood, type Point } from '../simulation/types.ts'
+import { idleInput, tickSeconds, type GameEvents, type HiddenExit, type InternId, type Mood, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
 import { stepRivals } from './rivals.ts'
 import { temperaments } from './temperaments.ts'
@@ -189,6 +189,7 @@ const heal = (position: Point) => ({ id: 'heal-1', item: 'heal' as const, positi
 
 test('Celeste takes a heal she can see, and the pickup is really hers', () => {
   const world = stage({ celeste: { x: 15.8, z: 6 } })
+  world.state.now = 20
   world.state.pickups = [heal({ x: 16, z: 10.5 })]
   const taken: string[] = []
   world.events.on('pickup', ({ intern, pickup }) => taken.push(`${intern} ${pickup}`))
@@ -201,10 +202,18 @@ test('Celeste takes a heal she can see, and the pickup is really hers', () => {
 const aaronTakesHealAt = (health: number) => {
   const world = stage({ aaron: { x: 9.5, z: 13 } })
   world.state.interns.aaron.health = health
+  world.state.now = 20
   world.state.pickups = [heal({ x: 9.5, z: 15.5 })]
   run(world, 6)
   return world.state.pickups[0]!.takenBy === 'aaron'
 }
+
+test('nobody takes a heal in the first seconds, so a race for it is possible', () => {
+  const world = stage({ celeste: { x: 15.8, z: 6 } })
+  world.state.pickups = [heal({ x: 16, z: 10.5 })]
+  run(world, 11)
+  expect(world.state.pickups[0]!.takenBy).toBeUndefined()
+})
 
 test('Aaron leaves a heal for someone else until he is hurt', () => {
   expect([aaronTakesHealAt(100), aaronTakesHealAt(60)]).toEqual([false, true])
@@ -414,10 +423,79 @@ test('nobody uses the heal on offer unless they are badly hurt', () => {
   expect(usesIt).toEqual([false, true])
 })
 
+// ---- Hidden exits and the last pocket ----
+
+const exitIn = (room: 'G2' | 'G3') => ({ room, position: { ...exitSockets[room]! }, state: 'live' as const })
+
+const aaronBesideAnExit = (seed: number) => {
+  const world = stage({ aaron: { x: 23, z: 4 }, celeste: { x: 23, z: 20 }, marisol: { x: 16, z: 22 } }, seed)
+  Object.assign(world.state, { open: ['G2', 'G4'], exits: [exitIn('G2')] })
+  return world
+}
+
+test('Aaron is tempted by a hidden exit in some rounds and stays in others', () => {
+  const outcomes = Array.from({ length: 12 }, (_, seed) => {
+    const world = aaronBesideAnExit(seed + 1)
+    run(world, 8)
+    return world.state.interns.aaron.outcome
+  })
+  expect(outcomes).toContain('escaped')
+  expect(outcomes).toContain(undefined)
+})
+
+test('an escape takes one place and spends the exit', () => {
+  const world = aaronBesideAnExit(5)
+  world.state.interns.aaron.health = 50
+  run(world, 8)
+  expect(world.state.interns.aaron.outcome).toBe('escaped')
+  expect(world.state.slots).toBe(1)
+  expect(world.state.exits![0]!.state).toBe('spent')
+})
+
+test('Celeste keeps an exit to herself until she is hurt', () => {
+  const world = stage({ celeste: { x: 23, z: 4 }, aaron: { x: 1, z: 20 }, marisol: { x: 1, z: 22 } })
+  const { celeste } = world.state.interns
+  Object.assign(world.state, { open: ['G1', 'G2', 'G3'], exits: [exitIn('G2')] })
+  run(world, 15)
+  expect(celeste.outcome).toBeUndefined()
+  celeste.health = 40
+  run(world, 25)
+  expect(celeste.outcome).toBe('escaped')
+})
+
+const celesteWalk = (exits: HiddenExit[]) => {
+  const world = stage({ celeste: { x: 7, z: 2 } })
+  Object.assign(world.state, { open: ['G1', 'G2'], exits })
+  run(world, 3)
+  return [world.state.interns.celeste.room, world.state.interns.celeste.position]
+}
+
+test('an exit nobody has noticed changes nothing about where they go', () => {
+  expect(celesteWalk([exitIn('G2')])).toEqual(celesteWalk([]))
+})
+
+test('an awake rival stays inside the last safe circle while it shrinks', () => {
+  for (const id of ['celeste', 'aaron', 'marisol'] as const)
+    for (let seed = 1; seed <= 3; seed++) {
+      const world = stage({ [id]: { x: 15.2, z: 22 } }, seed)
+      const rival = world.state.interns[id]
+      const centre = { x: 22, z: 14 }
+      const pocket = { room: 'G4' as const, centre, radius: 12, startRadius: 12, shrinksAt: 0, endsAt: 60 }
+      Object.assign(world.state, { open: ['G4'], pocket })
+      let furthestOutside = -Infinity
+      run(world, 55, () => {
+        pocket.radius = 12 * (1 - world.state.now / 60)
+        furthestOutside = Math.max(furthestOutside, distance(rival.position, centre) - pocket.radius)
+      })
+      expect([id, seed, furthestOutside <= 0]).toEqual([id, seed, true])
+    }
+})
+
 // ---- The whole round ----
 
 const readsPickupFrom = (nia: Point) => {
   const world = stage({ celeste: { x: 15.8, z: 6 }, nia })
+  world.state.now = 20
   world.state.pickups = [heal({ x: 16, z: 10.5 })]
   run(world, 6)
   expect(world.state.pickups[0]!.takenBy).toBe('celeste')
@@ -463,7 +541,8 @@ test('in whole rounds no awake rival is caught by the gas, and a fight can end t
       const wasOut = state.now - (lastKnockout.get(intern) ?? -Infinity) < 25
       if (intern !== 'nia' && outcome === 'dead' && !wasOut && !state.open.includes(state.interns[intern].room)) caught.push(intern)
     })
-    for (let tick = 0; tick < 320 / tickSeconds && state.phase === 'playing'; tick++) simulation.step(idleInput)
+    for (let tick = 0; tick < 320 / tickSeconds && state.phase === 'playing'; tick++)
+      simulation.step({ ...idleInput, sceneFinished: state.scenes.playing !== undefined })
     expect([seed, caught]).toEqual([seed, []])
     endings.add(state.lostTo ?? state.phase)
   }
