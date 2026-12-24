@@ -7,8 +7,9 @@ import { routeTo, type RoomId } from '../office/office.ts'
 import { createSimulation } from './simulation.ts'
 import { idleInput, startKinds, tickSeconds, type Simulation } from './types.ts'
 
-function run({ step }: Simulation, seconds: number, input = idleInput) {
-  for (let tick = 0; tick < seconds / tickSeconds; tick++) step(input)
+/** Run on, and end every story scene at once so the clock never waits. */
+function run({ state, step }: Simulation, seconds: number, input = idleInput) {
+  for (let tick = 0; tick < seconds / tickSeconds; tick++) step({ ...input, sceneFinished: state.scenes.playing !== undefined })
 }
 
 /** Walk Nia along the public route until she is out of the closing room. */
