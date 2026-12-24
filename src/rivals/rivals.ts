@@ -10,7 +10,7 @@ import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, isKnockedOut, notify, type System, type World } from '../simulation/world.ts'
 import { loseTrack, mindOf, type Lead, type Mind } from './mind.ts'
 import { feelBlows, hear, listen, look, senseRules, type Swing } from './senses.ts'
-import { chooseFocus, finisherFor, isLastRoom, type Focus } from './stance.ts'
+import { chooseFocus, finisherFor, type Focus } from './stance.ts'
 import { temperaments, type Line, type RivalId, type Temperament } from './temperaments.ts'
 import { goTo, isExposed, secondsTo, spotIn, spotNear, stand, walkable } from './travel.ts'
 
@@ -128,8 +128,7 @@ function noticeExits({ world, rival, mind, temperament }: Turn) {
 
 /** Take a place through an exit they found. Somebody may have used it since. */
 function escape({ world, rival, mind, temperament, seconds }: Turn): boolean {
-  const isTime = isLastRoom(world) || (mind.isTempted && world.state.open.length === 2)
-  if (!isTime && rival.health >= temperament.leavesBelow) return false
+  if (!mind.isTempted || (world.state.open.length > 2 && rival.health >= temperament.leavesBelow)) return false
   for (const [room, position] of mind.exits) {
     const step = walkable(world, rival).includes(room)
       ? goTo(world, rival, mind, position, 'walk', seconds, exitRules.reach * 0.8) : 'blocked'

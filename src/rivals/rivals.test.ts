@@ -444,23 +444,25 @@ test('Aaron is tempted by a hidden exit in some rounds and stays in others', () 
 })
 
 test('an escape takes one place and spends the exit', () => {
-  const world = aaronBesideAnExit(5)
-  world.state.interns.aaron.health = 50
-  run(world, 8)
-  expect(world.state.interns.aaron.outcome).toBe('escaped')
-  expect(world.state.slots).toBe(1)
-  expect(world.state.exits![0]!.state).toBe('spent')
+  for (let seed = 1; seed <= 12; seed++) {
+    const world = aaronBesideAnExit(seed)
+    run(world, 8)
+    const hasLeft = world.state.interns.aaron.outcome === 'escaped'
+    expect([world.state.slots, world.state.exits![0]!.state]).toEqual(hasLeft ? [1, 'spent'] : [2, 'live'])
+  }
 })
 
-test('Celeste keeps an exit to herself until she is hurt', () => {
-  const world = stage({ celeste: { x: 23, z: 4 }, aaron: { x: 1, z: 20 }, marisol: { x: 1, z: 22 } })
-  const { celeste } = world.state.interns
+const countCelesteEscapes = (health: number) => Array.from({ length: 16 }, (_, seed) => {
+  const world = stage({ celeste: { x: 23, z: 4 }, aaron: { x: 1, z: 20 }, marisol: { x: 1, z: 22 } }, seed + 1)
   Object.assign(world.state, { open: ['G1', 'G2', 'G3'], exits: [exitIn('G2')] })
-  run(world, 15)
-  expect(celeste.outcome).toBeUndefined()
-  celeste.health = 40
-  run(world, 25)
-  expect(celeste.outcome).toBe('escaped')
+  world.state.interns.celeste.health = health
+  run(world, 10)
+  return world.state.interns.celeste.outcome
+}).filter(outcome => outcome === 'escaped').length
+
+test('with three rooms open, only a badly hurt Celeste gives in to an exit', () => {
+  expect(countCelesteEscapes(100)).toBe(0)
+  expect(countCelesteEscapes(40)).toBeGreaterThan(0)
 })
 
 const celesteWalk = (exits: HiddenExit[]) => {
