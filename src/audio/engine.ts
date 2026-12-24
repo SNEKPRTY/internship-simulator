@@ -21,8 +21,8 @@ export interface AudioEngine {
   /** Whether effects can play yet. */
   isReady(): boolean
   play(name: CueName, options?: PlayOptions): void
-  /** Speaks a recording after a pause, in place of anything still being said. */
-  say(file: string, after: number): void
+  /** Speaks recordings one after another after a pause, in place of anything still being said. */
+  say(files: readonly string[], after: number): void
   /** Cuts off one sound that somebody was making, such as an interrupted heal. */
   stop(name: CueName, by: string): void
   /** Fades a loop towards a level from 0 to 1. */
@@ -89,7 +89,7 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
   let isLoading = false
   let isSuspended = false
   let loopsBegan: number | undefined
-  let speech: { source?: AudioBufferSourceNode; gain?: GainNode } | undefined
+  let speech: { sources?: readonly AudioBufferSourceNode[]; gain?: GainNode } | undefined
   const arrivals = new Map<string, Promise<boolean>>()
   let disposed = false
 
@@ -145,10 +145,10 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
   }
 
   function hush() {
-    if (speech?.source && speech.gain && graph) {
+    if (speech?.sources && speech.gain && graph) {
       const now = graph.context.currentTime
       speech.gain.gain.setTargetAtTime(0, now, 0.03)
-      speech.source.stop(now + 0.15)
+      for (const source of speech.sources) source.stop(now + 0.15)
     }
     speech = undefined
   }
@@ -284,25 +284,30 @@ export function createAudioEngine(options: EngineOptions): AudioEngine {
       if (cue.bus === 'voice') duckFor(buffer.duration)
     },
 
-    say(file, after) {
+    say(files, after) {
       if (!graph || disposed) return
       const { context, buses } = graph
       hush()
       const line: NonNullable<typeof speech> = {}
       speech = line
       const due = context.currentTime + after
-      void arrive(context, file).then(hasArrived => {
+      void Promise.all(files.map(file => arrive(context, file))).then(arrived => {
         // Something newer may have been said, or the round may have ended, while this loaded.
-        if (!hasArrived || disposed || speech !== line || context.currentTime > due + LATEST_SPEECH) return
-        const source = context.createBufferSource()
-        source.buffer = buffers.get(file)!
+        if (arrived.includes(false) || disposed || speech !== line || context.currentTime > due + LATEST_SPEECH) return
         const gain = context.createGain()
         gain.gain.value = SPEECH_GAIN
-        source.connect(gain).connect(buses.voice)
-        const start = Math.max(due, context.currentTime)
-        source.start(start)
-        Object.assign(line, { source, gain })
-        duckFor(start - context.currentTime + source.buffer.duration)
+        gain.connect(buses.voice)
+        let at = Math.max(due, context.currentTime)
+        const sources = files.map(file => {
+          const source = context.createBufferSource()
+          source.buffer = buffers.get(file)!
+          source.connect(gain)
+          source.start(at)
+          at += source.buffer.duration
+          return source
+        })
+        Object.assign(line, { sources, gain })
+        duckFor(at - context.currentTime)
       })
     },
 

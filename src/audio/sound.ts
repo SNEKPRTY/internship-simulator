@@ -8,7 +8,7 @@ import { hasOpenWay, soundDistance } from '../simulation/perception.ts'
 import { distance } from '../simulation/points.ts'
 import type { GameEvents, GameState, InternId, Point, Simulation } from '../simulation/types.ts'
 import { canAct } from '../simulation/world.ts'
-import { announcements, opening, recordings } from './announcements.ts'
+import { opening, recordings, recordingsFor } from './announcements.ts'
 import { createAudioEngine, type AudioEngine } from './engine.ts'
 import { CUES, type CueName, type LoopName } from './manifest.ts'
 import { fadeSeconds, loopLevels, type Scene } from './mix.ts'
@@ -211,7 +211,7 @@ export class Sound {
     this.#scene = scene
     if (scene === 'opening') {
       this.#engine.play('paChime')
-      this.#engine.say(fileOf(opening), afterChime)
+      this.#engine.say([fileOf(opening)], afterChime)
     }
     if (scene === 'memory') this.#engine.play('memoryIn')
     if (before === 'memory') this.#engine.play('memoryOut')
@@ -243,8 +243,8 @@ export class Sound {
       this.#seenNotice = id
       if (kind === 'pa') {
         if (!this.#hasAnnounced) this.#engine.play('paChime')
-        const recording = announcements[text]
-        if (recording) this.#engine.say(fileOf(recording), afterChime)
+        const spoken = recordingsFor(text)
+        if (spoken) this.#engine.say(spoken.map(fileOf), afterChime)
       }
       if (kind !== 'sound' || !position) continue
       // Other sounds the player can notice have events of their own.

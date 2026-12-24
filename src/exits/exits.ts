@@ -17,7 +17,7 @@ export const exitRules = {
   holdSeconds: 10,
   heardWithin: 18,
   /** Three floors spread the rivals out, so there it takes longer and carries across a whole floor. */
-  wholeOffice: { holdSeconds: 20, heardWithin: 40 },
+  wholeOffice: { holdSeconds: 15, heardWithin: 40 },
   /** The work makes a loud noise at the start and this often after that. */
   noiseEvery: 2.5,
   reach: 1.4,
