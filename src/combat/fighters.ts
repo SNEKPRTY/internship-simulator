@@ -5,8 +5,8 @@ import type { Intern, InternId, Point } from '../simulation/types.ts'
 import { canAct, isKnockedOut, type World } from '../simulation/world.ts'
 import { combatRules } from './rules.ts'
 
-/** Whom an attack is meant for, and who must not be hurt by it. */
-export type Aim = { at?: Intern; spares?: readonly InternId[] }
+/** Whom an attack is meant for, and who must not be hurt by it. `spares` is asked again when the blow lands. */
+export type Aim = { at?: Intern; spares?: (other: Intern) => boolean }
 
 /** What the rules keep about one fighter beside the shared state. */
 export type Fighter = {
@@ -14,6 +14,8 @@ export type Fighter = {
   isBlowDue?: boolean
   /** Whom that attack is for. */
   aim?: Aim
+  /** When it began. */
+  struckAt?: number
   dash?: Point
   /** Who stood close when the evade began. */
   evadedFrom?: Intern
@@ -84,7 +86,7 @@ const nearest = (from: Intern, choices: Intern[]): Intern | undefined =>
 export function opponentInReach(world: World, attacker: Intern, metres: number, cone: number, { at, spares }: Aim = {}): Intern | undefined {
   const heading = headingOf(attacker.facing)
   const inReach = Object.values(world.state.interns).filter(other =>
-    other !== attacker && !spares?.includes(other.id) && canAct(other) && canReach(world, attacker, other, metres)
+    other !== attacker && !spares?.(other) && canAct(other) && canReach(world, attacker, other, metres)
     && (distance(attacker.position, other.position) < 0.2
       || dot(heading, direction(attacker.position, other.position)) >= cone))
   return at && inReach.includes(at) ? at : nearest(attacker, inReach)

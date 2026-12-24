@@ -5,6 +5,7 @@ import { downedInReach, isBusy, nameOf, opponentInReach } from './fighters.ts'
 import { beginFinisher, finishingOf, stopFinisher } from './finishers.ts'
 import { combatRules } from './rules.ts'
 import { evade, strike } from './strikes.ts'
+import { hasJustYielded } from './surrender.ts'
 
 type Move = 'light' | 'heavy' | 'evade'
 type Memory = {
@@ -110,8 +111,10 @@ export function stepPlayerCombat(world: World, input: Input): void {
     memory.pressed = undefined
     return
   }
-  const { stopsBlowsFor } = combatRules.surrender
-  const isSurprised = internsOf(world).some(({ surrender }) => surrender?.to === 'nia' && state.now - surrender.since < stopsBlowsFor)
+  // A press meant for somebody who yields in that moment is dropped, unless somebody else is there to be hit.
+  const isYielding = (other: Intern) => hasJustYielded(nia, other, state.now)
+  const isSurprised = internsOf(world).some(isYielding)
+    && !opponentInReach(world, nia, combatRules.heavy.reach, -1, { spares: isYielding })
   if (isSurprised && memory.pressed?.move !== 'evade') memory.pressed = undefined
   const move = pressedIn(isSurprised ? { ...input, attack: false, heavy: false } : input)
   if (move) memory.pressed = { move, until: state.now + pressLasts }
