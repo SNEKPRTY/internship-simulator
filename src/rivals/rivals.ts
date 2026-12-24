@@ -8,7 +8,7 @@ import { canNoticeExit, exitRules, workExit } from '../exits/exits.ts'
 import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
-import { exitSockets } from '../simulation/geometry.ts'
+import { exitSockets, roomOf } from '../simulation/geometry.ts'
 import { canHear, canSee, hasClearView, hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance } from '../simulation/points.ts'
 import { pick } from '../simulation/random.ts'
@@ -18,6 +18,7 @@ import { takeShot, wantsArm, weaponOf } from './arms.ts'
 import { stepDealings } from './dealings.ts'
 import { press, settleDemand, showDemand } from './demands.ts'
 import { loseTrack, mindOf, startsCalmFor, type Lead, type Mind } from './mind.ts'
+import { correctReports, readStairs, sayStairs } from './reports.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
 import { chooseFocus, finisherFor, isFinalStand, sparedBy, type Focus } from './stance.ts'
 import { answerSurrender, listenForSurrenders, rememberSurrenders, yieldTo } from './surrenders.ts'
@@ -185,6 +186,14 @@ function leave(turn: Turn, isOnlyIfUrgent: boolean): boolean {
   if (!warning) return false
   const isStepping = mind.refuge?.issuedAt === warning.issuedAt && mind.refuge.isStepping
   if (!isStepping && !isExposed(world, rival)) return false
+  if (mind.isLeavingFor !== warning.issuedAt) {
+    const stairs = readStairs(world, rival)
+    if (stairs) {
+      sayStairs(world, rival, stairs)
+      mind.isLeavingFor = warning.issuedAt
+      if (stairs.isOpen) mind.refuge = { issuedAt: warning.issuedAt, at: spotIn(world, stairs.room) }
+    }
+  }
   if (mind.refuge?.issuedAt !== warning.issuedAt)
     mind.refuge = {
       issuedAt: warning.issuedAt,
@@ -282,6 +291,8 @@ function escape({ world, rival, mind, temperament, seconds }: Turn): boolean {
       stand(world, rival, seconds, position)
       if (workExit(world, rival, seconds) !== 'impossible') return true
     }
+    if (step === 'there' && world.state.exits?.find(each => each.room === room)?.state !== 'live')
+      mind.gone.set(`exit ${room}`, { what: 'way out', room })
     mind.exits.delete(room)
   }
   return false
@@ -459,7 +470,9 @@ function noticeSupplies({ world, rival, mind }: Turn) {
     if (item === 'radio' || distance(rival.position, position) > actRules.seesSuppliesWithin) continue
     if (!canSee(rival.position, headingOf(rival.facing), { position, isQuiet: true }, world.state)) continue
     const known = item === 'heal' ? mind.heals : mind.arms
-    if (takenBy) known.delete(id)
+    if (takenBy) {
+      if (known.delete(id) && item === 'heal') mind.gone.set(id, { what: 'heal', room: roomOf(position) })
+    }
     else known.set(id, position)
   }
 }
@@ -487,6 +500,7 @@ function fetchSupplies(turn: Turn): boolean {
     const old = weaponOf(rival)
     if (old && isWeapon(pickup.item)) dropItem(world, rival, old)
     takeItem(world, rival, pickup)
+    if (pickup.item === 'heal') mind.gone.set(id, { what: 'heal', room: roomOf(position) })
     const { nia } = state.interns
     if (canAct(nia) && canSee(nia.position, headingOf(nia.facing), { position: rival.position, isQuiet: false }, state))
       notify(world, { kind: 'status', text: `${nameOf(rival.id)} took the ${itemNames[pickup.item]}.`, position: { ...position } })
@@ -716,5 +730,6 @@ export const stepRivals: System = (world, _input, seconds) => {
     if (mind.shelf && searched !== undefined && rival.searchProgress === searched) stopSearch(world, rival, mind.shelf)
   }
   showDemand(world, internsOf(world).filter(each => each.id !== 'nia' && !each.outcome).map(each => [each, mindOf(each, world.state.now)]))
+  correctReports(world)
   stepDealings(world, blows, yieldings)
 }
