@@ -8,6 +8,8 @@ export interface Cue {
   readonly bus: Bus
   /** Metres from the player at which a positioned sound starts to fade. Larger carries further. */
   readonly reach: number
+  /** Metres, by way of the doors, at which a rival's copy has faded to nothing. The rules use the same distances. */
+  readonly heardWithin: number
   /** Random pitch spread, as a fraction either side of normal. */
   readonly vary: number
   /** Copies allowed at once before the oldest is cut. */
@@ -21,6 +23,7 @@ const cue = (files: string | readonly string[], gain: number, options: Partial<C
   gain,
   bus: 'effects',
   reach: 3,
+  heardWithin: 6,
   vary: 0.04,
   voices: 4,
   ...options,
@@ -32,24 +35,25 @@ const announcement = { ...fixed, bus: 'voice' } as const
 export const CUES = {
   stepHard: cue(numbered('step-hard', 5), 0.42, { reach: 2.5, vary: 0.07, voices: 12 }),
   stepCarpet: cue(numbered('step-carpet', 5), 0.3, { reach: 2, vary: 0.07, voices: 12 }),
-  breath: cue(numbered('breath', 3), 0.22, { reach: 2, voices: 3 }),
-  swingLight: cue('swing-light', 0.3),
-  swingHeavy: cue('swing-heavy', 0.42),
-  hitLight: cue(numbered('hit-light', 3), 0.7),
-  hitHeavy: cue(numbered('hit-heavy', 2), 0.8, { reach: 4 }),
-  evade: cue('evade', 0.32),
-  bodyFall: cue('body-fall', 0.65),
-  finishQuiet: cue('finish-quiet', 0.35, { reach: 2 }),
-  finishLoud: cue('finish-loud', 0.8, { reach: 6 }),
+  breath: cue(numbered('breath', 3), 0.22, { heardWithin: 4, reach: 2, voices: 3 }),
+  swingLight: cue('swing-light', 0.3, { heardWithin: 5 }),
+  swingHeavy: cue('swing-heavy', 0.42, { heardWithin: 5 }),
+  hitLight: cue(numbered('hit-light', 3), 0.7, { heardWithin: 9 }),
+  hitHeavy: cue(numbered('hit-heavy', 2), 0.8, { heardWithin: 9, reach: 4 }),
+  evade: cue('evade', 0.32, { heardWithin: 5 }),
+  bodyFall: cue('body-fall', 0.65, { heardWithin: 7 }),
+  finishQuiet: cue('finish-quiet', 0.35, { heardWithin: 2.5, reach: 2 }),
+  finishLoud: cue('finish-loud', 0.8, { heardWithin: 16, reach: 6 }),
   doorSeal: cue('door-seal', 0.85, { reach: 8 }),
-  copier: cue('copier', 0.6, { reach: 5, voices: 2 }),
-  pickup: cue('pickup', 0.4),
-  healUse: cue('heal-use', 0.4, { reach: 2 }),
-  healDone: cue('heal-done', 0.35, { reach: 2 }),
-  cough: cue('cough', 0.4, { voices: 3 }),
-  exitRattle: cue('exit-rattle', 0.4, { reach: 2 }),
-  exitDraught: cue('exit-draught', 0.4, { reach: 2 }),
-  exitOpen: cue('exit-open', 0.65, { reach: 4 }),
+  copier: cue('copier', 0.6, { heardWithin: 18, reach: 5, voices: 2 }),
+  pickup: cue('pickup', 0.4, { heardWithin: 4 }),
+  healUse: cue('heal-use', 0.4, { heardWithin: 4, reach: 2 }),
+  healDone: cue('heal-done', 0.35, { heardWithin: 4, reach: 2 }),
+  cough: cue('cough', 0.4, { heardWithin: 8, voices: 3 }),
+  exitRattle: cue('exit-rattle', 0.4, { heardWithin: 6, reach: 2 }),
+  exitDraught: cue('exit-draught', 0.4, { heardWithin: 5, reach: 2 }),
+  vent: cue('vent', 0.4, { reach: 4, heardWithin: 30, voices: 1 }),
+  exitOpen: cue('exit-open', 0.65, { heardWithin: 8, reach: 4 }),
   paChime: cue('pa-chime', 0.42, announcement),
   paWarning: cue('pa-warning', 0.5, announcement),
   paSlot: cue('pa-slot', 0.45, announcement),
