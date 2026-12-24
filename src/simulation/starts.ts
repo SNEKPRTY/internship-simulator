@@ -8,7 +8,7 @@ import type { GameState, Intern, InternId, Point, StartKind } from './types.ts'
 
 const groundRooms = roomIds.filter((room): room is RoomId => room.startsWith('G'))
 const startPlaces: Record<InternId, Point> = {
-  nia: { x: 4, z: 9 }, celeste: { x: 17, z: 6 }, aaron: { x: 6.5, z: 19 }, marisol: { x: 21, z: 16 },
+  nia: { x: 4, z: 9 }, celeste: { x: 16.2, z: 6 }, aaron: { x: 6.5, z: 19 }, marisol: { x: 19.2, z: 16 },
 }
 const healPlaces: readonly Point[] = [{ x: 9.5, z: 14 }, { x: 24, z: 14 }, { x: 16, z: 10.5 }]
 
