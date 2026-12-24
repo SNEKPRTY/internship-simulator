@@ -6,7 +6,7 @@ import { roomOf } from '../simulation/geometry.ts'
 import { canHear, canSee, sightRules } from '../simulation/perception.ts'
 import { add, distance, scale } from '../simulation/points.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
-import { activeInterns, type World } from '../simulation/world.ts'
+import { activeInterns, isKnockedOut, type World } from '../simulation/world.ts'
 import type { Mind } from './mind.ts'
 import { temperaments, type RivalId } from './temperaments.ts'
 
@@ -72,6 +72,12 @@ export function listen(world: World): Heard {
 
 const footstepRadius = (intern: Intern, gait: Gait) => move({ ...intern, restedFor: 0 }, gait, 0).heardWithin
 
+/** What one look tells about somebody. */
+const glance = (other: Intern) => ({
+  position: { ...other.position }, room: other.room, health: other.health, stamina: other.stamina,
+  isDown: isKnockedOut(other), isLeaving: other.exitProgress !== undefined,
+})
+
 /** Update who the rival sees. Sight that is lost stops updating the place. */
 export function look(world: World, rival: Intern, mind: Mind, seconds: number) {
   const { state } = world
@@ -91,7 +97,7 @@ export function look(world: World, rival: Intern, mind: Mind, seconds: number) {
       const awareness = Math.min(1, (known?.awareness ?? 0) + (seconds * nearness * show) / noticesIn)
       mind.contacts.set(other.id, {
         awareness, isConfirmed: awareness >= 1 || (known?.isConfirmed ?? false), isVisible: true,
-        position: { ...other.position }, room: other.room, seenAt: state.now,
+        ...glance(other), seenAt: state.now,
       })
     } else if (known) {
       known.isVisible = false
@@ -122,7 +128,7 @@ export function feelBlows(world: World, rival: Intern, mind: Mind, blows: readon
     mind.grudges.set(by, state.now + senseRules.grudgeSeconds)
     if (isMe)
       mind.contacts.set(by, {
-        awareness: 1, isConfirmed: true, isVisible: true, position: { ...attacker.position }, room: attacker.room, seenAt: state.now,
+        awareness: 1, isConfirmed: true, isVisible: true, ...glance(attacker), seenAt: state.now,
       })
   }
 }

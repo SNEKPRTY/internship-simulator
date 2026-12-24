@@ -166,6 +166,8 @@
     .radio { --x: 9.1rem; --y: 8.45rem; }
     .reload { --x: 13.3rem; --y: 8.45rem; }
   }
+  /* The smallest phones on their side. */
+  @media (orientation: landscape) and (max-height: 21rem) { .pad button:not(.pause), .stick { zoom: 0.85; } }
   /* Below the small floor plan. */
-  @media (max-width: 40rem) { .pause { --x: 0rem; top: calc(var(--edge-top) + 7.75rem); width: 6.5rem; } .offered .pause { top: var(--edge-top); } }
+  @media (max-width: 40rem) and (orientation: portrait) { .pause { --x: 0rem; top: calc(var(--edge-top) + 7.75rem); width: 6.5rem; } .offered .pause { top: var(--edge-top); } }
 </style>

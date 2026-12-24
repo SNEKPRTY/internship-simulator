@@ -41,5 +41,10 @@
   .touch { flex-wrap: nowrap; gap: 0.3rem; }
   .touch .slot { min-width: 0; font-size: 0.85rem; }
   .touch .down { padding: 0 0.3rem; font-size: 0.8rem; }
+  @media (max-height: 30rem) {
+    .slot { min-width: 0; padding-inline: 0.5rem; font-size: 0.85rem; }
+    .touch .slot { padding-inline: 0.4rem; }
+    small { font-size: 0.75rem; }
+  }
   kbd { font: inherit; font-weight: 700; color: var(--paper); }
 </style>

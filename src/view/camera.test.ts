@@ -161,3 +161,39 @@ test('somebody who stands face to face with Nia is not hidden behind her', () =>
   }
   aaron.position = before
 })
+
+/** Film Nia standing still while Aaron follows a path, and report the largest jump. */
+function filmAaron(path: Iterable<{ x: number; z: number }>, from: { x: number; z: number }, yaw: number) {
+  const { aaron } = state.interns
+  const before = aaron.position
+  nia.position = from
+  const camera = new PerspectiveCamera(62, 16 / 9, 0.05, 80)
+  const follow = openFollowCamera(camera)
+  const report = { largestJump: 0, places: [] as Vector3[] }
+  for (const at of path) {
+    aaron.position = at
+    follow.update(state, { yaw, pitch: 0, lessMotion: false }, 1 / 60)
+    const last = report.places.at(-1)
+    if (last) report.largestJump = Math.max(report.largestJump, camera.position.distanceTo(last))
+    report.places.push(camera.position.clone())
+  }
+  aaron.position = before
+  return report
+}
+
+test('the camera glides when somebody runs across in front of Nia', () => {
+  const across = Array.from({ length: 160 }, (_, frame) => ({ x: 3 + frame * 0.05, z: 7.5 }))
+  const { largestJump, places } = filmAaron(across, { x: 7, z: 6 }, 0)
+  expect(largestJump).toBeLessThan(0.12)
+  // It did step aside on the way.
+  expect(Math.abs(places[80]!.x - places[0]!.x)).toBeGreaterThan(0.1)
+})
+
+test('the camera does not give away somebody behind a wall', () => {
+  // A wall runs along x = 14 here.
+  const here = Array.from({ length: 60 }, () => ({ x: 15.1, z: 15.5 }))
+  const far = Array.from({ length: 60 }, () => ({ x: 24, z: 2 }))
+  const from = { x: 13, z: 15.5 }
+  const [near, away] = [here, far].map(path => filmAaron(path, from, Math.PI / 2).places.at(-1)!)
+  expect(near!.distanceTo(away!)).toBeLessThan(0.001)
+})

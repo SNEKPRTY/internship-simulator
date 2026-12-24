@@ -12,6 +12,7 @@ import { Sound } from '../audio/sound.ts'
 import type { Loss } from './words.ts'
 import { direction, facingOf } from '../simulation/points.ts'
 import { hasOffer } from '../story/offer.ts'
+import { guardBack } from './back-guard.ts'
 import { addCaption, soundSceneOf, type Caption } from './moments.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
 
@@ -63,6 +64,7 @@ export class Session {
   /** Everyone who traded a blow with Nia this round. */
   #foughtNia = new Set<InternId>()
   #clock = 0
+  #guardBack = () => {}
   /** Set once the browser suite steps the time itself. */
   #isStepped = false
 
@@ -90,6 +92,7 @@ export class Session {
       this.sound.setHidden(document.hidden)
       if (document.hidden) this.pause()
     }, options)
+    this.#guardBack = guardBack(history, window, () => this.#goBack(), stop.signal)
     if (address.get('test') === '1') this.#exposeForTests()
     void this.#openView(startKinds.find(kind => kind === address.get('start')))
     const frame = (now: number) => {
@@ -112,6 +115,7 @@ export class Session {
     this.#hasPlayed = true
     this.panel = undefined
     this.sound.start(this.settings.volume)
+    this.#guardBack()
     this.phase = 'opening'
   }
 
@@ -125,6 +129,7 @@ export class Session {
 
   play() {
     this.phase = 'playing'
+    this.#guardBack()
     this.controls.setMode('play')
     this.controls.lock(this.#canvas)
     this.#canvas.focus({ preventScroll: true })
@@ -228,6 +233,13 @@ export class Session {
     this.controls.yaw = this.#simulation.state.interns.nia.facing
     this.controls.pitch = 0
     this.#refresh()
+  }
+
+  /** Whether the player is in the middle of something that the page must not leave. */
+  #goBack(): boolean {
+    const isInScene = this.phase === 'opening' || this.phase === 'memory' || this.phase === 'ending'
+    this.pause()
+    return isInScene
   }
 
   #menu(command: MenuCommand) {
