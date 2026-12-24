@@ -1,180 +1,219 @@
-import type { Gait } from '../interns/movement.ts'
-import type { Notice } from '../simulation/types.ts'
-import type { Hud } from '../interface/hud.ts'
+import { isSeverelyInjured, type Gait } from '../interns/movement.ts'
+import type { RoomId } from '../office/office.ts'
+import { doorCentre, doors } from '../simulation/geometry.ts'
+import { hasClearView } from '../simulation/perception.ts'
+import { distance } from '../simulation/points.ts'
+import type { GameEvents, GameState, Intern, InternId, Mood, Point, Simulation } from '../simulation/types.ts'
+import { canAct } from '../simulation/world.ts'
+import { createAudioEngine, type AudioEngine } from './engine.ts'
+import type { CueName, LoopName } from './manifest.ts'
+import { fadeSeconds, loopLevels, type Scene } from './mix.ts'
 
-type Burst = { from: number; to?: number; length: number; gain: number; type?: OscillatorType; pan?: number; after?: number }
-const stepSeconds: Record<Gait, number> = { still: Infinity, quiet: 0.62, walk: 0.48, sprint: 0.3 }
+const stepGain: Record<Gait, number> = { still: 0, quiet: 0.3, walk: 0.8, sprint: 1.35 }
+const carpeted: ReadonlySet<RoomId> = new Set(['G2'])
+const behindWall = 0.65
+const nearbyMetres = 12
+const countdownSeconds = 10
+const lookingMoods: ReadonlySet<Mood> = new Set(['investigating', 'searching'])
 
-/** Every sound is synthesized. Each one repeats something the screen already shows. */
+/** Turns what happens in a round into sound. It only reads the state, and the screen repeats every cue. */
 export class Sound {
-  #context?: AudioContext
-  #master?: GainNode
-  #noise?: AudioBuffer
-  #gas?: GainNode
-  #drone?: GainNode
-  #volume = 0.7
-  #stepIn = 0
-  #beatIn = 0
-  #pulseIn = 0
-  #health = 100
+  #engine: AudioEngine
+  #simulation?: Simulation
+  #scene?: Scene
+  #seenNotice = 0
+  /** Set when an event already played its own PA sound, so its notice does not add another. */
+  #hasAnnounced = false
+  #lastTick?: number
+  #breathIn = 0
+  #coughIn = 0
+  #spottedIn = 0
+  #levels: Partial<Record<LoopName, number>> = {}
+  #stopFollowing?: () => void
 
-  /** Browsers only allow this after a press. */
+  constructor(engine: AudioEngine = createAudioEngine({ baseUrl: 'audio/' })) {
+    this.#engine = engine
+  }
+
+  /** Browsers only allow sound after a press. */
   start(volume: number) {
-    this.#volume = volume
-    if (this.#context) {
-      void this.#context.resume()
-      return this.setVolume(volume)
-    }
-    if (typeof AudioContext === 'undefined') return
-    const context = new AudioContext()
-    const master = context.createGain()
-    master.gain.value = volume
-    master.connect(context.createDynamicsCompressor()).connect(context.destination)
-    const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
-    const samples = noise.getChannelData(0)
-    for (let index = 0; index < samples.length; index++) samples[index] = Math.random() * 2 - 1
-    this.#context = context
-    this.#master = master
-    this.#noise = noise
-
-    this.#hold('sawtooth', 120, 0.012, 900)
-    this.#hold('square', 240.6, 0.003, 2400)
-    this.#drone = this.#hold('sine', 41, 0.11, 200)
-    this.#hold('sine', 43.4, 0.08, 200)
-    const gas = this.#noiseSource(true)
-    const band = context.createBiquadFilter()
-    band.type = 'bandpass'
-    band.frequency.value = 3200
-    band.Q.value = 0.5
-    this.#gas = context.createGain()
-    this.#gas.gain.value = 0
-    gas.connect(band).connect(this.#gas).connect(master)
-    gas.start()
+    this.#engine.setVolume(volume)
+    this.#engine.unlock().catch((problem: unknown) => console.warn('Sound did not start.', problem))
   }
 
   setVolume(volume: number) {
-    this.#volume = volume
-    if (this.#context) this.#master?.gain.setTargetAtTime(volume, this.#context.currentTime, 0.05)
+    this.#engine.setVolume(volume)
   }
 
-  setPaused(paused: boolean) {
-    if (this.#context)
-      this.#master?.gain.setTargetAtTime(paused ? this.#volume * 0.15 : this.#volume, this.#context.currentTime, 0.15)
+  setHidden(isHidden: boolean) {
+    this.#engine.setSuspended(isHidden)
   }
 
-  update(hud: Hud, gait: Gait, seconds: number) {
-    if (!this.#context) return
-    const { currentTime } = this.#context
-    const urgency = hud.closing ? Math.max(0, 1 - hud.closing.seconds / 30) : 0
-    this.#gas?.gain.setTargetAtTime(
-      hud.inGas ? 0.22 : hud.rooms.some(room => room.state === 'sealed') ? 0.02 : 0, currentTime, 0.4)
-    this.#drone?.gain.setTargetAtTime(0.11 + urgency * 0.12, currentTime, 1)
+  dispose() {
+    this.#stopFollowing?.()
+    this.#engine.dispose()
+  }
 
-    this.#stepIn -= seconds
-    if (gait === 'still') this.#stepIn = Math.min(this.#stepIn, 0.12)
-    else if (this.#stepIn <= 0) {
-      this.#stepIn = stepSeconds[gait]
-      const gain = gait === 'sprint' ? 0.3 : gait === 'walk' ? 0.15 : 0.05
-      this.#thud(gain, 260 + Math.random() * 120, 0.07)
+  /** Follow a new round. Every start and restart makes one. */
+  connect(simulation: Simulation) {
+    this.#stopFollowing?.()
+    this.#engine.stopEffects()
+    this.#simulation = simulation
+    this.#scene = undefined
+    this.#seenNotice = 0
+    this.#hasAnnounced = false
+    this.#lastTick = undefined
+    this.#breathIn = this.#coughIn = this.#spottedIn = 0
+    this.#stopFollowing = this.#listen(simulation)
+  }
+
+  /** Call once a frame on every screen. Yaw is where the camera looks. */
+  update(scene: Scene, yaw: number, seconds: number) {
+    if (!this.#simulation || !this.#engine.isReady()) return
+    const { state } = this.#simulation
+    if (scene !== this.#scene) this.#changeScene(scene, state)
+    this.#engine.setListener(state.interns.nia.position, yaw)
+    this.#setLoops(scene, state)
+    if (scene !== 'playing') return
+    this.#readNotices(state)
+    this.#countDown(state)
+    this.#breathe(state, seconds)
+    this.#spottedIn -= seconds
+  }
+
+  #listen({ state, events }: Simulation) {
+    const at = (intern: InternId) => state.interns[intern].position
+    const from = (cue: CueName, intern: InternId, gain = 1) => this.#playAt(cue, at(intern), gain, intern)
+    const listeners: { [Name in keyof GameEvents]?: (event: GameEvents[Name]) => void } = {
+      step: ({ intern, gait, position }) =>
+        this.#playAt(
+          carpeted.has(state.interns[intern].room) ? 'stepCarpet' : 'stepHard',
+          position,
+          stepGain[gait],
+          intern,
+        ),
+      swing: ({ intern, heavy }) => from(heavy ? 'swingHeavy' : 'swingLight', intern),
+      hit: ({ intern, damage }) => from(damage >= 20 ? 'hitHeavy' : 'hitLight', intern),
+      evade: ({ intern }) => from('evade', intern),
+      finisher: ({ intern, kind, done }) => {
+        // The quiet way sounds while it happens. The loud way sounds when it lands.
+        if (kind === 'incapacitate' && !done) from('finishQuiet', intern)
+        if (kind === 'kill' && done) from('finishLoud', intern)
+      },
+      knockout: ({ intern }) => from('bodyFall', intern),
+      wake: ({ intern }) => from('breath', intern),
+      mood: ({ intern, to }) => {
+        if (to === 'confirmed' && this.#spottedIn <= 0 && this.#isBlocked(at(intern)) === false) {
+          this.#spottedIn = 8
+          this.#engine.play('spotted')
+        }
+      },
+      heal: ({ intern, stage }) => {
+        if (stage === 'started') from('healUse', intern)
+        else this.#engine.stop('healUse')
+        if (stage === 'finished') from('healDone', intern)
+      },
+      pickup: ({ intern }) => from('pickup', intern),
+      diversion: ({ position }) => this.#playAt('copier', position),
+      warning: () => this.#announce('paWarning'),
+      seal: ({ rooms }) => {
+        for (const door of doors)
+          if (door.between.some(room => rooms.includes(room))) this.#playAt('doorSeal', doorCentre(door), 0.8)
+      },
+      outcome: ({ intern, outcome }) => {
+        if (outcome === 'escaped') {
+          from('exitOpen', intern)
+          this.#announce('paSlot')
+        } else if (outcome === 'released') {
+          if (intern === 'nia') this.#announce('paRelease')
+        } else if (intern !== 'nia') from('bodyFall', intern, 0.8)
+      },
     }
+    const stops = Object.entries(listeners).map(([name, listener]) => {
+      const key = name as keyof GameEvents
+      const handler = listener as (event: GameEvents[typeof key]) => void
+      events.on(key, handler)
+      return () => events.off(key, handler)
+    })
+    return () => stops.forEach(stop => stop())
+  }
 
-    this.#beatIn -= seconds
-    if (hud.severe && hud.health > 0 && this.#beatIn <= 0) {
-      this.#beatIn = 0.95
-      this.#tone({ from: 62, to: 38, length: 0.14, gain: 0.5 })
-      this.#tone({ from: 55, to: 34, length: 0.14, gain: 0.34, after: 0.24 })
+  /** Nia's own sounds stay centred. Everyone else's come from where they are, dulled by walls. */
+  #playAt(cue: CueName, position: Point, gain = 1, intern?: InternId) {
+    if (intern === 'nia') return this.#engine.play(cue, { gain })
+    this.#engine.play(cue, { gain, at: { ...position }, muffle: this.#isBlocked(position) ? behindWall : 0 })
+  }
+
+  #isBlocked(position: Point) {
+    const { interns, open } = this.#simulation!.state
+    return !hasClearView(interns.nia.position, { position, isQuiet: false }, open)
+  }
+
+  #announce(cue: CueName) {
+    this.#hasAnnounced = true
+    this.#engine.play(cue)
+  }
+
+  #changeScene(scene: Scene, state: GameState) {
+    const before = this.#scene
+    this.#scene = scene
+    if (scene === 'opening') this.#engine.play('paChime')
+    if (scene === 'memory') this.#engine.play('memoryIn')
+    if (before === 'memory') this.#engine.play('memoryOut')
+    if (scene === 'result' && state.phase === 'lost') {
+      this.#engine.stopEffects()
+      this.#engine.play('defeat')
     }
+  }
 
-    this.#pulseIn -= seconds
-    if (hud.closing && this.#pulseIn <= 0) {
-      this.#pulseIn = hud.closing.seconds <= 10 ? 0.5 : 1.5
-      this.#tone({ from: 660, length: 0.09, gain: hud.closing.inside ? 0.13 : 0.05, type: 'triangle' })
+  #setLoops(scene: Scene, state: GameState) {
+    const { nia } = state.interns
+    const rivals = Object.values(state.interns).filter(intern => intern !== nia && canAct(intern))
+    const isLookingNearby = (rival: Intern) =>
+      lookingMoods.has(rival.mood) && distance(rival.position, nia.position) < nearbyMetres
+    const levels = loopLevels({
+      scene,
+      room: nia.room,
+      isHunted: rivals.some(rival => rival.mood === 'confirmed'),
+      isUneasy: state.warning !== undefined || rivals.some(isLookingNearby),
+      gas: !state.open.includes(nia.room) ? 1 : state.open.length < 4 ? 0.12 : 0,
+    })
+    for (const name of Object.keys(levels) as LoopName[]) {
+      const before = this.#levels[name] ?? 0
+      if (levels[name] !== before) this.#engine.setLoop(name, levels[name], fadeSeconds(name, levels[name] > before))
     }
-
-    if (hud.health < this.#health - 3) this.#hit(0.6, 0)
-    this.#health = hud.health
+    this.#levels = levels
   }
 
-  notice(notice: Notice, pan = 0) {
-    if (!this.#context) return
-    if (notice.kind === 'pa') return this.chime()
-    if (notice.kind !== 'sound') return
-    if (/copier|print|copy/i.test(notice.text)) return this.#copier(pan)
-    if (/hit|strike|struck|blow|fight|scuffle/i.test(notice.text)) return this.#hit(0.35, pan)
-    if (/latch|rattle|click|door/i.test(notice.text))
-      for (const after of [0, 0.09, 0.2]) this.#thud(0.18, 2400, 0.03, pan, after)
-    else for (const after of [0, 0.42]) this.#thud(0.14, 340, 0.07, pan, after)
-  }
-
-  chime() {
-    this.#tone({ from: 659, length: 0.7, gain: 0.13 })
-    this.#tone({ from: 523, length: 1.1, gain: 0.13, after: 0.32 })
-  }
-
-  #hold(type: OscillatorType, frequency: number, level: number, cutoff: number) {
-    const context = this.#context!
-    const source = context.createOscillator()
-    const filter = context.createBiquadFilter()
-    const gain = context.createGain()
-    source.type = type
-    source.frequency.value = frequency
-    filter.frequency.value = cutoff
-    gain.gain.value = level
-    source.connect(filter).connect(gain).connect(this.#master!)
-    source.start()
-    return gain
-  }
-
-  #noiseSource(loop: boolean) {
-    const source = this.#context!.createBufferSource()
-    source.buffer = this.#noise!
-    source.loop = loop
-    return source
-  }
-
-  #fading(gain: number, length: number, pan: number, after: number) {
-    const context = this.#context!
-    const at = context.currentTime + after
-    const level = context.createGain()
-    const side = context.createStereoPanner()
-    side.pan.value = Math.max(-1, Math.min(1, pan))
-    level.gain.setValueAtTime(0, at)
-    level.gain.linearRampToValueAtTime(gain, at + 0.008)
-    level.gain.exponentialRampToValueAtTime(0.0001, at + length)
-    level.connect(side).connect(this.#master!)
-    return { at, level }
-  }
-
-  #tone({ from, to = from, length, gain, type = 'sine', pan = 0, after = 0 }: Burst) {
-    const { at, level } = this.#fading(gain, length, pan, after)
-    const source = this.#context!.createOscillator()
-    source.type = type
-    source.frequency.setValueAtTime(from, at)
-    source.frequency.exponentialRampToValueAtTime(to, at + length)
-    source.connect(level)
-    source.start(at)
-    source.stop(at + length + 0.02)
-  }
-
-  #thud(gain: number, cutoff: number, length: number, pan = 0, after = 0) {
-    const { at, level } = this.#fading(gain, length, pan, after)
-    const source = this.#noiseSource(false)
-    const filter = this.#context!.createBiquadFilter()
-    filter.frequency.value = cutoff
-    source.connect(filter).connect(level)
-    source.start(at, Math.random())
-    source.stop(at + length + 0.02)
-  }
-
-  #hit(gain: number, pan: number) {
-    this.#thud(gain, 900, 0.12, pan)
-    this.#tone({ from: 120, to: 45, length: 0.18, gain, pan })
-  }
-
-  #copier(pan: number) {
-    for (let pass = 0; pass < 4; pass++) {
-      this.#tone({ from: 180, to: 320, length: 0.45, gain: 0.07, type: 'sawtooth', pan, after: pass * 0.6 })
-      this.#thud(0.16, 1500, 0.08, pan, pass * 0.6 + 0.46)
+  #readNotices(state: GameState) {
+    for (const { id, kind, position } of state.notices) {
+      if (id <= this.#seenNotice) continue
+      this.#seenNotice = id
+      if (kind === 'pa' && !this.#hasAnnounced) this.#engine.play('paChime')
+      // Other sounds the player can notice have events of their own.
+      if (kind === 'sound' && position && state.exit && distance(position, state.exit.position) < 1)
+        this.#playAt('exitRattle', position)
     }
+    this.#hasAnnounced = false
+  }
+
+  #countDown({ warning, now }: GameState) {
+    const left = warning && Math.ceil(warning.sealsAt - now)
+    if (left === this.#lastTick) return
+    this.#lastTick = left
+    if (left !== undefined && left > 0 && left <= countdownSeconds) this.#engine.play(left <= 3 ? 'tickFinal' : 'tick')
+  }
+
+  #breathe({ interns, open }: GameState, seconds: number) {
+    this.#breathIn -= seconds
+    if (this.#breathIn <= 0 && canAct(interns.nia) && isSeverelyInjured({ ...interns.nia, restedFor: 0 })) {
+      this.#breathIn = interns.nia.gait === 'sprint' ? 1.3 : 2.4
+      this.#engine.play('breath', { gain: interns.nia.gait === 'still' ? 0.7 : 1 })
+    }
+    this.#coughIn -= seconds
+    if (this.#coughIn > 0) return
+    this.#coughIn = 1.7
+    for (const intern of Object.values(interns))
+      if (canAct(intern) && !open.includes(intern.room)) this.#playAt('cough', intern.position, 1, intern.id)
   }
 }
