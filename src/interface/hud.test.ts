@@ -73,6 +73,8 @@ test('only somebody who is looking at the player counts as watching', () => {
   const { nia, aaron } = state.interns
   aaron.position = { x: nia.position.x, z: nia.position.z - 1.8 }
   Object.assign(aaron, { mood: 'confirmed', facing: 0 })
+  // Standing still would let the furniture between them hide her.
+  nia.gait = 'walk'
   expect(readHud(state).watcher?.id).toBe('aaron')
   aaron.facing = Math.PI
   expect(readHud(state).watcher).toBeUndefined()

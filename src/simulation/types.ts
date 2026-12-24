@@ -198,8 +198,8 @@ export type GameEvents = {
   pickup: { intern: InternId; pickup: string }
   drop: { intern: InternId; pickup: string }
   search: { intern: InternId; shelf: string; stage: 'started' | 'stopped' | 'finished'; found?: Item }
-  /** A loud noise that draws people: the copier, a radio, or somebody forcing an exit. The copier's own loudness counts when `within` is missing. */
-  diversion: { position: Point; by?: InternId; within?: number; from?: 'copier' | 'radio' }
+  /** A noise that draws people. The copier's own loudness counts when `within` is missing. */
+  diversion: { position: Point; within?: number; from?: 'copier' | 'radio' | 'exit'; by?: InternId }
   /** A door that moved. Nobody moved it when it shut by itself. */
   door: { door: string; isShut: boolean; intern?: InternId; position: Point; within: number }
   /** Somebody left the floor to vault, or came down on the other side. */

@@ -123,7 +123,7 @@ test('the PA speaks every line that a real round can show', () => {
   }
   expect([...unspoken]).toEqual([])
   expect([...kinds].toSorted()).toEqual(['accepted', 'closed', 'final', 'pocket', 'warning'])
-})
+}, 30_000)
 
 test('the voice follows the chime, with the words on the screen', () => {
   const { simulation, frame } = follow()

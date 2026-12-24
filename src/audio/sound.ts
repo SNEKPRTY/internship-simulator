@@ -151,7 +151,8 @@ export class Sound {
       // One recording covers the whole time a radio plays, so its later sounds only matter to rivals.
       diversion: ({ position, from: source }) => {
         const radio = source === 'radio' && state.radios?.find(each => distance(each.position, position) < 0.01)
-        if (source !== 'radio') this.#playAt('copier', position)
+        if (source === 'exit') this.#playAt('exitRattle', position)
+        else if (source !== 'radio') this.#playAt('copier', position)
         else if (radio && radio.sounds <= 1) this.#playAt('radio', position)
       },
       door: ({ intern, position, within }) => this.#playAt('doorSlide', position, within > 3 ? 1 : 0.45, intern, within),

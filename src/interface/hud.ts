@@ -6,7 +6,6 @@ import { isInGas } from '../lockout/pocket.ts'
 import { roomNames, type RoomId } from '../office/office.ts'
 import { watchersOfNia } from '../simulation/awareness.ts'
 import { describeOffer, type OfferWords } from '../story/words.ts'
-import { distance } from '../simulation/points.ts'
 import type { GameState, Intern, InternId, Point, Prompt } from '../simulation/types.ts'
 
 export const groundRooms = ['G1', 'G2', 'G3', 'G4'] as const satisfies readonly RoomId[]
@@ -80,8 +79,7 @@ export function readHud(state: GameState): Hud {
   const others = interns.filter(each => each !== nia)
   const isRecent = ({ lastHit }: Intern) => lastHit !== undefined && state.now - lastHit.at < cueSeconds
   const struck = others.filter(each => isRecent(each) && each.lastHit!.by === 'nia').toSorted((a, b) => b.lastHit!.at - a.lastHit!.at)[0]
-  const watcher = watchersOfNia(state)
-    .toSorted((a, b) => distance(a.position, nia.position) - distance(b.position, nia.position))[0]
+  const watcher = watchersOfNia(state)[0]
   return {
     health: nia.health,
     severe: nia.health < movementRules.severeBelow,

@@ -1,6 +1,7 @@
 import { headingOf } from '../combat/fighters.ts'
 import { move } from '../interns/movement.ts'
 import { canHear, canSee } from './perception.ts'
+import { distance } from './points.ts'
 import type { GameState, Intern } from './types.ts'
 
 const isStillOrQuiet = ({ gait }: Intern) => gait === 'quiet' || gait === 'still'
@@ -14,9 +15,13 @@ const rivalsOf = ({ interns }: GameState) => Object.values(interns).filter(inter
 const sees = (from: Intern, to: Intern, state: GameState) =>
   canSee(from.position, headingOf(from.facing), { position: to.position, isQuiet: isStillOrQuiet(to) }, state)
 
-/** Rivals who are sure of somebody and have Nia in view. A rival who only sees somebody else does not count. */
-export const watchersOfNia = (state: GameState) =>
-  rivalsOf(state).filter(rival => rival.mood === 'confirmed' && sees(rival, state.interns.nia, state))
+/** The rivals who are sure of somebody and have Nia in view, nearest first. One who only sees somebody else does not count. */
+export function watchersOfNia(state: GameState): Intern[] {
+  const { nia } = state.interns
+  return rivalsOf(state)
+    .filter(rival => rival.mood === 'confirmed' && sees(rival, nia, state))
+    .toSorted((a, b) => distance(a.position, nia.position) - distance(b.position, nia.position))
+}
 export const isNiaWatched = (state: GameState) => watchersOfNia(state).length > 0
 
 /** Whether Nia herself can see or hear a rival who is looking for somebody. */
