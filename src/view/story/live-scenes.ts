@@ -1,8 +1,8 @@
 import { barriersAlong, barriersFor } from '../../simulation/geometry.ts'
 import { add, direction, distance, facingOf, midpoint, scale, segmentTouches } from '../../simulation/points.ts'
 import type { GameState, InternId, Point } from '../../simulation/types.ts'
-import { answerScene, coverScene, offerScene, witnessScene } from '../../story/missing-file.ts'
-import { honestAccount, nameOfIntern, sawTheft } from '../../story/words.ts'
+import { accusedScene, answerScene, coverScene, offerScene, partnerScene, witnessScene } from '../../story/missing-file.ts'
+import { accusedWords, honestAccount, nameOfIntern, partnerWords, sawTheft } from '../../story/words.ts'
 import type { Pose } from '../figures/pose.ts'
 import type { Beat, Place, Shot } from './film.ts'
 
@@ -25,6 +25,8 @@ const refuses: Pose = { head: [0.02, -0.3, 0], upperarm_l: [-0.3, 0, -0.1], lowe
 
 const headHeight = 1.42
 const cameraHeight = 1.52
+/** How much taller somebody is than the others. */
+const extraHeight: Partial<Record<InternId, number>> = { aaron: 0.13 }
 const roomForCamera = 0.16
 const beside = (way: Point, side: number): Point => ({ x: -way.z * side, z: way.x * side })
 const up = ({ x, z }: Point, y: number): Place => [x, y, z]
@@ -60,7 +62,9 @@ function faceShot(state: GameState, of: Point, to: Point, closer = 0): Shot {
   const base = places.find(place => distance(place, of) < 5 && isInView(state, place, of)) ?? near(0.3)
   const metres = distance(base, of)
   const from = add(base, scale(direction(base, of), Math.min(closer, Math.max(0, metres - 1.1))))
-  return { from: up(from, cameraHeight), at: up(of, headHeight), fov: Math.max(24, 40 - distance(from, of) * 5), width: 0.72 }
+  const who = Object.values(state.interns).find(({ position }) => position === of)
+  const extra = (who && extraHeight[who.id]) ?? 0
+  return { from: up(from, cameraHeight + extra), at: up(of, headHeight + extra), fov: Math.max(24, 40 - distance(from, of) * 5), width: 0.72 }
 }
 /** Both of them. A tall screen looks along the two instead of across. */
 function pairShot(state: GameState, one: Point, other: Point, aspect: number): Shot {
@@ -170,11 +174,54 @@ function filmAnswer(state: GameState, terms: Terms, aspect: number): LiveBeat[] 
   return beats
 }
 
+/** Nia tells the accused what is being said, and what she can say herself. */
+function filmAccused(state: GameState, terms: Terms, aspect: number): LiveBeat[] {
+  const { nia } = state.interns
+  const accused = state.interns[terms.accused]
+  const speaker = nameOfIntern[accused.id]
+  const [here, there] = [nia.position, accused.position]
+  const words = accusedWords(terms, sawTheft(state, terms))
+  // Nia speaks first, so hers is the face to show when the two do not fit in one shot.
+  const both = pairShot(state, there, here, aspect)
+  const looks = { nia: accused.id, [accused.id]: 'nia' as const }
+  return [
+    { looks, shot: both, to: pushIn(both), speaker: 'Nia', line: words.news },
+    { looks, shot: faceShot(state, there, here), to: faceShot(state, there, here, 0.3), speaker, line: words.reply },
+    { looks, shot: faceShot(state, here, there), to: faceShot(state, here, there, 0.3), speaker: 'Nia', line: words.account },
+    { looks, shot: faceShot(state, there, here, 0.3), speaker, line: words.thanks },
+  ]
+}
+
+/** Somebody else agrees to stand with the accused. */
+function filmPartner(state: GameState, terms: Terms, partnerId: InternId, aspect: number): LiveBeat[] {
+  const { nia } = state.interns
+  const accused = state.interns[terms.accused]
+  const partner = state.interns[partnerId]
+  const words = partnerWords(accused.id)
+  // Too far apart for one picture, whoever answers gets it.
+  const isClose = distance(accused.position, partner.position) <= 3.5
+  const both = isClose ? pairShot(state, accused.position, partner.position, aspect) : faceShot(state, partner.position, accused.position)
+  return [
+    {
+      looks: { nia: partnerId, [partnerId]: 'nia', [accused.id]: partnerId }, speaker: 'Nia', line: words.request,
+      shot: faceShot(state, nia.position, partner.position), to: faceShot(state, nia.position, partner.position, 0.3),
+    },
+    {
+      looks: { nia: partnerId, [partnerId]: accused.id, [accused.id]: partnerId },
+      shot: both, to: pushIn(both), speaker: nameOfIntern[partnerId], line: words.reply,
+    },
+    {
+      looks: { nia: accused.id, [partnerId]: accused.id, [accused.id]: 'nia' },
+      shot: faceShot(state, accused.position, nia.position), speaker: nameOfIntern[accused.id], line: words.thanks,
+    },
+  ]
+}
+
 /** From behind Nia, whoever follows the sound walks past. */
 function filmCover(state: GameState): LiveBeat[] | undefined {
   const { nia } = state.interns
   const searcher = Object.values(state.interns)
-    .filter(({ id, mood, outcome }) => id !== 'nia' && !outcome && mood === 'investigating')
+    .filter(({ id, mood, outcome }) => id !== 'nia' && !outcome && (mood === 'investigating' || mood === 'searching'))
     .toSorted((one, other) => distance(one.position, nia.position) - distance(other.position, nia.position))[0]
   if (!searcher) return undefined
   const heading = { x: Math.sin(searcher.facing), z: Math.cos(searcher.facing) }
@@ -195,6 +242,8 @@ export function filmLive(scene: string, state: GameState, aspect: number): LiveB
   if (!terms) return undefined
   if (scene === offerScene) return filmOffer(state, terms, aspect)
   if (scene === witnessScene && terms.witness) return filmWitness(state, terms, aspect)
+  if (scene === accusedScene) return filmAccused(state, terms, aspect)
+  if (scene === partnerScene && state.offer.partner) return filmPartner(state, terms, state.offer.partner, aspect)
   if (scene === answerScene) return filmAnswer(state, terms, aspect)
   return undefined
 }

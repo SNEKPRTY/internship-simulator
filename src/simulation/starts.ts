@@ -1,9 +1,10 @@
 import { roomIds, type RoomId } from '../office/office.ts'
 import { contractions } from '../lockout/schedule.ts'
+import { mindOf } from '../rivals/mind.ts'
 import { survivalSlots } from '../round/round.ts'
 import { stockShelves } from '../items/shelves.ts'
 import { emptySceneQueue } from '../story/missing-file.ts'
-import { roomOf } from './geometry.ts'
+import { copierPosition, roomOf } from './geometry.ts'
 import { pick, type Random } from './random.ts'
 import type { GameState, Intern, InternId, Point, StartKind } from './types.ts'
 
@@ -12,6 +13,10 @@ const startPlaces: Record<InternId, Point> = {
   nia: { x: 4, z: 9 }, celeste: { x: 16.2, z: 6 }, aaron: { x: 6.5, z: 19 }, marisol: { x: 19.2, z: 16 },
 }
 const healPlaces: readonly Point[] = [{ x: 9.5, z: 14 }, { x: 24, z: 14 }, { x: 16, z: 10.5 }]
+
+/** Somebody at the copier stands on its open side. */
+const besideCopier: Point = { x: copierPosition.x, z: copierPosition.z - 1 }
+const slipPlaces = { nia: { x: 20.4, z: 13.5 }, marisol: { x: 20, z: 16.5 }, facing: -0.13 }
 
 function newIntern(id: InternId): Intern {
   const position = { ...startPlaces[id] }
@@ -43,6 +48,19 @@ export function startState(seed: number, start: StartKind, random: Random): Game
     aaron.position = { x: 4, z: 14 }
     marisol.position = { x: 9.5, z: 14.5 }
     for (const each of [aaron, marisol]) each.room = roomOf(each.position)
+  }
+  if (start === 'before-copier') {
+    // Nia stands at the copier, and nobody else is near enough to come before it has done its work.
+    Object.assign(nia, { position: { ...besideCopier } })
+    Object.assign(marisol, { position: { x: 4, z: 9 } })
+    for (const each of [nia, marisol]) each.room = roomOf(each.position)
+  }
+  if (start === 'before-slip') {
+    // Marisol heard something at the copier and goes to look, with her back to Nia.
+    Object.assign(nia, { position: { ...slipPlaces.nia }, facing: slipPlaces.facing })
+    Object.assign(marisol, { position: { ...slipPlaces.marisol }, facing: slipPlaces.facing, mood: 'investigating' })
+    for (const each of [nia, marisol]) each.room = roomOf(each.position)
+    mindOf(marisol, 0).lead = { at: { ...besideCopier }, from: 'sound', stage: 'go', until: Infinity }
   }
   if (start === 'last-three-active') aaron.outcome = 'incapacitated'
   return state
