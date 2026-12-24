@@ -88,6 +88,7 @@ test('only the person it was offered to can accept', () => {
 test('a hit refuses the surrender and hurts as much as any other', () => {
   const { nia, celeste, world, run, stages } = faceOff()
   surrender(world, celeste, nia, 'leave')
+  run(combatRules.surrender.stopsBlowsFor + 0.1)
   run(tickSeconds, { attack: true })
   run(combatRules.light.landsAfter + 0.1)
   expect(celeste.health).toBe(100 - combatRules.light.damage)
@@ -247,4 +248,16 @@ test('accepting an item with full pockets says that it lies on the floor', () =>
   acceptSurrender(world, nia, celeste)
   expect(state.pickups.map(({ item }) => item)).toEqual(['heal'])
   expect(said(/pockets are full.*heal.*floor/i)).toBe(true)
+})
+
+test('a strike already under way or pressed in the same moment does not refuse a surrender', () => {
+  const { world, nia, celeste, run, stages } = faceOff()
+  strike(world, nia, false)
+  run(tickSeconds)
+  surrender(world, celeste, nia, 'leave')
+  run(0.3, { attack: true })
+  run(1)
+  expect(celeste.health).toBe(100)
+  expect(celeste.surrender).toBeDefined()
+  expect(stages).toEqual(['celeste to nia: offered'])
 })

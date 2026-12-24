@@ -61,6 +61,7 @@
       <Warning {hud} {yaw} />
       {#if hud.inGas}<p class="breathing" role="alert">{hud.isTrapped ? 'The doors are shut and the gas is in. There is no way out.' : 'You are breathing gas. Get out.'}</p>{/if}
       {#if hud.hitBy && hitTurn !== undefined}<p class="word danger" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}{#if hud.struck}. You hit {hud.struck.id === hud.hitBy.id ? 'them too' : nameOfIntern[hud.struck.id]}{/if}</p>
+      {:else if hud.missed}<p class="word">{hud.missed === 'missed' ? 'You missed' : 'Out of reach'}</p>
       {:else if hud.struck}<p class="word" role="status">You hit {nameOfIntern[hud.struck.id]}</p>
       {:else if hud.watcher && !hud.offer && !hud.knockedOutFor}
         <p class="word" class:danger={hud.watcher.manner === 'attacks'}>
