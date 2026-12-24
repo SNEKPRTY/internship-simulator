@@ -44,7 +44,7 @@ const names: Record<string, Record<Device, string>> = {
   action: { keyboard: 'E', gamepad: 'A', touch: 'Blue button' },
   next: { keyboard: 'Q', gamepad: '← or →', touch: 'Tap an item' },
   drop: { keyboard: 'G', gamepad: '↓', touch: 'Put down' },
-  place: { keyboard: 'F', gamepad: '↑', touch: 'Radio' },
+  place: { keyboard: 'F', gamepad: '↑', touch: 'Slide' },
   map: { keyboard: 'M', gamepad: 'Y', touch: 'Floor plan' },
   pause: { keyboard: 'Esc or P', gamepad: 'Start', touch: 'Pause' },
   'back-accusation': { keyboard: '1', gamepad: '↑', touch: '' },
