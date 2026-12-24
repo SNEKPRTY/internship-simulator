@@ -522,6 +522,14 @@ test('Aaron keeps the promise to follow Nia, also when she walks past out of vie
   expect(texts(simulation)).toContain('Aaron stops following you.')
 })
 
+test('nobody warns Aaron about Celeste once she is dead', () => {
+  const simulation = besideAaron('walk-away')
+  expect(simulation.state.prompt?.text).toBe('Tell Aaron what Celeste says')
+  simulation.state.interns.celeste.outcome = 'dead'
+  throughScenes(simulation, 0.1)
+  expect(simulation.state.prompt?.text).not.toBe('Tell Aaron what Celeste says')
+})
+
 test('after a lie there is nothing to tell Aaron', () => {
   const simulation = besideAaron('back-accusation')
   expect(simulation.state.prompt?.text).not.toBe('Tell Aaron what Celeste says')

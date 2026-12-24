@@ -53,6 +53,8 @@ export function stepAccused(world: World, play: (scene: string) => void): void {
   const accused = interns[terms.accused]
   const name = nameOfIntern[accused.id]
   if (!canAct(nia) || !canAct(accused) || accused.outcome) return
+  // Nobody needs a warning about somebody who is gone.
+  if (!offer.accused && interns[terms.offeredBy].outcome) return
 
   if (!offer.accused) {
     if (!canTalk(world, nia, accused) || accused.regards?.nia === 'blames') return

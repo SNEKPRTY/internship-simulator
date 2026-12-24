@@ -142,6 +142,8 @@ export type GameState = {
   warning?: Warning
   /** The next room on the player's way to safety, when their room is closing. */
   nextRoom?: RoomId
+  /** Nia's way out of a closing room, from her own room to one that stays open. */
+  wayOut?: readonly RoomId[]
   /** Doors that are shut but not sealed, by their id in the plan. Anybody in reach can open them. */
   shutDoors?: string[]
   /** When each door that opened again will shut by itself. Somebody in reach holds it. */

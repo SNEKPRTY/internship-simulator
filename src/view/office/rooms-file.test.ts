@@ -69,6 +69,27 @@ test('a wall beside a stair belongs to the room it faces, so it stays when the f
   expect([...strays].slice(0, 5)).toEqual([])
 })
 
+test('the wall under the steps of a flight belongs to the room below, so it stays when the floor above is not loaded', () => {
+  for (const { x0, x1, z1, rooms: names } of plan.stairs) for (const [index, id] of names.slice(0, -1).entries()) {
+    const [lower, higher] = [id, names[index + 1]].map(name => plan.sectors.find(sector => sector.id === name)!)
+    const x = x1 - 0.3, y = lower!.floor + (higher!.floor - lower!.floor) * 0.62
+    expect(x).toBeGreaterThan(x0)
+    const owners = new Set<string>()
+    for (const { header, geometry } of files) {
+      const at = geometry.getAttribute('position').array, facing = geometry.getAttribute('normal').array, list = geometry.getIndex()!.array
+      for (const { room, start, count } of header.groups) for (let first = start; first < start + count; first += 3) {
+        const [a, b, c] = [0, 1, 2].map(each => list[first + each]! * 3) as [number, number, number]
+        // Only the face of the wall that people on the stair see.
+        if (facing[a / 3 * 4 + 2]! > -100 || [a, b, c].some(each => Math.abs(at[each + 2]! - z1) > 0.01)) continue
+        const side = (from: number, to: number) => (at[to]! - at[from]!) * (y - at[from + 1]!) - (at[to + 1]! - at[from + 1]!) * (x - at[from]!)
+        const sides = [side(a, b), side(b, c), side(c, a)]
+        if (sides.every(value => value >= 0) || sides.every(value => value <= 0)) owners.add(room)
+      }
+    }
+    expect({ id, owners: [...owners] }).toEqual({ id, owners: [id] })
+  }
+})
+
 test('a damaged rooms file is refused', () => {
   expect(() => readRooms(bytes.slice(0, bytes.byteLength - 4))).toThrow('incomplete')
 })

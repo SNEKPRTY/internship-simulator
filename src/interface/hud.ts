@@ -122,7 +122,7 @@ export function readHud(state: GameState): Hud {
   const { nia } = state.interns
   const { warning, pocket } = state
   const isClosing = (room: RoomId) => warning?.closing.includes(room) ?? false
-  const route = [...(warning?.routes[nia.room] ?? [])]
+  const route = [...(state.wayOut ?? warning?.routes[nia.room] ?? [])]
   const next = state.nextRoom ?? route[1]
   const final = route.at(-1)
   const interns: Intern[] = Object.values(state.interns)
