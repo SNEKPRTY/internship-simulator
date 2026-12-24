@@ -24,7 +24,7 @@ Change a file that another piece owns only for a one-line connection, and say so
 
 ## Rules
 
-`src/simulation/simulation.ts` runs the systems in a fixed order: player, items, exits, rivals, combat, traces, story, lockout. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
+`src/simulation/simulation.ts` runs the systems in a fixed order: player, items, exits, rivals, combat, traces, story, vaults, doors, Nia's own surrender, lockout. She is offered a surrender only when nothing else wants the action button. Each one is a `System`, `(world, input, seconds) => void`, from `src/simulation/world.ts`.
 
 - Use `world.random` for every choice.
 - Move interns with `walk` in `src/interns/walk.ts`. It handles stamina, injury, collision and footsteps for everyone.

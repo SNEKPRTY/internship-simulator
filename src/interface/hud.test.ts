@@ -1,3 +1,4 @@
+import { combatRules } from '../combat/rules.ts'
 import { expect, test } from 'bun:test'
 import { createSimulation } from '../simulation/simulation.ts'
 import { idleInput } from '../simulation/types.ts'
@@ -104,4 +105,12 @@ test('somebody who fights the player stands out from one who only looks', () => 
   expect(readHud(state).watcher?.manner).toBe('attacks')
   state.now += 10
   expect(readHud(state).watcher?.manner).toBe('helps')
+})
+
+test('the screen shows how long Nia has held her hands up', () => {
+  const state = roundAt(1)
+  expect(readHud(state).handsUp).toBeUndefined()
+  state.interns.nia.surrender = { to: 'celeste', offers: 'leave', since: state.now }
+  state.now += combatRules.surrender.waits / 2
+  expect(readHud(state).handsUp).toBeCloseTo(0.5)
 })

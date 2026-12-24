@@ -158,7 +158,7 @@ export const stepExits: System = (world, input, seconds) => {
   giveClues(world)
   readPanel(world)
 
-  const isFree = !state.prompt && !nia.finishing && nia.healProgress === undefined
+  const isFree = !state.prompt && !nia.surrender && !nia.finishing && nia.healProgress === undefined
   const offered: Offered | undefined = !isFree ? undefined
     : exitInReach(world, nia) ? 'exit' : canRunCopier(world, nia) ? 'diversion' : undefined
   const before = buttons.get(state)

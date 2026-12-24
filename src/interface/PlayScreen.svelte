@@ -92,6 +92,8 @@
     <div class="centre">
       {#if hud.knockedOutFor}
         <p class="out" role="status">Knocked out. You wake in {Math.ceil(hud.knockedOutFor)}.</p>
+      {:else if hud.handsUp !== undefined}
+        <div class="healing" role="status">Your hands are up. Move again to lower them.<i><i style:width="{hud.handsUp * 100}%"></i></i></div>
       {:else if hud.healProgress !== undefined}
         <div class="healing" role="status">Healing. Keep holding.<i><i style:width="{hud.healProgress * 100}%"></i></i></div>
       {:else if hud.searchProgress !== undefined}
