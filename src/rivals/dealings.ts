@@ -7,7 +7,7 @@ import { pick } from '../simulation/random.ts'
 import { roomOf } from '../simulation/geometry.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
 import { activeInterns, canAct, isKnockedOut, notify, type World } from '../simulation/world.ts'
-import { mindOf } from './mind.ts'
+import { mindOf, settleScore } from './mind.ts'
 import type { Blow } from './senses.ts'
 import type { Yielding } from './surrenders.ts'
 import { temperaments } from './temperaments.ts'
@@ -138,13 +138,15 @@ function letGo({ state: { interns, now, open } }: World, dealings: Dealings, yie
 
 /** Backing Celeste's story is worth something to her. The truce ends like any other. */
 function repayNia(world: World, dealings: Dealings) {
-  const { offer, interns, open } = world.state
+  const { offer, interns, open, now } = world.state
   const { celeste } = interns
   if (dealings.hasThankedNia || offer.choice !== 'back-accusation' || !canAct(celeste)) return
   dealings.hasThankedNia = true
   say(world, celeste, 'You backed me up, Nia. I owe you until the next room shuts.')
   setRegard(celeste, 'nia', 'trusts')
-  dealings.truces.push({ by: 'celeste', to: 'nia', roomsOpen: open.length })
+  // The deal settles a fight they were in, and she does not go back on it at once.
+  settleScore(mindOf(celeste, now), 'nia')
+  dealings.truces.push({ by: 'celeste', to: 'nia', roomsOpen: open.length, keptUntil: now + dealRules.mercySeconds })
 }
 
 const plainTruceLines = ['NAME, truce? Just until the next room shuts.']
@@ -167,6 +169,8 @@ function factFor({ state }: World, by: Intern, to: Intern): { id: string; at: Po
 export function makeTruce(world: World, by: Intern, to: Intern) {
   setRegard(by, to.id, 'trusts')
   setRegard(to, by.id, 'trusts')
+  settleScore(mindOf(by, world.state.now), to.id)
+  settleScore(mindOf(to, world.state.now), by.id)
   dealingsOf(world).truces.push({ by: by.id, to: to.id, roomsOpen: world.state.open.length })
 }
 

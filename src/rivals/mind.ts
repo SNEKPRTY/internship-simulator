@@ -133,3 +133,10 @@ export function loseTrack(mind: Mind) {
   for (const key of ['lead', 'chase', 'standsOver', 'walk', 'door', 'retreat', 'stroll', 'glance', 'shelf', 'demand', 'aim'] as const) mind[key] = undefined
   mind.isFetching = false
 }
+
+/** A promise settles whatever was between them. Without this an old grudge would outweigh it. */
+export function settleScore(mind: Mind, about: InternId) {
+  mind.grudges.delete(about)
+  mind.dangers.delete(about)
+  if (mind.chase?.id === about) mind.chase = undefined
+}

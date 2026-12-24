@@ -227,6 +227,26 @@ test('no heal means no offer and no memory', () => {
   expect(simulation.state.scenes.waiting).toEqual([])
 })
 
+test('nobody bargains in the middle of a fight, or right after one', () => {
+  const simulation = nearOffer()
+  const { state } = simulation
+  put(simulation, 'nia', { x: 5.5, z: 9 })
+  state.interns.nia.attackingUntil = state.now + 0.5
+  step(simulation)
+  const foughtUntil = state.now + 0.5
+  runUntil(simulation, () => state.now > foughtUntil + offerRules.bargainsAfterFight - 0.5, { action: true })
+  expect(state.offer.state).toBe('none')
+  expect(state.prompt).toBeUndefined()
+  runUntil(simulation, isOpen(simulation), { action: true })
+})
+
+test('Celeste makes no offer to somebody she blames', () => {
+  const simulation = nearOffer()
+  simulation.state.interns.celeste.regards = { nia: 'blames' }
+  throughScenes(simulation, 5, { action: true })
+  expect(simulation.state.offer.state).toBe('none')
+})
+
 test('Celeste stops asking after Nia keeps away', () => {
   const simulation = nearOffer()
   runUntil(simulation, () => texts(simulation).some(text => text.startsWith('Celeste:')))
@@ -403,7 +423,7 @@ test('no scene starts right after a fight or in the last safe circle', () => {
   for (const isFight of [true, false]) {
     const simulation = nearOffer()
     const { state } = simulation
-    if (isFight) state.interns.celeste.attackingUntil = 0.5
+    if (isFight) state.interns.aaron.attackingUntil = 0.5
     else state.pocket = { room: 'G1', centre: { x: 7, z: 9 }, radius: 9, startRadius: 9, shrinksAt: 900, endsAt: 999 }
     runUntil(simulation, isOpen(simulation), { action: true })
     expect(state.scenes.playing).toBeUndefined()

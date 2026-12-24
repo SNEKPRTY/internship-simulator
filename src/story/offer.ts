@@ -53,6 +53,8 @@ export const offerRules = {
   dangerWithin: 8,
   /** No scene starts until this long after the last blow nearby. */
   calmFor: 5,
+  /** Nobody bargains with somebody they traded blows with this recently. */
+  bargainsAfterFight: 10,
   /** Two memories never play back to back. */
   restsBetween: 10,
   /** The copier has done its work by then, and Nia has seen what it does. */
@@ -97,6 +99,8 @@ type Memory = {
   /** Where the witness heard Nia ask, or last saw the one who makes the offer. */
   witnessGoesTo?: Point
   lastFightAt?: number
+  /** When Nia and the one who makes the offer last went at each other. */
+  quarrelAt?: number
   resolvedAt?: number
   /** When Nia and the one who makes the offer last had a clear view of each other. */
   clearAt?: number
@@ -155,6 +159,9 @@ function watch(world: World, memory: Memory) {
   const isFightNear = [nia, ...activeInterns(world)].some(each =>
     isFighting(world, each) && distance(each.position, nia.position) <= offerRules.dangerWithin)
   if (isFightNear) memory.lastFightAt = now
+  const offerer = interns[offererId]
+  const isQuarrel = distance(nia.position, offerer.position) <= offerRules.talkWithin && (isFighting(world, nia) || isFighting(world, offerer))
+  if (isQuarrel) memory.quarrelAt = now
 }
 
 /** What one rival sees now. A place that turns out to be empty is forgotten. */
@@ -273,6 +280,12 @@ function leadUp(world: World, memory: Memory, wantsToTalk: boolean): void {
   // With nobody left to blame, there is nothing to offer.
   if (!chooseAccused(world, memory, taken)) return
   if (!canAct(nia) || !state.open.includes(nia.room) || isFighting(world, nia) || isFighting(world, offerer)) return
+  // After a fight they have to calm down first, and then Celeste starts again.
+  const isAngry = offerer.regards?.nia === 'blames' || state.now - (memory.quarrelAt ?? -Infinity) < offerRules.bargainsAfterFight
+  if (isAngry) {
+    memory.calledAt = undefined
+    return
+  }
   const metres = distance(nia.position, offerer.position)
   const canTalk = isClear(world, offerer, nia)
   if (memory.calledAt === undefined && metres <= offerRules.callsWithin && sees(world, offerer, nia)) {

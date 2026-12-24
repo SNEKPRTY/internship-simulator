@@ -388,3 +388,20 @@ test('Ellis pays for a truce with a heal he saw, and the other can then go for i
   expect(deals.some(({ isAsked }) => isAsked)).toBe(true)
   for (const { isAsked, isAgreed, knows } of deals) expect([isAgreed, knows]).toEqual([isAsked, isAsked])
 })
+
+test('a deal made in the middle of a fight ends the fight', () => {
+  for (const seed of seeds) {
+    const world = stage({ celeste: { x: 16, z: 13 }, nia: { x: 16, z: 14.4 } }, ['G2', 'G3', 'G4'], seed)
+    const { nia } = world.state.interns
+    let blows = 0
+    world.events.on('hit', ({ intern }) => { if (intern === 'nia') blows++ })
+    mindOf(world.state.interns.celeste, 0).grudges.set('nia', 60)
+    run(world, 1)
+    nia.health = 60
+    Object.assign(world.state.offer, { state: 'resolved', choice: 'back-accusation' })
+    run(world, 0.5)
+    const before = blows
+    run(world, 12)
+    expect(blows).toBe(before)
+  }
+})
