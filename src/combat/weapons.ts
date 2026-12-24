@@ -62,7 +62,7 @@ export function shoot(world: World, shooter: Intern, aside = 0, { spares }: Aim 
     return isInLine && hasClearView(shooter.position, target, world.state) && hasOpenWay(shooter.position, other.position, world.state) ? [{ other, ahead }] : []
   })
   const target = reached.toSorted((left, right) => left.ahead - right.ahead)[0]?.other
-  if (target && spares?.includes(target.id)) return false
+  if (target && spares?.(target)) return false
   stopReload(world, shooter)
   shooter.loaded -= 1
   fighterOf(shooter).staggeredUntil = world.state.now + pistol.secondsBetweenShots

@@ -6,6 +6,7 @@ import { blowOf, downedInReach, isBusy, nameOf, opponentInReach } from './fighte
 import { beginFinisher, finishingOf, stopFinisher } from './finishers.ts'
 import { combatRules } from './rules.ts'
 import { evade, strike } from './strikes.ts'
+import { hasJustYielded } from './surrender.ts'
 import { aim, lower, reload, shoot } from './weapons.ts'
 
 type Move = 'light' | 'heavy' | 'evade'
@@ -20,6 +21,8 @@ type Memory = {
 const memories = new WeakMap<Intern, Memory>()
 /** A press just before the last move ends still counts. */
 const pressLasts = 0.4
+
+const isYieldingToNia = ({ state: { interns: { nia }, now } }: World) => (other: Intern) => hasJustYielded(nia, other, now)
 
 function memoryOf(nia: Intern): Memory {
   const memory = memories.get(nia) ?? { wasOut: false, wasHeld: false, wasOffered: false }
@@ -60,7 +63,7 @@ function begin(world: World, nia: Intern, move: Move, input: Input) {
 
 /** Fire at the middle of the picture. An empty pistol reloads instead, if there is anything to load. */
 function fire(world: World, nia: Intern) {
-  if (shoot(world, nia, combatRules.pistol.shoulder) || nia.reloadingUntil !== undefined || reload(world, nia)) return
+  if (shoot(world, nia, combatRules.pistol.shoulder, { spares: isYieldingToNia(world) }) || nia.loaded || nia.reloadingUntil !== undefined || reload(world, nia)) return
   if (!nia.loaded) notify(world, { kind: 'status', text: 'The pistol is empty, and you have no ammo.' })
 }
 
@@ -122,8 +125,11 @@ export function stepPlayerCombat(world: World, input: Input): void {
     return
   }
   if (!input.aim || !aim(world, nia, input.aim)) lower(nia)
-  const { stopsBlowsFor } = combatRules.surrender
-  const isSurprised = internsOf(world).some(({ surrender }) => surrender?.to === 'nia' && state.now - surrender.since < stopsBlowsFor)
+  // A press meant for somebody who yields in that moment is dropped, unless somebody else is there to be hit. An aimed
+  // shot looks along its own line instead.
+  const isYielding = isYieldingToNia(world)
+  const isSurprised = !nia.isAiming && internsOf(world).some(isYielding)
+    && !opponentInReach(world, nia, combatRules.heavy.reach, -1, { spares: isYielding })
   if (isSurprised && memory.pressed?.move !== 'evade') memory.pressed = undefined
   const move = pressedIn(isSurprised ? { ...input, attack: false, heavy: false } : input)
   if (move) memory.pressed = { move, until: state.now + pressLasts }

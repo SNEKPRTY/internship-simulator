@@ -9,6 +9,7 @@ import { createSimulation } from '../simulation/simulation.ts'
 import { startState } from '../simulation/starts.ts'
 import { idleInput, tickSeconds, type GameEvents, type Input, type InternId, type Point } from '../simulation/types.ts'
 import type { World } from '../simulation/world.ts'
+import { vaultables } from '../vault/vault.ts'
 import { beginFinisher, combatRules, evade, finishingOf, isBusy, stepCombat, strike } from './combat.ts'
 
 const { light, heavy, evade: dodge, knockout, finishers, chain } = combatRules
@@ -661,7 +662,7 @@ test('a swing meant for one person passes somebody the attacker spares, even whe
     put(celeste, { x: 4, z: 10.4 }, Math.PI)
     put(nia, { x: 4.1, z: 9.7 }, 0)
     put(aaron, { x: 4, z: 9 }, 0)
-    expect(strike(world, celeste, heavySwing, { at: aaron, spares: ['nia'] })).toBe(true)
+    expect(strike(world, celeste, heavySwing, { at: aaron, spares: ({ id }) => id === 'nia' })).toBe(true)
     run(1.2)
     expect(nia.health).toBe(100)
     expect(aaron.health).toBeLessThan(100)
@@ -673,9 +674,38 @@ test('a swing whose target got away hits nobody who is spared, and still hits ot
     const { world, run, put, nia, celeste, aaron } = faceOff()
     put(aaron, { x: 4, z: 9.2 }, 0)
     put(nia, { x: 4.3, z: 9.2 }, 0)
-    strike(world, celeste, false, { at: aaron, spares: [...spares] })
+    strike(world, celeste, false, { at: aaron, spares: ({ id }) => spares.some(each => each === id) })
     put(aaron, { x: 4, z: 4 }, 0)
     run(1)
     expect(nia.health).toBe(health)
   }
+})
+
+test('a promise made during the wind-up stops the blow', () => {
+  const { world, run, nia, celeste } = faceOff()
+  let isAtPeace = false
+  strike(world, celeste, true, { at: nia, spares: () => isAtPeace })
+  run(0.1)
+  isAtPeace = true
+  run(1)
+  expect(nia.health).toBe(100)
+})
+
+/** Why Nia's swing at Celeste missed, with the reception counter between them and nobody else about. */
+function missOverCounter(gait: 'quiet' | 'walk') {
+  const { world, run, put, nia, celeste, aaron } = faceOff()
+  const { minX, maxX, minZ, maxZ } = vaultables.find(({ id }) => id === 'counter')!.bounds
+  const x = (minX + maxX) / 2
+  put(aaron, { x: 4, z: 4 }, 0)
+  put(nia, { x, z: minZ - 0.5 }, 0)
+  put(celeste, { x, z: maxZ + 0.9 }, Math.PI)
+  celeste.gait = gait
+  strike(world, nia, false)
+  run(light.seconds)
+  return nia.lastMiss?.why
+}
+
+test('a miss never tells the player about somebody they cannot see', () => {
+  expect(missOverCounter('walk')).toBe('out of reach')
+  expect(missOverCounter('quiet')).toBeUndefined()
 })
