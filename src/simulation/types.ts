@@ -39,6 +39,8 @@ export type Intern = {
   lastHit?: { by: InternId; at: number; heavy: boolean }
   /** Their last swing that hit nobody although somebody was near. */
   lastMiss?: { at: number; why: 'out of reach' | 'missed' }
+  /** When a jump last took them out of the way of a blow. */
+  lastEvade?: { at: number }
   /** Who ended their round, when somebody did. */
   endedBy?: { by: InternId; kind: 'incapacitate' | 'kill' }
   /** Present while they stand with their hands up. They are still in the round. */

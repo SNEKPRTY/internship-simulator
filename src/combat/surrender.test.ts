@@ -285,3 +285,41 @@ test('with nobody else near, a strike pressed as somebody yields costs nothing',
   expect(nia.stamina).toBe(100)
   expect(celeste.surrender).toBeDefined()
 })
+
+test('a quick tap while Nia still reels from the blow surrenders as soon as she can', () => {
+  const { world, state, nia, celeste, run } = faceOff()
+  nia.health = 40
+  strike(world, celeste, true)
+  while (!nia.lastHit) run(tickSeconds)
+  run(tickSeconds * 2)
+  expect(isBusy(world, nia)).toBe(true)
+  expect(state.prompt).toMatchObject({ action: 'surrender' })
+  run(tickSeconds, { action: true })
+  expect(nia.surrender).toBeUndefined()
+  run(combatRules.heavy.staggers)
+  expect(nia.surrender).toMatchObject({ to: 'celeste' })
+})
+
+test('a fresh attack takes back a tap that has not surrendered yet', () => {
+  const { world, nia, celeste, run } = faceOff()
+  nia.health = 40
+  strike(world, celeste, true)
+  while (!nia.lastHit) run(tickSeconds)
+  run(tickSeconds * 2)
+  run(tickSeconds, { action: true })
+  run(tickSeconds, { evade: true })
+  run(1)
+  expect(nia.surrender).toBeUndefined()
+})
+
+test('the game never offers a surrender to somebody Nia made peace with, until they strike again', () => {
+  const { world, state, nia, celeste, run } = beaten()
+  surrender(world, celeste, nia, 'leave')
+  acceptSurrender(world, nia, celeste)
+  run(tickSeconds)
+  expect(state.prompt?.action).not.toBe('surrender')
+  run(0.5)
+  strike(world, celeste, false)
+  run(1)
+  expect(state.prompt).toMatchObject({ action: 'surrender' })
+})

@@ -126,3 +126,17 @@ test('a swing that hits nobody says why for a moment, unless a later one landed'
   state.now += 2
   expect(readHud(state).missed).toBeUndefined()
 })
+
+test('an evade that worked replaces an older hit on the screen for a moment', () => {
+  const state = roundAt(1)
+  const { nia, celeste } = state.interns
+  celeste.lastHit = { by: 'nia', at: state.now - 0.2, heavy: false }
+  nia.lastHit = { by: 'celeste', at: state.now - 0.3, heavy: false }
+  nia.lastEvade = { at: state.now }
+  expect(readHud(state).hasEvaded).toBe(true)
+  nia.lastHit = { by: 'celeste', at: state.now + 0.1, heavy: false }
+  expect(readHud(state).hasEvaded).toBe(false)
+  nia.lastHit = undefined
+  state.now += 2
+  expect(readHud(state).hasEvaded).toBe(false)
+})
