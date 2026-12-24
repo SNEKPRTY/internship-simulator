@@ -1,4 +1,5 @@
 import { idleInput, type Input, type OfferChoice, type Point } from '../simulation/types.ts'
+import { offerChoices } from '../story/words.ts'
 import type { Settings } from './settings.ts'
 
 export type Device = 'keyboard' | 'gamepad' | 'touch'
@@ -9,9 +10,6 @@ type Held = Gait | 'heal' | 'action' | 'forward' | 'backward' | 'left' | 'right'
 type Tapped = 'light' | 'heavy' | 'evade' | 'heal' | 'action' | 'next' | 'drop' | 'place'
 export type PlayAction = Held | Tapped | 'map' | 'pause' | OfferChoice
 type Hands = { onMenu(command: MenuCommand): void; onPause(): void; onMap(): void; onDevice(device: Device): void }
-
-/** The order is fixed so that a number never changes meaning when a choice disappears. */
-export const offerChoices: readonly OfferChoice[] = ['back-accusation', 'limited-account', 'ask-witness', 'walk-away']
 
 const keys: Record<string, PlayAction> = {
   KeyW: 'forward', KeyS: 'backward', KeyA: 'left', KeyD: 'right',

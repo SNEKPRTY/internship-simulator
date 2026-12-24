@@ -6,6 +6,7 @@
   } from '../../story/memory.ts'
   import { openFilm, type Beat, type Film } from '../../view/story/film.ts'
   import { openNightStage, type NightShots, type NightStage, type ScreenSpot } from '../../view/story/night-stage.ts'
+  import type { Device } from '../controls.ts'
   import type { Session } from '../session.svelte.ts'
   import Cutscene from './Cutscene.svelte'
 
@@ -24,13 +25,18 @@
 
   const mother = { speaker: 'Mom', line: 'Can I give away my shift next Saturday, baby? Or do we need it?' }
   const tasks: Partial<Record<Memory['step'], string>> = {
-    log: 'Read every line of the handoff log.',
     cause: 'Fill in the cause. Write only what the log shows.',
     rebuild: 'Pick the pages in date order, the oldest first.',
   }
   const isBusy = $derived(beat?.waits === true)
+  /** The first thing to press in the scene, so this task also says how. */
+  const readTheLog: Record<Device, string> = {
+    keyboard: 'Read every line of the handoff log. Click a line, or use the arrows and Enter.',
+    gamepad: 'Read every line of the handoff log. Move to a line and press A.',
+    touch: 'Read every line of the handoff log. Tap a line.',
+  }
   const task = $derived(!isBusy ? undefined
-    : memory.step === 'ask' ? `${timeOf(memory)}. ${pagesInFile - pagesDone(memory)} pages to go.` : tasks[memory.step])
+    : memory.step === 'ask' ? `${timeOf(memory)}. ${pagesInFile - pagesDone(memory)} pages to go.` : memory.step === 'log' ? readTheLog[session.device] : tasks[memory.step])
   const spoken = $derived(isBusy ? aside : beat?.line ? { speaker: beat.speaker, line: beat.line } : undefined)
 
   const labels: Record<string, string> = {
@@ -61,8 +67,8 @@
 
   function open() {
     play(shots => [
-      { place: 'Three weeks ago, 8:20 pm', shot: shots.arrive, to: shots.arriveNear, seconds: 4.2, cue: 'reads' },
-      { shot: shots.overNia, to: shots.overNiaNear, speaker: 'Manager', line: 'The Harlan file is gone.', cue: 'looks up' },
+      { place: 'Three weeks ago, 8:20 pm', shot: shots.arrive, to: shots.arriveNear, speaker: 'Nia, thinking', line: 'Somebody wanted a name from me before.', seconds: 4.6, cue: 'reads' },
+      { place: 'Three weeks ago, 8:20 pm', shot: shots.overNia, to: shots.overNiaNear, speaker: 'Manager', line: 'The Harlan file is gone.', cue: 'looks up' },
       { shot: shots.nia, to: shots.niaNear, seconds: 2.2 },
       { shot: shots.manager, to: shots.managerNear, speaker: 'Manager', line: 'I want to close this tonight. Give me a name.' },
     ], () => hand('log'))
