@@ -14,6 +14,7 @@ import { pick } from '../simulation/random.ts'
 import type { Intern, Mood, Point } from '../simulation/types.ts'
 import { canAct, internsOf, isKnockedOut, notify, type System, type World } from '../simulation/world.ts'
 import { stepDealings } from './dealings.ts'
+import { press } from './demands.ts'
 import { loseTrack, mindOf, type Lead, type Mind } from './mind.ts'
 import { feelBlows, hear, listen, look, senseRules, type Blow, type Swing } from './senses.ts'
 import { chooseFocus, finisherFor, type Focus } from './stance.ts'
@@ -490,6 +491,7 @@ function act(turn: Turn, focus: Focus | undefined, swings: readonly Swing[], isH
   if (focus?.stance === 'fight' && fight(turn, focus)) return
   if (avoid(turn, focus)) return
   if (isMakingOffer(turn) && runErrand(turn)) return
+  if (press(world, rival, turn.mind, turn.temperament, focus, seconds)) return
   if (rob(turn) || fetchHeal(turn) || checkLead(turn) || runErrand(turn)) return
   if (focus?.stance === 'follow' && shadow(turn, focus)) return
   if (!leave(turn, false) && !searchSupplies(turn)) stroll(turn)

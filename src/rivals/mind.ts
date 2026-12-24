@@ -1,5 +1,6 @@
 import { headingOf } from '../combat/combat.ts'
 import type { RoomId } from '../office/office.ts'
+import type { Demand } from './demands.ts'
 import type { Line } from './temperaments.ts'
 import type { Intern, InternId, Point, Shelf } from '../simulation/types.ts'
 
@@ -55,6 +56,9 @@ export type Mind = {
   /** Hidden exits they noticed themselves. */
   exits: Map<RoomId, Point>
   isTempted: boolean
+  /** What they have asked Nia for, and when they next mean to, once for each number of open rooms. */
+  demand?: Demand
+  pressing?: { open: number; at: number; isDone?: boolean }
   isFetching: boolean
   healthBefore: number
   nextStrikeAt: number
@@ -104,6 +108,6 @@ export function mindOf(intern: Intern, now: number): Mind {
 /** A knockout wipes what they were doing. They keep grudges, rooms and the supplies they saw. */
 export function loseTrack(mind: Mind) {
   mind.contacts.clear()
-  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'door', 'retreat', 'stroll', 'glance', 'shelf'] as const) mind[key] = undefined
+  for (const key of ['lead', 'chase', 'standsOver', 'walk', 'door', 'retreat', 'stroll', 'glance', 'shelf', 'demand'] as const) mind[key] = undefined
   mind.isFetching = false
 }

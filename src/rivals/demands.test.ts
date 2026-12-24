@@ -1,0 +1,89 @@
+import { expect, test } from 'bun:test'
+import mitt from 'mitt'
+import { stepCombat } from '../combat/combat.ts'
+import { dropItem } from '../items/inventory.ts'
+import { roomOf } from '../simulation/geometry.ts'
+import { seededRandom } from '../simulation/random.ts'
+import { startState } from '../simulation/starts.ts'
+import { idleInput, tickSeconds, type GameEvents, type Item } from '../simulation/types.ts'
+import type { World } from '../simulation/world.ts'
+import { demandRules } from './demands.ts'
+import { stepRivals } from './rivals.ts'
+
+/** The first room has sealed, and Celeste is following Nia through the lobby. */
+function followed(carrying: Item[] = [], seed = 5): World {
+  const random = seededRandom(seed)
+  const state = startState(seed, 'normal', random)
+  Object.assign(state, { pickups: [], shelves: [], now: 95, open: ['G1', 'G2', 'G3'] })
+  const { nia, celeste, ...others } = state.interns
+  for (const other of Object.values(others)) other.outcome = 'incapacitated'
+  Object.assign(nia, { position: { x: 11.5, z: 6 }, carrying })
+  Object.assign(celeste, { position: { x: 11.5, z: 1 }, facing: 0, carrying: [] })
+  for (const intern of [nia, celeste]) intern.room = roomOf(intern.position)
+  return { state, random, events: mitt<GameEvents>() }
+}
+
+function run(world: World, seconds: number, isDone: () => boolean = () => false) {
+  for (let tick = 0; tick < Math.round(seconds / tickSeconds) && !isDone(); tick++) {
+    stepRivals(world, idleInput, tickSeconds)
+    stepCombat(world, idleInput, tickSeconds)
+    world.state.now += tickSeconds
+  }
+}
+const said = (world: World, line: RegExp) => world.state.notices.some(({ text }) => line.test(text))
+const latest = demandRules.comesAfterSeal[1] + 8
+
+test('Celeste demands the heal that Nia holds, and only fights when she is ignored', () => {
+  const world = followed(['heal'])
+  const swings: number[] = []
+  world.events.on('swing', () => swings.push(world.state.now))
+  run(world, latest, () => said(world, /put that heal down/i))
+  expect(said(world, /put that heal down/i)).toBe(true)
+  const askedAt = world.state.now
+  run(world, 20, () => swings.length > 0)
+  expect(swings[0]! - askedAt).toBeGreaterThan(demandRules.waits)
+})
+
+test('Celeste takes what Nia puts down and leaves her alone', () => {
+  const world = followed(['heal'])
+  let swings = 0
+  world.events.on('swing', () => swings++)
+  run(world, latest, () => said(world, /put that heal down/i))
+  dropItem(world, world.state.interns.nia)
+  run(world, 20)
+  expect(world.state.interns.celeste.carrying).toEqual(['heal'])
+  expect(swings).toBe(0)
+})
+
+test('Celeste wants the room from somebody with empty hands, and is content when they go', () => {
+  const world = followed()
+  let swings = 0
+  world.events.on('swing', () => swings++)
+  run(world, latest, () => said(world, /this room is mine/i))
+  expect(said(world, /this room is mine/i)).toBe(true)
+  Object.assign(world.state.interns.nia, { position: { x: 6, z: 20.5 }, room: 'G3' })
+  run(world, 15)
+  expect(swings).toBe(0)
+})
+
+test('nobody makes demands before the first room has sealed, or of somebody they trust', () => {
+  const early = followed()
+  Object.assign(early.state, { open: ['G1', 'G2', 'G3', 'G4'] })
+  run(early, latest)
+  expect(said(early, /mine/i)).toBe(false)
+  const friends = followed()
+  friends.state.interns.celeste.regards = { nia: 'trusts' }
+  run(friends, latest)
+  expect(said(friends, /mine/i)).toBe(false)
+})
+
+test('Celeste makes one demand for each room that seals', () => {
+  const world = followed()
+  run(world, latest, () => said(world, /this room is mine/i))
+  Object.assign(world.state.interns.nia, { position: { x: 6, z: 20.5 }, room: 'G3' })
+  run(world, 5)
+  Object.assign(world.state.interns.nia, { position: { x: 11.5, z: 6 }, room: 'G1' })
+  world.state.notices.length = 0
+  run(world, 60)
+  expect(said(world, /mine/i)).toBe(false)
+})
