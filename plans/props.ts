@@ -222,11 +222,16 @@ export function pigeonholes(k: Kit, width = 2.4) {
   }
 }
 
-/** A lined concrete doorway with an indicator slot on both faces. Width runs along u, centred. */
-export function doorway(k: Kit, width = 1.8, height = 2.4) {
+/** A lined concrete doorway with an indicator slot on both faces. Each face is trimmed in the colour of the room ahead. Width runs along u, centred. */
+export function doorway(k: Kit, width: number, height: number, [front, back]: readonly [string, string]) {
   const h = width / 2
   for (const s of [-1, 1]) k.box(L.concreteDark, s > 0 ? h : -h - 0.22, 0, -0.17, s > 0 ? h + 0.22 : -h, height + 0.22, 0.17, 0.015)
   k.box(L.concreteDark, -h, height, -0.169, h, height + 0.22, 0.169)
+  for (const [side, tint] of [[-1, front], [1, back]] as const) {
+    const paint = look('rubber', tint), [near, far] = [side * 0.171, side * 0.178]
+    for (const s of [-1, 1]) k.box(paint, s * h, 0.11, near, s * (h + 0.05), height, far)
+    k.box(paint, -h - 0.05, height + 0.001, near, h + 0.05, height + 0.05, far)
+  }
   // The game lights this slot to show whether the door is open, closing or sealed.
   for (const v of [-1, 1]) k.box(L.frame, h + 0.07, 1.2, v * 0.172, h + 0.15, 2, v * 0.185)
 }
@@ -279,9 +284,9 @@ type Gap = { a: number[], b: number[] }
 /** Skirting round one room, broken wherever a doorway reaches the floor. */
 export const skirtRoom = (k: Kit, loop: Loop, doors: readonly Gap[]) => runRound(k, loop, doors, L.frame, 0, 0.11, 0.02)
 
-/** A painted band on the lower wall. It stops below every window sill. */
-export const paintBand = (k: Kit, loop: Loop, doors: readonly Gap[], tint: string) =>
-  runRound(k, loop, doors, look('plaster', tint), 0.11, 0.84, 0.006)
+/** A thin painted line on the bare concrete. It runs below every window sill. */
+export const paintLine = (k: Kit, loop: Loop, doors: readonly Gap[], tint: string) =>
+  runRound(k, loop, doors, look('rubber', tint), 0.78, 0.84, 0.006)
 
 function runRound(k: Kit, loop: Loop, doors: readonly Gap[], style: Look, low: number, high: number, depth: number) {
   const jamb = 0.23
