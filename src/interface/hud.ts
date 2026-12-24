@@ -46,7 +46,7 @@ export type Hud = {
   /** What a rival wants Nia to do, how long is left, and how much of the time has passed. */
   demand?: { by: InternId; item?: string; isInHand: boolean; isGiven: boolean; seconds: number; passed: number }
   /** Why Nia's last swing hit nobody, for a moment after it. */
-  missed?: 'out of reach' | 'missed'
+  missed?: NonNullable<Intern['lastMiss']>['why']
   prompt?: Prompt
   /** From 0 to 1, how much of the wait for an answer to Nia's surrender has passed. */
   handsUp?: number

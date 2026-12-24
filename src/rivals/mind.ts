@@ -114,6 +114,8 @@ export type Mind = {
   /** Everybody they had to stop at a way out, and those of them they have now beaten twice. */
   caught: Set<InternId>
   unforgiven: Set<InternId>
+  /** Whom they fought last from close by, and when they were still at it. */
+  joined?: { id: InternId; at: number }
   nextLineAt: Partial<Record<Line, number>>
   lastLine?: string
 }

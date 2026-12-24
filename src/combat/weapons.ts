@@ -5,7 +5,7 @@ import { hasClearView, hasOpenWay } from '../simulation/perception.ts'
 import { add, dot, facingOf, scale, segmentTouches, subtract } from '../simulation/points.ts'
 import type { Intern, Point } from '../simulation/types.ts'
 import { canAct, internsOf, type World } from '../simulation/world.ts'
-import { fighterOf, headingOf, interrupt, isBusy, stagger, type Aim } from './fighters.ts'
+import { fighterOf, hasGrace, headingOf, interrupt, isBusy, stagger, type Aim } from './fighters.ts'
 import { reportShot } from './reports.ts'
 import { combatRules } from './rules.ts'
 import { refuseSurrender } from './surrender.ts'
@@ -62,10 +62,14 @@ export function shoot(world: World, shooter: Intern, aside = 0, { spares }: Aim 
     return isInLine && hasClearView(shooter.position, target, world.state) && hasOpenWay(shooter.position, other.position, world.state) ? [{ other, ahead }] : []
   })
   const target = reached.toSorted((left, right) => left.ahead - right.ahead)[0]?.other
+  if (target && hasGrace(world, shooter, target)) {
+    shooter.lastMiss = { at: world.state.now, why: 'hands up' }
+    return false
+  }
   if (target && spares?.(target)) return false
   stopReload(world, shooter)
   shooter.loaded -= 1
-  fighterOf(shooter).staggeredUntil = world.state.now + pistol.secondsBetweenShots
+  Object.assign(fighterOf(shooter), { staggeredUntil: world.state.now + pistol.secondsBetweenShots, graceUntil: undefined })
   const to = target ? { ...target.position } : endOfLine(from, heading, world)
   world.events.emit('shot', { intern: shooter.id, from, to, ...(target && { hit: target.id }) })
   if (target) wound(world, shooter, target)
