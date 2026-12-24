@@ -138,7 +138,7 @@
     padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
   }
   .play button { pointer-events: auto; }
-  .status { grid-area: status; grid-template-columns: minmax(0, 1fr); justify-self: start; width: 15rem; display: grid; gap: 0.6rem; padding: 0.7rem 0.8rem; background: var(--glass); }
+  .status { grid-area: status; grid-template-columns: minmax(0, 1fr); place-self: start; width: 15rem; display: grid; gap: 0.6rem; padding: 0.7rem 0.8rem; background: var(--glass); }
   .bar > span { display: flex; justify-content: space-between; line-height: 1.2; }
   .bar > i, .healing > i { display: block; margin-top: 0.2rem; background: rgb(10 14 12 / 0.75); box-shadow: 0 0 0 1px var(--line); }
   .bar > i { height: 0.85rem; }
@@ -213,22 +213,37 @@
     .counts b { font-size: 1rem; }
     .map { width: 6.5rem; padding: 0.35rem; }
     .map span { font-size: 0.8rem; margin-top: 0.2rem; }
-    .captions { font-size: 0.95rem; }
+    .centre { gap: 0.35rem; }
+    .prompt, .hint, .healing { padding: 0.25rem 0.7rem; font-size: 0.95rem; }
+    .captions { gap: 0.2rem; font-size: 0.875rem; }
+    .word { font-size: 0.875rem; }
     .plan { padding: 0.75rem; gap: 0.4rem; width: min(94vw, 100dvh - 2rem); }
     .plan p:not(.closes) { display: none; }
   }
-  @media (max-width: 40rem) {
+  @media (max-width: 40rem) and (orientation: portrait) {
     .play { grid-template: 'status map' max-content 'alerts alerts' auto 'centre centre' 1fr / minmax(0, 1fr) auto; }
-    .status { width: auto; justify-self: stretch; }
+    .status { width: auto; place-self: stretch; }
     .map { width: 6.5rem; }
     /* The pause button sits under the map. */
     .touch:not(.offered) .map { margin-bottom: 3.4rem; }
     .status { align-content: start; }
     .centre { grid-area: centre; }
   }
+  @media (orientation: landscape) and (max-height: 30rem) and (max-width: 44rem) {
+    .play { column-gap: 0.6rem; grid-template-columns: 10.5rem minmax(0, 1fr) 5.5rem; }
+    .status { width: 10.5rem; padding: 0.4rem; }
+    .counts { gap: 0.5rem; font-size: 0.75rem; white-space: nowrap; }
+    .more { display: none; }
+    .map { width: 5.5rem; }
+    /* With the keyboard nothing else is down there, so the words get the whole width. */
+    .play:not(.touch, .offered) .centre { grid-area: 2 / 1 / -1 / -1; }
+    /* The answers need the room of the plan, and they say what the voice says. */
+    .offered .centre { grid-column: 2 / -1; }
+    .offered .map, .offered .captions { display: none; }
+  }
   /* Thumbs own the bottom corners, so words move to the middle or above them. */
   .touch .centre { padding-inline: 0; }
-  @media (max-width: 40rem) {
+  @media (max-width: 40rem) and (orientation: portrait) {
     .touch .centre { padding-bottom: 15.2rem; }
     /* The button already says it, and a blow matters more. */
     .touch .alerts:has(.danger) ~ .centre .prompt { display: none; }
@@ -237,11 +252,13 @@
   @media (min-width: 64rem) { .offered .centre { grid-column: 2 / -1; justify-self: end; width: 28rem; } }
   /* An offer needs reading, so the fighting buttons step aside for it and the words say it once. */
   .touch.offered .captions { display: none; }
-  @media (max-width: 40rem) { .touch.offered .centre { padding-bottom: 7.5rem; } .touch.offered .map { visibility: hidden; } }
-  @media (min-width: 40.01rem) and (max-height: 30rem) {
+  @media (max-width: 40rem) and (orientation: portrait) { .touch.offered .centre { padding-bottom: 7.5rem; } .touch.offered .map { visibility: hidden; } }
+  @media (orientation: landscape) and (max-height: 30rem) {
     .touch.play { grid-template-columns: 12rem minmax(0, 1fr) 11rem; }
     .touch .centre { margin-inline: 0 3.5rem; }
     .touch.offered .centre { grid-column: 2 / -1; margin: 0; z-index: 1; }
     .touch.offered .map { visibility: hidden; }
   }
+  @media (orientation: landscape) and (max-height: 30rem) and (max-width: 44rem) { .touch.play { grid-template-columns: 10.5rem minmax(0, 1fr) 10.3rem; } }
+  @media (orientation: landscape) and (max-height: 21rem) { .touch .alerts:has(.danger) ~ .centre .prompt { display: none; } }
 </style>
