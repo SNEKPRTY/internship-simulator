@@ -12,6 +12,14 @@ function settle(motion: Motion, seconds = 2) {
 }
 const height = (pose: PoseSolver, joint: string) => pose.positions[pose.joint(joint) * 3 + 1]!
 
+test('halfway over a vault both knees are up', () => {
+  const [over, standing] = [settle('vault', 0.27), settle('idle')]
+  for (const knee of ['calf_l', 'calf_r']) {
+    const ahead = (pose: PoseSolver) => pose.positions[pose.joint(knee) * 3 + 2]! - pose.positions[pose.joint('pelvis') * 3 + 2]!
+    expect(ahead(over)).toBeGreaterThan(ahead(standing) + 0.2)
+  }
+})
+
 test('every motion stays finite and above the floor', () => {
   for (const motion of motions) {
     const pose = settle(motion)
