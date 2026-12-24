@@ -14,6 +14,7 @@ import { direction, facingOf } from '../simulation/points.ts'
 import { hasOffer } from '../story/offer.ts'
 import { guardBack } from './back-guard.ts'
 import { addCaption, soundSceneOf, splitSpeaker, type Caption } from './moments.ts'
+import { lastFightOf } from './last-fight.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31)
@@ -67,6 +68,8 @@ export class Session {
   #played = new Set<StartKind>()
   /** Everyone who traded a blow with Nia this round. */
   #foughtNia = new Set<InternId>()
+  /** The blows she took this round. */
+  #blows: Parameters<typeof lastFightOf>[0][number][] = []
   #clock = 0
   #guardBack = () => {}
   /** Set once the browser suite steps the time itself. */
@@ -219,7 +222,10 @@ export class Session {
     this.#simulation = createSimulation(seed, kind)
     this.sound.connect(this.#simulation)
     this.#foughtNia.clear()
+    this.#blows = []
+    const { state } = this.#simulation
     this.#simulation.events.on('hit', ({ intern, by }) => {
+      if (intern === 'nia') this.#blows.push({ by, at: state.now, stamina: state.interns.nia.stamina })
       if (intern === 'nia' || by === 'nia') this.#foughtNia.add(intern === 'nia' ? by : intern)
     })
     this.#owed = 0
@@ -337,7 +343,7 @@ export class Session {
       return
     }
     const placesWentTo = Object.values(state.interns).filter(({ outcome }) => outcome === 'released' || outcome === 'escaped').map(({ id }) => id)
-    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo, wasInLastRoom: state.open.includes(state.interns.nia.room) }, minutes }
+    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo, wasInLastRoom: state.open.includes(state.interns.nia.room), fight: lastFightOf(this.#blows) }, minutes }
     this.#stopFor('result')
   }
 

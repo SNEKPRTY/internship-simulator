@@ -33,6 +33,11 @@ const actRules = {
   sprintsBeyond: 4,
   /** A runner who got away is left alone for this long. */
   sparesFor: 20,
+  /** How long they keep somebody in view without a reason to act, and how long they then leave them be. */
+  shadowsFor: 15,
+  staysBoredFor: 45,
+  /** Somebody they lost for longer than this is somebody new to watch. */
+  losesTrackAfter: 3,
   /** Somebody beaten once is left alone until they have woken and had time to leave. */
   sparesBeatenFor: combatRules.knockout.seconds + 60,
   /** After any later knockout they get this long, counted from the knockout. */
@@ -207,7 +212,8 @@ function noticeWays({ world, rival, mind }: Turn) {
 }
 
 /** The first shut room tells an opportunist that the ways out come next. They wait beside one they know, unless it stays bolted. */
-function guard({ world, rival, mind, temperament, seconds }: Turn): boolean {
+function guard(turn: Turn): boolean {
+  const { world, rival, mind, temperament, seconds } = turn
   const { exits, now, pocket } = world.state
   if (world.state.open.length === world.state.roundRooms.length || pocket || temperament.attitude !== 'opportunist' || now < (mind.guardsAgainAt ?? 0)) return false
   const open = walkable(world, rival)
@@ -228,10 +234,15 @@ function guard({ world, rival, mind, temperament, seconds }: Turn): boolean {
     return false
   }
   post.since ??= now
-  if (now - post.since > actRules.guardsFor) {
+  // One guard is enough. Whoever comes second finds something else to do.
+  const isTaken = [...mind.contacts].some(([id, { isConfirmed, isDown, position }]) =>
+    isConfirmed && !isDown && id !== 'nia' && temperaments[id].attitude === 'opportunist' && distance(position, at) < distance(rival.position, at))
+  if (isTaken || now - post.since > actRules.guardsFor) {
     mind.guard = undefined
     mind.guardsAgainAt = now + actRules.guardsAgainAfter
+    return false
   }
+  glance(turn)
   return true
 }
 
@@ -531,9 +542,19 @@ function glance({ world, rival, mind, seconds }: Turn) {
   stand(world, rival, seconds, { x: rival.position.x + towards.x, z: rival.position.z + towards.z })
 }
 
-/** Keep somebody in view from a few steps away. */
-function shadow(turn: Turn, { contact }: Focus): boolean {
+/** Keep somebody in view from a few steps away, for a while. Two people who only watch each other would never move again. */
+function shadow(turn: Turn, { id, contact }: Focus): boolean {
   const { world, rival, mind, seconds } = turn
+  const { now } = world.state
+  if (now < (mind.boredBy.get(id) ?? -1)) return false
+  if (mind.shadowing?.id !== id || now > mind.shadowing.until) mind.shadowing = { id, since: now, until: now }
+  mind.shadowing.until = now + actRules.losesTrackAfter
+  if (now - mind.shadowing.since > actRules.shadowsFor) {
+    mind.shadowing = undefined
+    // Everybody else here is old news too, or they would watch a whole group one by one.
+    for (const [each, { isConfirmed }] of mind.contacts) if (isConfirmed) mind.boredBy.set(each, now + actRules.staysBoredFor)
+    return false
+  }
   if (distance(rival.position, contact.position) > actRules.followsAt)
     return goTo(world, rival, mind, contact.position, unhurried(turn), seconds, actRules.followsAt) !== 'blocked'
   stand(world, rival, seconds, contact.position)

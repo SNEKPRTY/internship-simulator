@@ -626,6 +626,27 @@ test('somebody who promised to follow Nia does it before they keep clear of othe
   expect(distance(aaron.position, nia.position)).toBeLessThan(2)
 })
 
+test('two rivals who only watch each other lose interest and move on', () => {
+  const world = stage({ nolan: { x: 16, z: 13 }, yara: { x: 16, z: 16 } })
+  const { nolan, yara } = world.state.interns
+  nolan.facing = 0
+  yara.facing = Math.PI
+  run(world, 8)
+  // For a moment, they do keep an eye on each other.
+  expect(distance(nolan.position, yara.position)).toBeLessThan(5.5)
+  let stillFor = 0
+  let longest = 0
+  let from = { ...nolan.position }
+  run(world, 90, () => {
+    if (distance(from, nolan.position) > 0.5) {
+      stillFor = 0
+      from = { ...nolan.position }
+    }
+    longest = Math.max(longest, stillFor += tickSeconds)
+  })
+  expect(longest).toBeLessThan(30)
+})
+
 test('an errand does not keep anybody in a closing room', () => {
   const world = stage({ celeste: { x: 20, z: 3 } })
   const { celeste } = world.state.interns
@@ -760,6 +781,18 @@ const comesToGuard = (id: 'celeste' | 'aaron', hasPassedIt: boolean, state: Hidd
 test('Celeste goes back to a way out she passed and guards it once it unlocks', () => {
   expect(comesToGuard('celeste', true)).toBeGreaterThan(20)
   expect(comesToGuard('celeste', false)).toBeLessThan(10)
+})
+
+test('one guard is enough for a way out', () => {
+  const exit = exitSockets.G2!
+  const world = stage({ celeste: { x: exit.x - 1.5, z: exit.z + 1 }, nolan: { x: exit.x - 2.5, z: exit.z + 1.5 } })
+  const { celeste, nolan } = world.state.interns
+  Object.assign(world.state, { open: ['G1', 'G2', 'G4'], exits: [exitIn('G2')] })
+  let bothFor = 0
+  run(world, 40, () => {
+    if ([celeste, nolan].every(({ position }) => distance(position, exit) < 3.2)) bothFor += tickSeconds
+  })
+  expect(bothFor).toBeLessThan(20)
 })
 
 test('nobody guards a way out that stayed bolted, and Aaron guards none', () => {
