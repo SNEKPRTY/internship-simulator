@@ -89,10 +89,8 @@ export type GameState = {
   pickups: Pickup[]
   exits?: HiddenExit[]
   pocket?: Pocket
-  /** When the copier last ran, on the round clock. */
-  copierRanAt?: number
-  /** Who ran it. Only the rules may use this; a clue or a message never names them. */
-  copierRanBy?: InternId
+  /** The last run of each copier, on the round clock. Only the rules may use who ran it; a clue or a message never names them. */
+  copierRuns?: Partial<Record<RoomId, { at: number; by: InternId }>>
   offer: Offer
   scenes: SceneQueue
   notices: Notice[]

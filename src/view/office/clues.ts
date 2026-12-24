@@ -105,7 +105,7 @@ export function openClues(): ViewPart {
         heal.position.set(position.x, 0, position.z)
         heal.visible = true
       }
-      const pass = copierPass(state)
+      const pass = copierPass({ now: state.now, copierRanAt: state.copierRuns?.G4?.at })
       scan.visible = pass !== undefined
       // Under the front edge of the lid.
       scan.position.set(copierPosition.x - 0.36 + (pass ?? 0) * 0.46, 0.96, copierPosition.z - 0.21)

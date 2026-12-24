@@ -239,3 +239,16 @@ test.each(['G2', 'G3', 'G4'] as RoomId[])('the exit in %s gives a clue only to s
   run(simulation, exitRules.clueEvery)
   expect(heard()).toHaveLength(before + 2)
 })
+
+test('a full round uses the six places from the design, and every one of them comes up', () => {
+  const used = new Set<RoomId>()
+  for (let seed = 1; seed <= 60; seed++) {
+    const simulation = createStillRound(seed, 'normal')
+    const { state } = simulation
+    Object.assign(state, { roundRooms: roomIds, open: roomIds.filter(room => room !== 'B3' && room !== 'U1') })
+    simulation.step(idleInput)
+    expect(new Set(exitsOf(simulation).map(({ room }) => room)).size).toBe(2)
+    for (const { room } of exitsOf(simulation)) used.add(room)
+  }
+  expect([...used].toSorted()).toEqual(['B2', 'B4', 'G2', 'G4', 'U2', 'U4'])
+})

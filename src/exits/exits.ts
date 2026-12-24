@@ -1,4 +1,4 @@
-import type { RoomId } from '../office/office.ts'
+import { roomIds, type RoomId } from '../office/office.ts'
 import { endFor } from '../round/contest.ts'
 import { exitSockets } from '../simulation/geometry.ts'
 import { canHear, hasClearView } from '../simulation/perception.ts'
@@ -34,9 +34,13 @@ export const exitClues: Partial<Record<RoomId, Clue>> = {
   B4: { sense: 'light', text: 'A faint light shows beyond the shelf.' },
 }
 
+/** The design has no exit here. A ground-floor round needs it, so that any three rooms that stay open have two. */
+const spareRoom: RoomId = 'G3'
+
 /** Pick two exits in different rooms that stayed open. The open rooms are always connected, so all can be reached. */
 function openExits({ state, random }: World) {
-  const candidates = state.open.filter(room => exitSockets[room])
+  const isWholeOffice = state.roundRooms.length === roomIds.length
+  const candidates = state.open.filter(room => exitSockets[room] && !(isWholeOffice && room === spareRoom))
   const exits: HiddenExit[] = []
   while (exits.length < exitRules.count && candidates.length) {
     const room = pick(random, candidates)
