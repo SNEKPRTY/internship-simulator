@@ -9,6 +9,7 @@ import { steerMenu } from './menus.ts'
 import { settingsStore } from './settings.ts'
 import { exposeTestHook } from './test-hook.ts'
 import { Sound } from '../audio/sound.ts'
+import type { Loss } from './words.ts'
 import { missingFile } from '../story/missing-file.ts'
 import { partingWith, type Parting } from '../story/parting.ts'
 
@@ -18,7 +19,7 @@ export type Caption = { id: number; kind: Notice['kind']; speaker?: string; text
 export type Cue = { id: number; from: Point; until: number }
 export type Result =
   | { won: true; way: 'released' | 'escaped'; beside?: InternId; parting?: Parting; minutes: string }
-  | { won: false; cause: string; minutes: string }
+  | { won: false; loss: Loss; minutes: string }
 
 const mostTicksPerFrame = 6
 const speakers = /^(PA|HR|Nia|Celeste|Aaron|Marisol)(?: \w+)?: (.*)$/s
@@ -288,7 +289,8 @@ export class Session {
       this.#stopFor('ending')
       return
     }
-    this.result = { won: false, cause: state.lostTo ?? 'fight', minutes }
+    const placesWentTo = Object.values(state.interns).filter(({ outcome }) => outcome === 'released' || outcome === 'escaped').map(({ id }) => id)
+    this.result = { won: false, loss: { cause: state.lostTo ?? 'fight', endedBy: state.interns.nia.endedBy, placesWentTo }, minutes }
     this.#stopFor('result')
   }
 

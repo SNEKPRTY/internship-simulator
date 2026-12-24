@@ -1,7 +1,8 @@
 <script lang="ts">
   import { nameOf } from './controls.ts'
   import FloorMap from './FloorMap.svelte'
-  import { bearing } from './hud.ts'
+  import { nameOfIntern } from '../story/words.ts'
+  import { bearing, clock, sideOf } from './hud.ts'
   import OfferPanel from './OfferPanel.svelte'
   import type { Session } from './session.svelte.ts'
   import TouchControls from './TouchControls.svelte'
@@ -12,17 +13,19 @@
   const verb = $derived(session.settings.gaitButtons === 'tap' ? 'Tap' : 'Hold')
   const hint = $derived.by(() => {
     if (!hud || hud.prompt || hud.offer || hud.knockedOutFor) return undefined
-    if (!session.learned.moved) return device === 'touch' ? 'Drag on the left to walk. Drag on the right to look.'
+    if (!session.learned.moved && session.playedFor < 25) return device === 'touch' ? 'Drag on the left to walk. Drag on the right to look.'
       : `${nameOf('move', device)} to walk. ${nameOf('look', device)} to look.`
-    if (hud.health < 100 && hud.heals && hud.healProgress === undefined) return device === 'touch' ? 'Hold the Heal button to use your heal.' : `Hold ${nameOf('heal', device)} to use your heal.`
-    if (!session.learned.quiet && session.playedFor < 45) return `${verb} ${nameOf('quiet', device)} to move quietly.`
+    if (hud.health < 100 && hud.heals && !hud.isTrapped && hud.healProgress === undefined) return device === 'touch' ? 'Hold the Heal button to use your heal.' : `Hold ${nameOf('heal', device)} to use your heal.`
+    if (!session.learned.quiet && session.playedFor < 30) return `${verb} ${nameOf('quiet', device)} to move quietly.`
     return undefined
   })
+  const hitTurn = $derived(hud?.hitBy && bearing(hud.player.position, hud.hitBy.from, yaw))
   const cueTurn = $derived(session.cue && hud && bearing(hud.player.position, session.cue.from, yaw))
 </script>
 
 {#if hud}
   {#if hud.inGas}<div class="gas" aria-hidden="true"></div>{/if}
+  {#if hud.hitBy}{#key hud.hitBy.at}<div class="flash" aria-hidden="true"></div>{/key}{/if}
   {#if hud.severe}<div class="hurt" aria-hidden="true"></div>{/if}
   {#if device === 'touch' && !hud.knockedOutFor}<TouchControls {session} />{/if}
 
@@ -42,17 +45,17 @@
         <span><b>{hud.placesLeft}</b> {hud.placesLeft === 1 ? 'offer' : 'offers'} open</span>
         {#if hud.heals}<span><b>{hud.heals}</b> {hud.heals === 1 ? 'heal' : 'heals'}</span>{/if}
       </p>
-      {#if hud.isWatched && !hud.offer}
+      {#if hud.watcher && !hud.offer}
         <p class="seen">
           <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M1 9C7 0 21 0 27 9C21 18 7 18 1 9Z" /><circle cx="14" cy="9" r="4.5" /></svg>
-          Someone sees you
+          {nameOfIntern[hud.watcher.id]} sees you, {sideOf(bearing(hud.player.position, hud.watcher.position, yaw))}
         </p>
       {/if}
     </section>
 
     <div class="alerts">
       <Warning {hud} {yaw} />
-      {#if hud.inGas}<p class="breathing" role="alert">You are breathing gas. Get out.</p>{/if}
+      {#if hud.inGas}<p class="breathing" role="alert">{hud.isTrapped ? 'The doors are shut and the gas is in. There is no way out.' : 'You are breathing gas. Get out.'}</p>{/if}
     </div>
 
     <button class="map" aria-label="Open the floor plan" tabindex="-1" onclick={() => (session.isMapLarge = true)}>
@@ -60,24 +63,38 @@
       <span>{device === 'touch' ? 'Floor plan' : `${nameOf('map', device)} for floor plan`}</span>
     </button>
 
-    {#if cueTurn !== undefined}
+    {#if hud.hitBy && hitTurn !== undefined}
+      {#key hud.hitBy.at}
+        <svg class="cue blow" viewBox="-100 -100 200 200" style:rotate="{hitTurn}deg" aria-hidden="true"><path d="M-46 -76A89 89 0 0 1 46 -76L0 -98Z" /></svg>
+      {/key}
+    {/if}
+    {#if hud.struck}
+      {#key hud.struck.at}
+        <svg class="cue landed" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-14 -14L-6 -6M14 -14L6 -6M-14 14L-6 6M14 14L6 6" /></svg>
+      {/key}
+    {/if}
+    {#if cueTurn !== undefined && !hud.hitBy}
       <svg class="cue" viewBox="-100 -100 200 200" style:rotate="{cueTurn}deg" aria-hidden="true">
         <path d="M-26 -84A88 88 0 0 1 26 -84" /><path d="M-15 -70A72 72 0 0 1 15 -70" />
       </svg>
     {/if}
 
     <div class="centre">
+      {#if hud.hitBy && hitTurn !== undefined}<p class="blow-by" role="status">{nameOfIntern[hud.hitBy.id]} hit you, {sideOf(hitTurn)}</p>
+      {:else if hud.struck}<p class="struck" role="status">You hit {nameOfIntern[hud.struck.id]}</p>{/if}
       {#if hud.knockedOutFor}
         <p class="out" role="status">Knocked out. You wake in {Math.ceil(hud.knockedOutFor)}.</p>
       {:else if hud.healProgress !== undefined}
         <div class="healing" role="status">Healing. Keep holding.<i><i style:width="{hud.healProgress * 100}%"></i></i></div>
+      {:else if hud.exitProgress !== undefined}
+        <div class="healing" role="status">Getting out. Keep holding.<i><i style:width="{hud.exitProgress * 100}%"></i></i></div>
       {:else if hud.prompt}
         <p class="prompt">{#if device !== 'touch'}<kbd>{nameOf('action', device)}</kbd>{/if}{hud.prompt.text}</p>
       {:else if hint}<p class="hint">{hint}</p>{/if}
       {#if hud.offer}<OfferPanel words={hud.offer} {device} onchoose={choice => session.choose(choice)} />{/if}
       {#if session.settings.captions && session.captions.length}
         <section class="captions" aria-live="polite" aria-label="Captions">
-          {#each session.captions as caption (caption.id)}
+          {#each session.captions.slice(-2) as caption (caption.id)}
             <p class={caption.kind}>{#if caption.speaker}<b>{caption.speaker}</b>{/if}{caption.text}</p>
           {/each}
         </section>
@@ -95,6 +112,7 @@
         </button>
       </header>
       <FloorMap {hud} {yaw} large />
+      {#if hud.closing}<p class="closes">{hud.closing.rooms} closes in {clock(hud.closing.seconds)}.</p>{/if}
       <p>The blue arrow is you. The shift keeps running while you read.</p>
     </section>
   {/if}
@@ -107,7 +125,7 @@
     padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
   }
   .play button { pointer-events: auto; }
-  .status { grid-area: status; justify-self: start; width: 14rem; display: grid; gap: 0.6rem; text-shadow: 0 1px 4px #000; }
+  .status { grid-area: status; justify-self: start; width: 15rem; display: grid; gap: 0.6rem; padding: 0.7rem 0.8rem; background: var(--glass); }
   .bar span { display: flex; justify-content: space-between; line-height: 1.2; }
   .bar > i, .healing > i { display: block; margin-top: 0.2rem; background: rgb(10 14 12 / 0.75); box-shadow: 0 0 0 1px var(--line); }
   .bar > i { height: 0.85rem; }
@@ -136,6 +154,10 @@
   /* Words stay on top of the direction cue. */
   .centre, .alerts { position: relative; z-index: 1; }
   .cue { position: absolute; inset: 22% 0 0; margin: auto; width: min(56vmin, 30rem); fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; animation: cue 2.6s ease-out forwards; }
+  .cue.blow { inset: 6% 0 0; width: min(46vmin, 26rem); fill: #ff5b42; stroke: #2a0803; stroke-width: 1.5; animation-duration: 1.5s; }
+  .cue.landed { stroke-width: 3.5; animation: cue 0.45s ease-out forwards; }
+  .blow-by, .struck { padding: 0.35rem 0.8rem; font-size: 1.15rem; font-weight: 700; background: var(--stop); }
+  .struck { background: var(--glass); }
   @keyframes cue { 70% { opacity: 1; } 100% { opacity: 0; } }
   .centre { grid-area: 1 / 2 / -1 / 3; display: grid; gap: 0.75rem; justify-items: center; align-content: end; text-align: center; }
   .prompt, .hint, .out, .healing { padding: 0.5rem 0.9rem; background: var(--glass); }
@@ -147,10 +169,12 @@
     border-radius: 3px; font: inherit; font-weight: 700; text-align: center;
   }
   .captions { display: grid; gap: 0.3rem; justify-items: center; font-size: 1.125rem; line-height: 1.35; }
-  .captions p { padding: 0.2rem 0.6rem; background: rgb(8 12 10 / 0.82); }
+  .captions p { width: fit-content; max-width: 30rem; padding: 0.2rem 0.6rem; background: rgb(8 12 10 / 0.82); }
   .captions b { margin-right: 0.5rem; color: var(--muted); }
   .captions .sound { color: var(--muted); }
-  .gas, .hurt, .dark { position: fixed; inset: 0; pointer-events: none; }
+  .flash { background: radial-gradient(ellipse at center, transparent 35%, rgb(190 30 10 / 0.7)); animation: flash 0.5s ease-out forwards; }
+  @keyframes flash { to { opacity: 0; } }
+  .gas, .hurt, .dark, .flash { position: fixed; inset: 0; pointer-events: none; }
   .gas { background: radial-gradient(ellipse at center, rgb(150 175 50 / 0.12) 30%, rgb(140 165 40 / 0.62)); }
   .hurt { box-shadow: inset 0 0 9rem 1rem rgb(120 25 12 / 0.6); }
   .dark { background: rgb(4 6 5 / 0.72); }
@@ -163,6 +187,7 @@
   .plan header { white-space: nowrap; gap: 1rem; display: flex; justify-content: space-between; align-items: center; }
   .plan h2 { font-size: 1.5rem; font-weight: 780; font-stretch: 118%; letter-spacing: -0.02em; }
   .plan p { color: var(--ink-soft); }
+  .plan .closes { padding: 0.4rem 0.7rem; background: var(--lamp); color: #1d1503; font-weight: 650; }
 
   @media (max-height: 30rem) {
     .play { gap: 0.4rem 1rem; padding-top: max(0.6rem, env(safe-area-inset-top)); }
@@ -172,11 +197,11 @@
     .map span { font-size: 0.8rem; margin-top: 0.2rem; }
     .captions { font-size: 0.95rem; }
     .plan { padding: 0.75rem; gap: 0.4rem; width: min(94vw, 100dvh - 2rem); }
-    .plan p { display: none; }
+    .plan p:not(.closes) { display: none; }
   }
   @media (max-width: 40rem) {
     .play { grid-template: 'status map' auto 'alerts alerts' auto 'centre centre' 1fr / minmax(0, 1fr) auto; }
-    .status { width: 100%; max-width: 13rem; }
+    .status { width: auto; justify-self: stretch; }
     .map { width: 6.5rem; }
     .touch .status { min-height: 10.5rem; align-content: start; }
     .centre { grid-area: centre; }

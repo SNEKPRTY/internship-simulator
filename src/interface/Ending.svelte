@@ -35,7 +35,8 @@
   }
 </script>
 
-<Cutscene speaker={beat.speaker} line={beat.line} onnext={beat.waits ? undefined : next} onskip={() => session.finishEnding()}>
+<div class="dark" aria-hidden="true"></div>
+<Cutscene place="Human Resources" speaker={beat.speaker} line={beat.line} onnext={beat.waits ? undefined : next} onskip={() => session.finishEnding()}>
   <p class="said">Human Resources. {chair}</p>
   {#if beat.cue === 'envelope'}
     <button class="button open" {@attach takeFocus} onclick={next}>Open the envelope</button>
@@ -64,6 +65,9 @@
 </Cutscene>
 
 <style>
+  /* The round goes dark before the next room comes up. */
+  .dark { position: fixed; inset: 0; background: #050706; pointer-events: none; animation: lift 1.8s ease-in forwards; }
+  @keyframes lift { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
   /* For screen readers. Everybody else sees who is in the chair. */
   .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .open { position: absolute; left: 50%; top: 66%; translate: -50% 0; }
