@@ -72,7 +72,9 @@ test('reload reaches the rules once for each press', () => {
 /** Just enough of a page for `listen`. */
 function onPage(isLockRefused: boolean) {
   let asked = 0
-  const [page, screen] = [new EventTarget(), Object.assign(new EventTarget(), { pointerLockElement: null })]
+  const [page, screen] = [new EventTarget(), Object.assign(new EventTarget(), {
+    pointerLockElement: null as unknown, exitPointerLock: () => (screen.pointerLockElement = null),
+  })]
   const canvas = Object.assign(new EventTarget(), {
     requestPointerLock: () => (asked += 1) && isLockRefused ? Promise.reject(new Error('refused')) : Promise.resolve(),
   }) as unknown as HTMLCanvasElement
@@ -116,4 +118,18 @@ test('after a refused lock, clicks strike and still ask again until one is grant
   click()
   close()
   expect(controls.take().attack).toBe(false)
+})
+
+test('a lock that comes after the round has stopped is given back', () => {
+  const { controls, canvas, screen, close } = onPage(false)
+  const lock = () => {
+    screen.pointerLockElement = canvas
+    screen.dispatchEvent(new Event('pointerlockchange'))
+  }
+  lock()
+  expect(screen.pointerLockElement).toBe(canvas)
+  controls.setMode('menu')
+  lock()
+  close()
+  expect(screen.pointerLockElement).toBeNull()
 })

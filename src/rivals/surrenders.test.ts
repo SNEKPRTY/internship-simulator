@@ -118,3 +118,29 @@ test('somebody who was let go gets away from the other', () => {
   run(world, 5)
   expect(distance(marisol.position, nia.position)).toBeGreaterThan(5)
 })
+
+test('a rival who accepts a surrender leaves Nia alone, whatever came before it', () => {
+  let accepted = 0
+  for (const id of ['celeste', 'marisol', 'aaron'] as const)
+    for (const seed of seeds) {
+      const world = stage({ [id]: { x: 16, z: 13 }, nia: { x: 16, z: 14.5 } }, seed)
+      const { nia, [id]: rival } = world.state.interns
+      rival.facing = facing.south
+      run(world, 1, () => Object.assign(rival, { position: { x: 16, z: 13 }, facing: facing.south }))
+      // An old score to settle, and a room that seals soon after.
+      mindOf(rival, world.state.now).grudges.set('nia', world.state.now + 60)
+      Object.assign(nia, { health: 25, carrying: ['heal'] })
+      let isLetGo = false
+      let blows = 0
+      world.events.on('surrender', ({ intern, stage: now }) => { if (intern === 'nia' && now === 'accepted') isLetGo = true })
+      world.events.on('hit', ({ intern }) => { if (intern === 'nia' && isLetGo) blows++ })
+      surrender(world, nia, rival, 'heal')
+      run(world, 3)
+      if (!isLetGo) continue
+      accepted++
+      world.state.open = ['G2', 'G3']
+      run(world, 10)
+      expect(blows).toBe(0)
+    }
+  expect(accepted).toBeGreaterThan(20)
+})

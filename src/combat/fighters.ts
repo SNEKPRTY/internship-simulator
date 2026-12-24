@@ -17,6 +17,8 @@ export type Fighter = {
   staggeredUntil?: number
   /** Until then a light hit does not stagger them again. */
   steadyUntil?: number
+  /** Light attacks in a row, and when the last one ends. */
+  chain?: { length: number; endsAt: number }
 }
 const fighters = new WeakMap<Intern, Fighter>()
 

@@ -74,6 +74,23 @@ test('a scene turns people without touching the round, and films nobody when nob
   expect(filmLive('something else', state, 1.6)).toBeUndefined()
 })
 
+test('somebody nose to nose with Celeste steps back for the picture, and the round stays as it is', () => {
+  const state = openTalk()
+  const { nia, celeste, marisol } = state.interns
+  Object.assign(nia, { position: { x: 18, z: 8 } })
+  Object.assign(celeste, { position: { x: 20.2, z: 8 } })
+  Object.assign(marisol, { position: { x: 19.7, z: 8.1 } })
+  const before = structuredClone(state)
+  for (const scene of [offerScene, witnessScene]) {
+    const beat = filmLive(scene, state, 1.6)!.at(-1)!
+    const shown = stageRound(state, beat, 1).interns
+    expect(distance(shown.marisol.position, celeste.position)).toBeGreaterThan(1)
+    expect(distance(shown.marisol.position, nia.position)).toBeGreaterThan(1)
+    expect(shown.celeste.position).toEqual(celeste.position)
+  }
+  expect(state).toEqual(before)
+})
+
 test('Nia tells Aaron, and Marisol agrees to stand with Aaron', () => {
   const state = openTalk()
   const speakers = (scene: string) => filmLive(scene, state, 1.6)!.map(({ speaker }) => speaker)

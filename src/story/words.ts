@@ -1,5 +1,8 @@
 import type { GameState, InternId, Offer, OfferChoice } from '../simulation/types.ts'
 
+/** The order is fixed so that a number never changes meaning. */
+export const offerChoices: readonly OfferChoice[] = ['back-accusation', 'limited-account', 'ask-witness', 'walk-away']
+
 export type OfferTerms = NonNullable<Offer['terms']>
 
 export const nameOfIntern: Record<InternId, string> = { nia: 'Nia', celeste: 'Celeste', aaron: 'Aaron', marisol: 'Marisol' }
@@ -7,7 +10,8 @@ export const nameOfIntern: Record<InternId, string> = { nia: 'Nia', celeste: 'Ce
 export type OfferWords = {
   title: string
   detail: string
-  choices: { id: OfferChoice; label: string; effect: string }[]
+  /** A choice that is over stays in the list, so the numbers never skip one. */
+  choices: { id: OfferChoice; label: string; effect: string; isOver: boolean }[]
 }
 
 /** What Nia can honestly say. It never claims more than she saw this round. */
@@ -50,17 +54,20 @@ export function describeOffer(state: GameState): OfferWords | undefined {
     'limited-account': {
       label: sawTheft(state, terms) ? `Say you saw ${offerer} take it`
         : terms.sawAccusedLeave ? `Say you only saw ${accused} leave` : `Say you did not see ${accused} take it`,
-      effect: terms.witnessHasSpoken ? `You get the heal. ${offerer} will hold it against you.` : `${offerer} keeps the heal. ${accused} may trust you.`,
+      effect: terms.witnessHasSpoken ? `${offerer} gives up the heal, but will hold it against you.` : `${offerer} keeps the heal. ${accused} may trust you.`,
     },
-    'ask-witness': { label: 'Ask who else saw it', effect: 'This takes time. Somebody may come.' },
+    'ask-witness': {
+      label: 'Ask who else saw it',
+      effect: terms.witnessHasSpoken && witness ? `${witness} did.` : hasAsked ? 'You asked. Nobody has come yet.' : 'This takes time. Somebody may come.',
+    },
     'walk-away': { label: 'Walk away', effect: `${offerer} keeps the heal. You can still talk to ${accused}.` },
   }
   return {
     title: `${offerer} wants your word`,
     detail: terms.witnessHasSpoken && witness
-      ? `${witness} says ${offerer} took the heal. ${offerer} still wants you to blame ${accused}.`
+      ? `${witness} says ${offerer} took the heal. ${offerer} now gives it up for any answer, a lie or the truth.`
       : hasAsked ? `You asked who else saw it. Stay close to see if somebody comes. ${offerer} is still waiting for your word.`
       : `${offerer} will give you a heal if you say you saw ${accused} take one. You did not see that.`,
-    choices: offer.choices.map(id => ({ id, label: words[id].label, effect: words[id].effect })),
+    choices: offerChoices.map(id => ({ id, label: words[id].label, effect: words[id].effect, isOver: !offer.choices.includes(id) })),
   }
 }

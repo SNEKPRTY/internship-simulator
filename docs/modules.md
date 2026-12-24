@@ -55,7 +55,7 @@ A rival's memory lives in `mind.ts`, outside `GameState`. It holds only what tha
 
 `surrenders.ts` decides when a rival yields, how they answer somebody who yields, and what everybody who saw it remembers. The rules of a surrender are in `src/combat/surrender.ts`.
 
-`demands.ts` is the threat in the middle of the round. After a room seals, Celeste walks up to a Nia she has been following and asks for what she holds, or for the room. Nia has a few seconds to put it down, leave or stand her ground. If she ignores it, Celeste hurts her once or twice, stops there and does not ask again. A contact in `mind.ts` keeps how somebody looked when last seen, so `stance.ts` never reads a stranger's live health.
+`demands.ts` is the threat in the middle of the round. After a room seals, Celeste walks up to a Nia she has been following and asks for what she holds, or for the room. Nia has a few seconds to put it down, to leave the room she was told to leave, or to stand her ground. Opening the offer, a truce or an accepted surrender ends the demand. Whoever accepts a surrender keeps `peace` in their mind, which only a new blow or the last stand ends early. If she ignores it, Celeste hurts her once or twice, stops there and does not ask again. A contact in `mind.ts` keeps how somebody looked when last seen, so `stance.ts` never reads a stranger's live health.
 
 Before the first blow of a new fight with Nia, a rival says why and waits a moment. Nobody strikes right after a scene.
 
@@ -65,7 +65,7 @@ These limits are our own choices, not the design's:
 - A rival gives up a chase after a few seconds, and leaves the first person they knock out time to wake and go.
 - Before the final stand nobody attacks an equal without a reason, so hiding and stepping aside stays worth it. In the final stand, somebody they saw swing comes before somebody who kept their hands down.
 - They hesitate over somebody who is down before a finisher starts. Before the final pocket shrinks, Celeste uses one once two rooms are left. Celeste and Marisol also use one on somebody who attacked them for no reason, was knocked out and forgiven, and came back.
-- A rival in a fight answers a hit within about half a second. Light attacks cost a little stamina and cannot stagger the same person twice within a second, so tapping is a poor plan.
+- A rival in a fight answers a hit within about half a second. From the third light attack in a quick row, each takes longer to recover from, and light hits cannot stagger the same person twice within a second, so tapping is a poor plan.
 
 ## View
 

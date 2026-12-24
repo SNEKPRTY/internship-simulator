@@ -266,9 +266,10 @@ test('the window between the lobby and the meeting suite stops a shot', () => {
 })
 
 test('a shot at somebody with their hands up refuses the surrender', () => {
-  const { world, nia, celeste, tap, log } = armed('pistol', 3)
+  const { world, nia, celeste, tap, run, log } = armed('pistol', 3)
   surrender(world, celeste, nia, 'leave')
   expect(celeste.surrender).toBeDefined()
+  run(combatRules.surrender.stopsBlowsFor + 0.1, { aim: north })
   tap({ aim: north, attack: true })
   expect(celeste.surrender).toBeUndefined()
   expect(log.filter(([kind]) => kind === 'surrender').map(([, event]) => (event as GameEvents['surrender']).stage)).toEqual(['offered', 'refused'])

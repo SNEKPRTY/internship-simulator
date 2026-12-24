@@ -1,10 +1,10 @@
 /** Every number in a fight. These are first guesses for playtests. Seconds, metres and points of health or stamina. */
 export const combatRules = {
   /** `landsAfter` is the wind-up. The attacker cannot do anything else until `seconds` have passed. */
-  light: { damage: 14, stamina: 9, reach: 1.6, landsAfter: 0.2, seconds: 0.6, staggers: 0.25 },
+  light: { damage: 14, stamina: 0, reach: 1.6, landsAfter: 0.4, seconds: 0.75, staggers: 0.25 },
   heavy: { damage: 34, stamina: 30, reach: 1.9, landsAfter: 0.55, seconds: 1.15, staggers: 0.5 },
-  /** Without the stamina for a light attack, somebody still makes one, but it takes this many times as long. */
-  tiredPace: 1.8,
+  /** After `quick` light attacks with no pause of `endsAfter` seconds, each one takes `pace` times as long to recover from. */
+  chain: { quick: 2, endsAfter: 0.5, pace: 1.8 },
   /** After any stagger, light hits hurt but do not stagger again for this long. So tapping cannot hold anybody still. */
   steadyFor: 1,
   /** `recovery` follows the jump. Aaron's is shorter once he is out of the reach of somebody who was close. */
@@ -20,11 +20,11 @@ export const combatRules = {
   /** What a weapon in the hand changes about the two attacks. The stapler is quick and the umbrella is long. */
   weapons: {
     stapler: {
-      light: { damage: 16, reach: 1.45, landsAfter: 0.14, seconds: 0.4 },
+      light: { damage: 16, reach: 1.45, landsAfter: 0.28, seconds: 0.55 },
       heavy: { damage: 34, reach: 1.7, landsAfter: 0.42, seconds: 0.85 },
     },
     umbrella: {
-      light: { damage: 16, reach: 2.3, landsAfter: 0.32, seconds: 0.85 },
+      light: { damage: 16, reach: 2.3, landsAfter: 0.52, seconds: 1 },
       heavy: { damage: 38, reach: 2.6, landsAfter: 0.72, seconds: 1.5 },
     },
   },
@@ -41,6 +41,8 @@ export const combatRules = {
     within: 4,
     /** How long somebody keeps their hands up without an answer. */
     waits: 6,
+    /** Whoever they yield to cannot refuse by accident, with a strike that was already on its way. */
+    stopsBlowsFor: 0.6,
     /** Nia can surrender this long after a blow, and not again for a while. */
     offeredFor: 10,
     restsFor: 8,
