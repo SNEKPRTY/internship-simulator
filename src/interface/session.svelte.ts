@@ -70,6 +70,7 @@ export class Session {
     if (Number.isSafeInteger(seed)) this.#fixedSeed = seed
     this.#prepare('normal')
     const stopListening = this.controls.listen(this.#canvas)
+    this.sound.listenForPress(this.settings.volume)
     const stop = new AbortController()
     const options = { signal: stop.signal }
     window.addEventListener('resize', () => this.#view?.resize(), options)

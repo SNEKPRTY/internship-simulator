@@ -376,6 +376,13 @@ export const effects: Record<string, () => Signal> = {
       [whistle, 0, 2],
     ])
   },
+  vent: () => {
+    const air = shape(noise(2.6, rng(26)), swell(0.3, 1.2, 2.6))
+    return layered(2.6, [
+      [filter(air, 'highpass', 3200), 0, 0.5],
+      [filter(air, 'bandpass', 1300, 0.7), 0, 0.7],
+    ])
+  },
   'exit-open': () =>
     inRoom(
       layered(1.6, [
