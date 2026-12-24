@@ -3,6 +3,7 @@ import { hasOpenWay } from '../simulation/perception.ts'
 import { direction, distance, dot } from '../simulation/points.ts'
 import type { Intern, InternId, Point } from '../simulation/types.ts'
 import { canAct, isKnockedOut, type World } from '../simulation/world.ts'
+import { combatRules } from './rules.ts'
 
 /** What the rules keep about one fighter beside the shared state. */
 export type Fighter = {
@@ -13,6 +14,8 @@ export type Fighter = {
   evadedFrom?: Intern
   /** The end of a stagger, or of the recovery after an evade. */
   staggeredUntil?: number
+  /** Until then a light hit does not stagger them again. */
+  steadyUntil?: number
 }
 const fighters = new WeakMap<Intern, Fighter>()
 
@@ -38,13 +41,23 @@ export function interrupt(world: World, intern: Intern): void {
   intern.attack = intern.finishing = intern.attackingUntil = intern.evadingUntil = intern.healProgress = undefined
 }
 
-/** Stop somebody with a hit. It never frees them sooner than what they had started, or an earlier hit, would have. */
-export function stagger(world: World, intern: Intern, seconds: number): void {
+/**
+ * Stop somebody with a hit. Somebody steady keeps their attack or evade through a light one, but never a heal or a
+ * finisher. It never frees them sooner than what they had started, or an earlier hit, would have.
+ */
+export function stagger(world: World, intern: Intern, heavy: boolean): void {
   const fighter = fighterOf(intern)
+  const { now } = world.state
+  if (!heavy && (fighter.steadyUntil ?? 0) > now) {
+    if (intern.healProgress !== undefined || intern.finishing) interrupt(world, intern)
+    return
+  }
+  const seconds = (heavy ? combatRules.heavy : combatRules.light).staggers
   const until = Math.max(
-    world.state.now + seconds, fighter.staggeredUntil ?? 0, intern.attackingUntil ?? 0, intern.evadingUntil ?? 0)
+    now + seconds, fighter.staggeredUntil ?? 0, intern.attackingUntil ?? 0, intern.evadingUntil ?? 0)
   interrupt(world, intern)
   fighter.staggeredUntil = until
+  fighter.steadyUntil = now + combatRules.steadyFor
 }
 
 const rounded = (value: number) => Math.round(value * 1e6) / 1e6
