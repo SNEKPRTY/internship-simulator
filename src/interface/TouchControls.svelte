@@ -128,7 +128,7 @@
     {/if}
     <button class="strike" tabindex="-1" {@attach hold('light')}>{session.hud?.pistol?.isAiming ? 'Fire' : 'Strike'}</button>
     {#if session.hud?.pistol?.canReload}<button class="reload" tabindex="-1" {@attach hold('reload')}>Reload</button>{/if}
-    {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" {@attach hold('place')}>Radio</button>{/if}
+    {#if session.hud?.hasRadio}<button class="radio" tabindex="-1" aria-label="Slide the radio ahead" {@attach hold('place')}>Slide</button>{/if}
     {#if canHeal}<button class="heal" tabindex="-1" {@attach hold('heal')}>Heal<small>hold</small></button>{/if}
   {/if}
   {#if prompt && !session.hud?.offer && !isDown}<button class="action" tabindex="-1" {@attach hold('action')}>{prompt.label ?? words[prompt.action] ?? 'Hold'}</button>{/if}

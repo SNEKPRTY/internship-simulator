@@ -4,11 +4,11 @@ import { doors, roomOf } from '../../simulation/geometry.ts'
 import type { GameState } from '../../simulation/types.ts'
 import type { ViewPart } from '../view.ts'
 
-type DoorLook = 'open' | 'closing' | 'sealed'
+type DoorLook = 'open' | 'way out' | 'closing' | 'sealed'
 const doorHeight = 2.6
 const wallDepth = 0.34
 const dropSeconds = 0.45
-const signColours: Record<DoorLook, number> = { open: 0x2f7d4b, closing: 0xffa331, sealed: 0xd8402f }
+const signColours: Record<DoorLook, number> = { open: 0x2f7d4b, 'way out': 0x52c97c, closing: 0xffa331, sealed: 0xd8402f }
 
 /** Words as well as colour, so the state never depends on telling amber from red. */
 function makeSign(words: string, colour: number) {
@@ -61,15 +61,21 @@ function makeShutter(width: number, material: THREE.Material) {
   return mesh
 }
 
-const lookOf = (between: readonly [RoomId, RoomId], { open, warning }: GameState): DoorLook =>
-  !between.every(room => open.includes(room)) ? 'sealed'
-    : between.some(room => warning?.closing.includes(room)) ? 'closing' : 'open'
+/** How a door looks from one side. Out of a closing room, the door to a room that stays open is the way to safety. */
+export function doorLook(from: RoomId, ahead: RoomId, { open, warning }: Pick<GameState, 'open' | 'warning'>): DoorLook {
+  if (!open.includes(from) || !open.includes(ahead)) return 'sealed'
+  if (warning?.closing.includes(ahead)) return 'closing'
+  return warning?.closing.includes(from) ? 'way out' : 'open'
+}
 
 /** Shutters, signs and indicator lights for the four doorways. The rules decide which are shut. */
 export function openDoors(): ViewPart {
   const group = new THREE.Group()
   const steel = new THREE.MeshStandardMaterial({ color: 0x777d7a, roughness: 0.5, metalness: 0.3 })
-  const signs = { closing: makeSign('CLOSING', signColours.closing), sealed: makeSign('SEALED', signColours.sealed) }
+  const signs = {
+    'way out': makeSign('WAY OUT', signColours['way out']),
+    closing: makeSign('CLOSING', signColours.closing), sealed: makeSign('SEALED', signColours.sealed),
+  }
   const plate = new THREE.PlaneGeometry(1.5, 0.2)
   const namePlate = new THREE.PlaneGeometry(2.4, 0.2625)
   const names: THREE.MeshBasicMaterial[] = []
@@ -81,18 +87,18 @@ export function openDoors(): ViewPart {
     door.rotation.y = a.x === b.x ? -Math.PI / 2 : 0
     const width = Math.abs(a.x - b.x) + Math.abs(a.z - b.z)
     const shutter = makeShutter(width, steel)
-    const lamp = new THREE.MeshBasicMaterial()
-    const plates: THREE.Mesh[] = []
+    const sides: { from: RoomId; ahead: RoomId; sign: THREE.Mesh; lamp: THREE.MeshBasicMaterial }[] = []
     for (const side of [1, -1]) {
       // Both signs are in use from the start, so neither has to be prepared when a room seals.
       const sign = new THREE.Mesh(plate, side > 0 ? signs.closing : signs.sealed)
       sign.position.set(0, doorHeight + 0.11, side * (wallDepth / 2 + 0.012))
       sign.rotation.y = side > 0 ? 0 : Math.PI
+      const lamp = new THREE.MeshBasicMaterial()
       const light = new THREE.Mesh(slot, lamp)
       light.position.set(width / 2 + 0.11, 1.6, side * (wallDepth / 2 + 0.018))
-      plates.push(sign)
       const reader = a.x === b.x ? { x: a.x - side, z: door.position.z } : { x: door.position.x, z: a.z + side }
-      const ahead = between.find(room => room !== roomOf(reader))!
+      const from = roomOf(reader), ahead = between.find(room => room !== from)!
+      sides.push({ from, ahead, sign, lamp })
       const name = new THREE.Mesh(namePlate, makeNamePlate(roomNames[ahead]))
       names.push(name.material)
       name.position.set(0, doorHeight + 0.42, side * 0.03)
@@ -101,15 +107,14 @@ export function openDoors(): ViewPart {
     }
     door.add(shutter)
     group.add(door)
-    return { between, shutter, plates, lamp, drop: undefined as number | undefined }
+    return { between, shutter, sides, drop: undefined as number | undefined }
   })
 
   return {
     group,
     update(state, seconds, { lessMotion }) {
       for (const door of all) {
-        const look = lookOf(door.between, state)
-        const goal = look === 'sealed' ? 1 : 0
+        const goal = door.between.every(room => state.open.includes(room)) ? 0 : 1
         const step = seconds / dropSeconds
         // The first frame of a round shows each door as it already is.
         door.drop = door.drop === undefined || lessMotion
@@ -117,19 +122,20 @@ export function openDoors(): ViewPart {
         door.shutter.visible = door.drop > 0
         door.shutter.position.y = (1 - door.drop) * doorHeight
         door.shutter.scale.y = Math.max(0.02, door.drop)
-        for (const sign of door.plates) {
+        for (const { from, ahead, sign, lamp } of door.sides) {
+          const look = doorLook(from, ahead, state)
           sign.visible = look !== 'open'
           if (look !== 'open') sign.material = signs[look]
+          const isDim = look === 'closing' && !lessMotion && state.now % 1 > 0.55
+          lamp.color.setHex(signColours[look]).multiplyScalar(isDim ? 0.25 : 1)
         }
-        const isDim = look === 'closing' && !lessMotion && state.now % 1 > 0.55
-        door.lamp.color.setHex(signColours[look]).multiplyScalar(isDim ? 0.25 : 1)
       }
     },
     dispose() {
-      for (const { shutter, lamp } of all) {
+      for (const { shutter, sides } of all) {
         shutter.geometry.dispose()
         shutter.dispose()
-        lamp.dispose()
+        for (const { lamp } of sides) lamp.dispose()
       }
       for (const sign of [...Object.values(signs), ...names]) {
         sign.map?.dispose()

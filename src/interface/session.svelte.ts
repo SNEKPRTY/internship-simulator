@@ -339,6 +339,7 @@ export class Session {
     for (const notice of state.notices) {
       if (notice.id <= this.#seenNotice) continue
       this.#seenNotice = notice.id
+      if (!notice.text) continue
       const [, named, line] = speakers.exec(notice.text) ?? []
       let text = line ?? notice.text
       const until = this.#clock + Math.min(9, 2.4 + text.length * 0.06)
