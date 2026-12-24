@@ -116,6 +116,11 @@ export class Session {
     }
   }
 
+  /** Width over height of the picture, which a private look may make smaller than the window. */
+  get pictureShape() {
+    return this.#canvas.clientWidth / this.#canvas.clientHeight
+  }
+
   start(kind: StartKind) {
     if (this.view !== 'ready') return
     this.#prepare(kind)
