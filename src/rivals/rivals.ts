@@ -1,10 +1,10 @@
 import { beginFinisher, combatRules, evade, finishingOf, headingOf, isBusy, strike } from '../combat/combat.ts'
-import { nameOf } from '../combat/fighters.ts'
-import { canNoticeExit, exitRules, workExit } from '../exits/exits.ts'
 import { shutDoorAgainst } from '../doors/doors.ts'
-import { loseItem, takeItem } from '../items/inventory.ts'
+import { giveItem, loseItem, takeItem } from '../items/inventory.ts'
 import { itemRules } from '../items/rules.ts'
 import { searchShelf, stopSearch } from '../items/shelves.ts'
+import { nameOf } from '../combat/fighters.ts'
+import { canNoticeExit, exitRules, workExit } from '../exits/exits.ts'
 import { movementRules } from '../interns/movement.ts'
 import type { RoomId } from '../office/office.ts'
 import { playerRules } from '../player/player.ts'
@@ -213,14 +213,13 @@ function takeStock({ world, rival, mind }: Turn, knockouts: readonly Blow[]) {
 
 /** An opportunist empties the pockets of somebody who cannot stop them. */
 function rob({ world, rival, mind, temperament, seconds }: Turn): boolean {
-  if (temperament.attitude !== 'opportunist' || rival.carrying.length) return false
+  if (temperament.attitude !== 'opportunist' || rival.carrying.includes('heal') || rival.carrying.length >= itemRules.slots) return false
   for (const [id, contact] of mind.contacts) {
     const other = world.state.interns[id]
     if (!contact.isConfirmed || !isKnockedOut(other) || !other.carrying.includes('heal') || rival.regards?.[id] === 'trusts') continue
     if (goTo(world, rival, mind, contact.position, 'walk', seconds, actRules.reach) === 'moving') return true
     if (distance(rival.position, other.position) > playerRules.reach || !hasOpenWay(rival.position, other.position, world.state)) continue
-    other.carrying.splice(other.carrying.indexOf('heal'), 1)
-    rival.carrying.push('heal')
+    giveItem(world, other, rival, 'heal')
     if (id === 'nia') notify(world, { kind: 'status', text: `${nameOf(rival.id)} took your heal.` })
     return true
   }
